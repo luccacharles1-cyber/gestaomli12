@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MSG_STATUS_LABEL, SUPPORTED_TYPES, phoneKey, sentFromPhone, templateVarCount, windowOpen } from "@/lib/whatsapp";
+import { MSG_STATUS_LABEL, SUPPORTED_TYPES, outboundOrigin, phoneKey, templateVarCount, windowOpen } from "@/lib/whatsapp";
 import { listTemplates, mediaUrl, retryMessage, sendMessage } from "@/lib/whatsapp.functions";
 
 export const Route = createFileRoute("/_authenticated/app/atendimento")({
@@ -84,6 +84,8 @@ function Chat({ conv, onBack }: { conv: Conv; onBack: () => void }) {
   const bottom = useRef<HTMLDivElement>(null);
   const key = ["messages", conv.id];
   const { data: msgs = [] } = useQuery({ queryKey: key, queryFn: async () => (await supabase.from("messages").select("*").eq("conversation_id", conv.id).order("created_at").limit(500)).data ?? [] });
+  // Equipe da loja, para mostrar quem enviou cada mensagem pelo CRM.
+  const { data: team = [] } = useQuery({ queryKey: ["wa-team", store.id], staleTime: 5 * 60_000, queryFn: async () => (await supabase.from("store_members").select("user_id,email").eq("store_id", store.id)).data ?? [] });
   const open = windowOpen(conv.last_inbound_at);
   useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.length]);
   useEffect(() => { if (conv.unread_count > 0) void supabase.from("conversations").update({ unread_count: 0 }).eq("id", conv.id).then(() => qc.invalidateQueries({ queryKey: ["conversations", store.id] })); }, [conv.id, conv.unread_count]);
@@ -123,7 +125,7 @@ function Chat({ conv, onBack }: { conv: Conv; onBack: () => void }) {
             <p className="mt-1 flex items-center gap-1 text-[10px] opacity-75">
               {new Date(m.created_at).toLocaleString("pt-BR")}
               {m.direction === "out" && <><StatusIcon s={m.status} /> {MSG_STATUS_LABEL[m.status]}</>}
-              {sentFromPhone(m) && <> · pelo celular/WhatsApp Web</>}
+              {outboundOrigin(m, team) && <> · {outboundOrigin(m, team)}</>}
               {m.edited_at && !m.revoked_at && <> · editada</>}
             </p>
             {m.direction === "out" && (m.status === "failed" || m.status === "unknown") && (

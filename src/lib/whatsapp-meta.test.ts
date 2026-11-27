@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { resolveGraphPath, sha256Hex, splitMetaWebhook, verificationChallenge, verifyMetaSignature } from "./whatsapp-meta";
-import { phoneKey, sentFromPhone } from "./whatsapp";
+import { outboundOrigin, phoneKey, sentFromPhone } from "./whatsapp";
 
 const ids = { phoneNumberId: "111", businessAccountId: "222" };
 const meta = { display_phone_number: "553100000000", phone_number_id: "111" };
@@ -91,5 +91,15 @@ describe("whatsapp: mesma pessoa com ou sem o nono dígito", () => {
     expect(phoneKey("+1 415 555 0100")).toBe(phoneKey("14155550100"));
     expect(phoneKey("+1 415 555 0100")).toBe("551455550100");
     expect(phoneKey("123")).toBeNull();
+  });
+});
+
+describe("whatsapp: quem enviou a mensagem da loja", () => {
+  const team = [{ user_id: "u-vend", email: "vendedor@loja.test" }];
+  it("CRM mostra o membro; celular/Web só a origem; recebidas não têm rótulo", () => {
+    expect(outboundOrigin({ direction: "out", sent_by: "u-vend", client_token: "t" }, team)).toBe("pelo CRM · vendedor@loja.test");
+    expect(outboundOrigin({ direction: "out", sent_by: "u-saiu", client_token: "t" }, team)).toBe("pelo CRM · membro da equipe");
+    expect(outboundOrigin({ direction: "out", sent_by: null, client_token: null }, team)).toBe("pelo celular/WhatsApp Web");
+    expect(outboundOrigin({ direction: "in", sent_by: null, client_token: null }, team)).toBeNull();
   });
 });

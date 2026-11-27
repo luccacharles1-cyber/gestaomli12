@@ -40,3 +40,14 @@ export function phoneKey(phone: string | null | undefined): string | null {
 export function sentFromPhone(m: { direction: string; sent_by?: string | null; client_token?: string | null }): boolean {
   return m.direction === "out" && !m.sent_by && !m.client_token;
 }
+
+/**
+ * Origem de uma mensagem enviada pela loja, para a conversa:
+ * CRM com o membro que enviou (sent_by), ou o app WhatsApp Business (celular/Web), que a Meta não identifica.
+ */
+export function outboundOrigin(m: { direction: string; sent_by?: string | null; client_token?: string | null }, members: Array<{ user_id: string; email: string | null }>): string | null {
+  if (m.direction !== "out") return null;
+  if (m.sent_by) return `pelo CRM · ${members.find((x) => x.user_id === m.sent_by)?.email ?? "membro da equipe"}`;
+  if (!m.client_token) return "pelo celular/WhatsApp Web";
+  return "pelo CRM";
+}
