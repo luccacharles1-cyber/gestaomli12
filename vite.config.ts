@@ -4,6 +4,7 @@
 //
 // Destino do deploy: definido por NITRO_PRESET no momento do build.
 //   - padrão: "cloudflare-module" (mesmo destino que o app tinha no Lovable)
+//   - na Netlify: "netlify" automaticamente (a Netlify define NETLIFY=true no build)
 //   - outros: "node-server", "vercel", "netlify" etc.
 import { defineConfig, loadEnv, type PluginOption, type UserConfig } from "vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -27,7 +28,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
 
   if (command === "build") {
     const { nitro } = await import("nitro/vite");
-    const preset = process.env["NITRO_PRESET"] || "cloudflare-module";
+    // NITRO_PRESET explícito vence; na Netlify (NETLIFY=true no build) usa o formato dela; senão, Cloudflare.
+    const preset = process.env["NITRO_PRESET"] || (process.env["NETLIFY"] ? "netlify" : "cloudflare-module");
     plugins.push(
       nitro({
         preset,
@@ -37,6 +39,9 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   }
 
   plugins.push(viteReact());
+
+  const devAllowedHosts = (loadEnv(mode, process.cwd(), "")["DEV_ALLOWED_HOSTS"] ?? "")
+    .split(",").map((h) => h.trim()).filter(Boolean);
 
   // Variáveis VITE_* do .env entram no bundle do navegador (comportamento anterior).
   const define: Record<string, string> = {};
@@ -55,6 +60,12 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
     optimizeDeps: {
       include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     },
-    server: { host: "::", port: 8080 },
+    server: {
+      host: "::",
+      port: 8080,
+      // Só desenvolvimento: libera endereços externos (ex. túnel HTTPS para receber o webhook da Meta).
+      // DEV_ALLOWED_HOSTS=".trycloudflare.com" ou "meu-tunel.ngrok-free.app" (separe vários por vírgula).
+      ...(devAllowedHosts.length ? { allowedHosts: devAllowedHosts } : {}),
+    },
   };
 });

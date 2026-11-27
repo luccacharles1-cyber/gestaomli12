@@ -1,0 +1,7 @@
+# Deploy na Netlify. O build detecta a Netlify (NETLIFY=true) e gera:
+#   dist/                              -> arquivos estáticos publicados
+#   .netlify/functions-internal/server -> função que renderiza as páginas e atende /api (webhook do WhatsApp)
+# Variáveis: VITE_* precisam existir no build; SUPABASE_* e WHATSAPP_* no runtime das funções.
+[build]
+  command = "bun run build"
+  publish = "dist"
