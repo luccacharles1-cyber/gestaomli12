@@ -4,23 +4,29 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
-import { connectWhatsapp } from "@/lib/whatsapp.functions";
+import { connectWhatsapp, whatsappDiagnostics } from "@/lib/whatsapp.functions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function WhatsappIntegration() {
   const { store, member } = useStore();
   const isOwner = member.role === "owner";
   const qc = useQueryClient();
   const connect = useServerFn(connectWhatsapp);
+  const diagnose = useServerFn(whatsappDiagnostics);
   const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState("");
   const key = ["wa-conn-full", store.id];
   const { data: conn } = useQuery({ queryKey: key, queryFn: async () => (await supabase.from("whatsapp_connections").select("*").eq("store_id", store.id).maybeSingle()).data });
-  async function run() {
+  // Só o dono: o que o token da Meta alcança (contas, números e se o app recebe os eventos).
+  const diag = useQuery({ queryKey: ["wa-diag", store.id], enabled: isOwner, retry: false, staleTime: 60_000, queryFn: () => diagnose({ data: { storeId: store.id } }) });
+  const numbers = (diag.data?.accounts ?? []).flatMap((a) => a.numbers);
+  async function run(phoneNumberId?: string) {
     setBusy(true);
-    try { await connect({ data: { storeId: store.id } }); toast.success("WhatsApp verificado nesta loja."); }
+    try { await connect({ data: { storeId: store.id, ...(phoneNumberId ? { phoneNumberId } : {}) } }); toast.success("WhatsApp verificado nesta loja."); setPick(""); }
     catch (e) { toast.error((e as Error).message); }
-    finally { setBusy(false); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["wa-conn", store.id] }); }
+    finally { setBusy(false); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["wa-conn", store.id] }); qc.invalidateQueries({ queryKey: ["wa-diag", store.id] }); }
   }
   const d = (conn?.details ?? {}) as Record<string, string | boolean>;
   return (
@@ -37,8 +43,47 @@ export function WhatsappIntegration() {
           {conn.last_error && <div className="sm:col-span-2 text-destructive">Erro: {conn.last_error}</div>}
         </dl>
       ) : <p className="text-muted-foreground">O número conectado ao MLI Gestão ainda não foi vinculado a esta loja.</p>}
-      {isOwner ? <Button onClick={run} disabled={busy}>{busy ? "Verificando…" : conn ? "Verificar estado" : "Vincular WhatsApp a esta loja"}</Button>
-        : <p className="text-xs text-muted-foreground">Somente o proprietário gerencia a integração.</p>}
+      {isOwner ? (
+        <div className="space-y-2">
+          {conn && <Button variant="outline" onClick={() => run()} disabled={busy}>{busy ? "Verificando…" : "Verificar estado"}</Button>}
+          {!conn && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={pick} onValueChange={setPick}>
+                <SelectTrigger className="w-72"><SelectValue placeholder={diag.isLoading ? "Carregando números da Meta…" : "Escolha o número desta loja"} /></SelectTrigger>
+                <SelectContent>
+                  {numbers.map((n) => (
+                    <SelectItem key={n.id} value={n.id} disabled={n.linkedElsewhere}>
+                      {n.display}{n.name ? ` · ${n.name}` : ""}{n.coexistence ? " · app do celular" : ""}{n.linkedElsewhere ? " · já usado em outra loja" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button onClick={() => run(pick)} disabled={busy || !pick}>{busy ? "Vinculando…" : "Vincular WhatsApp a esta loja"}</Button>
+            </div>
+          )}
+          {diag.error && <p className="text-xs text-destructive">Meta: {(diag.error as Error).message}</p>}
+          {diag.data && (
+            <div className="rounded-lg border p-3 text-xs">
+              <p className="font-medium">Acesso do token da Meta</p>
+              <p className="text-muted-foreground">
+                {diag.data.valid ? "Token válido" : "Token inválido ou sem permissão de inspeção"}
+                {" · "}{diag.data.expiresAt ? `expira em ${new Date(diag.data.expiresAt * 1000).toLocaleDateString("pt-BR")}` : "sem expiração"}
+              </p>
+              <ul className="mt-1 space-y-1">
+                {diag.data.accounts.map((a) => (
+                  <li key={a.wabaId}>
+                    Conta {a.wabaId}: {a.numbers.map((n) => n.display).join(", ") || "nenhum número visível"}
+                    {" · "}{a.appSubscribed === true ? "app recebe os eventos" : a.appSubscribed === false ? "app NÃO recebe os eventos desta conta" : "assinatura não verificada"}
+                    {!diag.data.canSend.includes(a.wabaId) && diag.data.canSend.length > 0 && " · sem permissão de envio"}
+                    {a.error && <span className="text-destructive"> · {a.error}</span>}
+                  </li>
+                ))}
+                {!diag.data.accounts.length && <li className="text-muted-foreground">Nenhuma conta do WhatsApp Business visível para este token.</li>}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : <p className="text-xs text-muted-foreground">Somente o proprietário gerencia a integração.</p>}
       <p className="text-xs text-muted-foreground">Instagram Direct: em breve nesta mesma área.</p>
     </div>
   );

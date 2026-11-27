@@ -1,31 +1,73 @@
-import { DEFAULT_GRAPH_VERSION, resolveGraphPath } from "./whatsapp-meta";
+import { DEFAULT_GRAPH_VERSION, resolveGraphPath, wabaIdsFromDebugToken, type GraphIds } from "./whatsapp-meta";
 
 const MAX_MEDIA = 16 * 1024 * 1024;
 
 function config() {
   const token = process.env["WHATSAPP_ACCESS_TOKEN"];
-  const phoneNumberId = process.env["WHATSAPP_PHONE_NUMBER_ID"];
   if (!token) throw new Error("WhatsApp não configurado (WHATSAPP_ACCESS_TOKEN ausente)");
-  if (!phoneNumberId) throw new Error("WhatsApp não configurado (WHATSAPP_PHONE_NUMBER_ID ausente)");
   const version = process.env["WHATSAPP_GRAPH_VERSION"] || DEFAULT_GRAPH_VERSION;
   return {
+    token,
     base: `https://graph.facebook.com/${version}`,
     auth: { Authorization: `Bearer ${token}` },
-    ids: { phoneNumberId, businessAccountId: process.env["WHATSAPP_BUSINESS_ACCOUNT_ID"] || undefined },
+    // Padrões opcionais; o número e a conta de cada loja vêm da conexão dela (whatsapp_connections).
+    defaults: { phoneNumberId: process.env["WHATSAPP_PHONE_NUMBER_ID"] || undefined, businessAccountId: process.env["WHATSAPP_BUSINESS_ACCOUNT_ID"] || undefined },
   };
 }
 
-/** Chamada à WhatsApp Cloud API (Graph API da Meta) com o token do usuário de sistema. */
-export async function gw(path: string, init: RequestInit = {}) {
-  const c = config();
+async function call(url: string, init: RequestInit, auth: Record<string, string>) {
   const headers = new Headers(init.headers);
-  for (const [k, v] of Object.entries(c.auth)) headers.set(k, v);
+  for (const [k, v] of Object.entries(auth)) headers.set(k, v);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const res = await fetch(`${c.base}${resolveGraphPath(path, c.ids)}`, { ...init, headers });
+  const res = await fetch(url, { ...init, headers });
   const text = await res.text();
   let json: unknown = null;
   try { json = JSON.parse(text); } catch { /* keep text */ }
   return { ok: res.ok, status: res.status, json: json as Record<string, any> | null, text };
+}
+
+/**
+ * Chamada à WhatsApp Cloud API (Graph API da Meta) com o token do usuário de sistema.
+ * `target` define o número/conta da loja; sem ele valem os padrões da configuração.
+ */
+export async function gw(path: string, init: RequestInit = {}, target: GraphIds = {}) {
+  const c = config();
+  const ids: GraphIds = {
+    phoneNumberId: target.phoneNumberId ?? c.defaults.phoneNumberId,
+    businessAccountId: target.businessAccountId ?? c.defaults.businessAccountId,
+  };
+  return call(`${c.base}${resolveGraphPath(path, ids)}`, init, c.auth);
+}
+
+export type AccessibleNumber = { id: string; display: string; name: string | null; wabaId: string; coexistence: boolean; platform: string | null };
+export type TokenReport = {
+  valid: boolean; expiresAt: number | null; wabaIds: string[]; canSend: string[];
+  accounts: Array<{ wabaId: string; numbers: AccessibleNumber[]; appSubscribed: boolean | null; subscribedApps: string[]; error?: string }>;
+};
+
+/** O que o token alcança: contas, números de cada conta e se este app recebe os eventos delas. */
+export async function inspectToken(): Promise<TokenReport> {
+  const c = config();
+  const dbg = await call(`${c.base}/debug_token?input_token=${encodeURIComponent(c.token)}`, {}, c.auth);
+  const scopes = wabaIdsFromDebugToken(dbg.json);
+  const appId = String(((dbg.json ?? {}) as any).data?.app_id ?? "");
+  const wabaIds = [...new Set([...scopes.management, ...scopes.messaging, ...(c.defaults.businessAccountId ? [c.defaults.businessAccountId] : [])])];
+  const accounts = await Promise.all(wabaIds.map(async (wabaId) => {
+    const nums = await call(`${c.base}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`, {}, c.auth);
+    const subs = await call(`${c.base}/${encodeURIComponent(wabaId)}/subscribed_apps`, {}, c.auth);
+    const apps = ((subs.json?.["data"] ?? []) as any[]).map((a) => a?.whatsapp_business_api_data ?? a);
+    return {
+      wabaId,
+      numbers: ((nums.json?.["data"] ?? []) as any[]).map((n) => ({
+        id: String(n.id), display: String(n.display_phone_number ?? n.id), name: n.verified_name ?? null, wabaId,
+        coexistence: Boolean(n.is_on_biz_app), platform: n.platform_type ?? null,
+      })),
+      appSubscribed: subs.ok ? (appId ? apps.some((a) => String(a?.id) === appId) : null) : null,
+      subscribedApps: apps.map((a) => String(a?.name ?? a?.id ?? "?")),
+      ...(nums.ok ? {} : { error: metaError(nums) }),
+    };
+  }));
+  return { valid: scopes.valid, expiresAt: scopes.expiresAt, wabaIds, canSend: scopes.messaging, accounts };
 }
 
 export function metaError(r: { status: number; json: Record<string, any> | null; text: string }) {

@@ -18,7 +18,7 @@ describe("whatsapp-meta: rotas da Graph API", () => {
     expect(resolveGraphPath("/media/abc%2F1", ids)).toBe("/abc%2F1");
   });
   it("exige a conta comercial para modelos e recusa rotas desconhecidas", () => {
-    expect(() => resolveGraphPath("/message_templates", { phoneNumberId: "1" })).toThrow(/WHATSAPP_BUSINESS_ACCOUNT_ID/);
+    expect(() => resolveGraphPath("/message_templates", { phoneNumberId: "1" })).toThrow(/Conta do WhatsApp Business/);
     expect(() => resolveGraphPath("/outra", ids)).toThrow();
   });
 });

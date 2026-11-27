@@ -3,7 +3,7 @@
 
 export const DEFAULT_GRAPH_VERSION = "v23.0";
 
-export type GraphIds = { phoneNumberId: string; businessAccountId?: string | undefined };
+export type GraphIds = { phoneNumberId?: string | undefined; businessAccountId?: string | undefined };
 
 /**
  * Traduz as rotas usadas pelo app para a Graph API:
@@ -15,10 +15,18 @@ export type GraphIds = { phoneNumberId: string; businessAccountId?: string | und
 export function resolveGraphPath(path: string, ids: GraphIds): string {
   const [route, query] = splitQuery(path);
   const qs = query ? `?${query}` : "";
-  if (route === "/phone_number") return `/${enc(ids.phoneNumberId)}${qs}`;
-  if (route === "/messages") return `/${enc(ids.phoneNumberId)}/messages${qs}`;
+  const phone = () => {
+    if (!ids.phoneNumberId) throw new Error("Número do WhatsApp não definido para esta loja (vincule um número em Configurações → Integrações).");
+    return enc(ids.phoneNumberId);
+  };
+  if (route === "/phone_number") return `/${phone()}${qs}`;
+  if (route === "/messages") return `/${phone()}/messages${qs}`;
+  if (route === "/phone_numbers") {
+    if (!ids.businessAccountId) throw new Error("Conta do WhatsApp Business não informada.");
+    return `/${enc(ids.businessAccountId)}/phone_numbers${qs}`;
+  }
   if (route === "/message_templates") {
-    if (!ids.businessAccountId) throw new Error("WHATSAPP_BUSINESS_ACCOUNT_ID não configurado (necessário para modelos).");
+    if (!ids.businessAccountId) throw new Error("Conta do WhatsApp Business desta loja não identificada (necessária para modelos).");
     return `/${enc(ids.businessAccountId)}/message_templates${qs}`;
   }
   const media = /^\/media\/([^/]+)$/.exec(route);
@@ -109,4 +117,19 @@ export function splitMetaWebhook(payload: unknown, bodyHash: string): WebhookEve
     });
   });
   return out;
+}
+
+/**
+ * Contas do WhatsApp Business que o token alcança, lidas do /debug_token da Meta
+ * (granular_scopes → target_ids). Sem target_ids, a Meta não restringiu por conta.
+ */
+export function wabaIdsFromDebugToken(json: unknown): { messaging: string[]; management: string[]; expiresAt: number | null; valid: boolean } {
+  const d = ((json ?? {}) as { data?: { is_valid?: boolean; expires_at?: number; granular_scopes?: Array<{ scope?: string; target_ids?: string[] }> } }).data ?? {};
+  const ids = (scope: string) => (d.granular_scopes ?? []).find((g) => g.scope === scope)?.target_ids ?? [];
+  return {
+    messaging: ids("whatsapp_business_messaging"),
+    management: ids("whatsapp_business_management"),
+    expiresAt: d.expires_at ? d.expires_at : null,
+    valid: Boolean(d.is_valid),
+  };
 }
