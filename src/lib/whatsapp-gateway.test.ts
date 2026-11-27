@@ -3,9 +3,11 @@ import { gw, inspectToken } from "./whatsapp-gateway.server";
 import { resolveGraphPath, wabaIdsFromDebugToken } from "./whatsapp-meta";
 
 const calls: string[] = [];
-function mockMeta(routes: Record<string, unknown>) {
+function mockMeta(routes: Record<string, unknown>, errors: Record<string, { status: number; body: unknown }> = {}) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     calls.push(url);
+    const err = Object.keys(errors).find((k) => url.includes(k));
+    if (err) return new Response(JSON.stringify(errors[err]!.body), { status: errors[err]!.status });
     const key = Object.keys(routes).find((k) => url.includes(k));
     return new Response(JSON.stringify(key ? routes[key] : { error: { message: "rota não simulada" } }), { status: key ? 200 : 404 });
   }));
@@ -60,5 +62,44 @@ describe("acesso do token", () => {
     expect(wabaIdsFromDebugToken({ data: { is_valid: true, granular_scopes: [{ scope: "whatsapp_business_messaging", target_ids: ["9"] }] } }))
       .toEqual({ messaging: ["9"], management: [], expiresAt: null, valid: true });
     expect(wabaIdsFromDebugToken(null).valid).toBe(false);
+  });
+});
+
+describe("consulta direta de uma conta fora das permissões listadas", () => {
+  const onlyTest = { data: { app_id: "APP1", is_valid: true, granular_scopes: [
+    { scope: "whatsapp_business_management", target_ids: ["2026151084737030"] },
+    { scope: "whatsapp_business_messaging", target_ids: ["2026151084737030"] }] } };
+
+  it("se a Meta mostra o número da Delucca, ele entra na lista do seletor", async () => {
+    mockMeta({
+      "/debug_token": onlyTest,
+      "/2026151084737030/phone_numbers": { data: [] }, "/2026151084737030/subscribed_apps": { data: [] },
+      "/114339968376746/phone_numbers": { data: [{ id: "106912692457364", display_phone_number: "+55 31 9208-4578", verified_name: "Delucca", is_on_biz_app: true }] },
+      "/114339968376746/subscribed_apps": { data: [{ whatsapp_business_api_data: { id: "LOVABLE", name: "Lovable" } }] },
+    });
+    const r = await inspectToken(["114339968376746"]);
+    const d = r.accounts.find((a) => a.wabaId === "114339968376746")!;
+    expect(d.source).toBe("consultada");
+    expect(d.numbers.map((n) => n.id)).toEqual(["106912692457364"]);
+    expect(d.appSubscribed).toBe(false); // só o Lovable assinado: falta assinar o app Gestão MLI
+  });
+
+  it("se a Meta nega, devolve o erro exato e nenhum número", async () => {
+    const denied = { status: 403, body: { error: { message: "(#200) Permissions error", code: 200 } } };
+    mockMeta({ "/debug_token": onlyTest, "/2026151084737030/": { data: [] } },
+      { "/114339968376746/phone_numbers": denied, "/114339968376746/subscribed_apps": denied });
+    const r = await inspectToken(["114339968376746"]);
+    const d = r.accounts.find((a) => a.wabaId === "114339968376746")!;
+    expect(d.numbers).toEqual([]);
+    expect(d.error).toContain("(#200) Permissions error");
+    expect(d.appSubscribed).toBeNull();
+  });
+
+  it("aceita contas configuradas em WHATSAPP_BUSINESS_ACCOUNT_IDS e ignora valores inválidos", async () => {
+    vi.stubEnv("WHATSAPP_BUSINESS_ACCOUNT_IDS", "114339968376746, abc");
+    mockMeta({ "/debug_token": onlyTest, "/phone_numbers": { data: [] }, "/subscribed_apps": { data: [] } });
+    const r = await inspectToken();
+    expect(r.accounts.map((a) => [a.wabaId, a.source])).toEqual(expect.arrayContaining([["114339968376746", "configurada"], ["2026151084737030", "token"]]));
+    expect(r.accounts.some((a) => a.wabaId === "abc")).toBe(false);
   });
 });

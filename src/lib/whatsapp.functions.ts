@@ -21,11 +21,11 @@ async function storeTarget(admin: any, storeId: string) {
 
 /** Dono vê o que o token alcança: contas, números (e se já estão em alguma loja) e assinatura do app. Nunca expõe o token. */
 export const whatsappDiagnostics = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ storeId: z.string().uuid() }))
+  .inputValidator(z.object({ storeId: z.string().uuid(), probeWabaId: z.string().regex(/^\d{5,25}$/).optional() }))
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "owner");
     const { admin, inspectToken } = await deps();
-    const report = await inspectToken();
+    const report = await inspectToken(data.probeWabaId ? [data.probeWabaId] : []);
     const ids = report.accounts.flatMap((a) => a.numbers.map((n) => n.id));
     const linked = ids.length ? (await admin.from("whatsapp_connections").select("store_id,phone_number_id").in("phone_number_id", ids)).data ?? [] : [];
     return {
@@ -42,7 +42,7 @@ export const whatsappDiagnostics = createServerFn({ method: "POST" }).middleware
 
 /** Dono vincula a esta loja um número que o token alcança (ou atualiza o estado do já vinculado). */
 export const connectWhatsapp = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ storeId: z.string().uuid(), phoneNumberId: z.string().regex(/^\d{5,25}$/).optional() }))
+  .inputValidator(z.object({ storeId: z.string().uuid(), phoneNumberId: z.string().regex(/^\d{5,25}$/).optional(), wabaId: z.string().regex(/^\d{5,25}$/).optional() }))
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "owner");
     const { admin, gw, metaError, inspectToken } = await deps();
@@ -50,7 +50,7 @@ export const connectWhatsapp = createServerFn({ method: "POST" }).middleware([re
     const pnid = data.phoneNumberId ?? current.data?.phone_number_id ?? process.env["WHATSAPP_PHONE_NUMBER_ID"];
     if (!pnid) throw new Error("Escolha o número do WhatsApp que será usado nesta loja.");
     // Só números que o token realmente alcança; a conta (WABA) vem da própria Meta.
-    const report = await inspectToken();
+    const report = await inspectToken(data.wabaId ? [data.wabaId] : []);
     const owner = report.accounts.find((a) => a.numbers.some((n) => n.id === pnid));
     if (!owner) throw new Error("O token configurado não tem acesso a este número. Confira os ativos do usuário do sistema na Meta.");
     const r = await gw("/phone_number?fields=display_phone_number,verified_name,quality_rating,is_on_biz_app,platform_type,code_verification_status,name_status,account_mode", {}, { phoneNumberId: pnid });

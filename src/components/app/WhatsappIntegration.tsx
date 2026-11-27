@@ -8,6 +8,7 @@ import { connectWhatsapp, whatsappDiagnostics } from "@/lib/whatsapp.functions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 
 export function WhatsappIntegration() {
   const { store, member } = useStore();
@@ -17,14 +18,18 @@ export function WhatsappIntegration() {
   const diagnose = useServerFn(whatsappDiagnostics);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState("");
+  // Conta da Meta a consultar diretamente (ex.: a conta oficial que ainda não aparece nas permissões do token).
+  const [probeInput, setProbeInput] = useState("114339968376746");
+  const [probe, setProbe] = useState<string | null>(null);
   const key = ["wa-conn-full", store.id];
   const { data: conn } = useQuery({ queryKey: key, queryFn: async () => (await supabase.from("whatsapp_connections").select("*").eq("store_id", store.id).maybeSingle()).data });
   // Só o dono: o que o token da Meta alcança (contas, números e se o app recebe os eventos).
-  const diag = useQuery({ queryKey: ["wa-diag", store.id], enabled: isOwner, retry: false, staleTime: 60_000, queryFn: () => diagnose({ data: { storeId: store.id } }) });
+  const diag = useQuery({ queryKey: ["wa-diag", store.id, probe], enabled: isOwner, retry: false, staleTime: 60_000, queryFn: () => diagnose({ data: { storeId: store.id, ...(probe ? { probeWabaId: probe } : {}) } }) });
   const numbers = (diag.data?.accounts ?? []).flatMap((a) => a.numbers);
   async function run(phoneNumberId?: string) {
     setBusy(true);
-    try { await connect({ data: { storeId: store.id, ...(phoneNumberId ? { phoneNumberId } : {}) } }); toast.success("WhatsApp verificado nesta loja."); setPick(""); }
+    const wabaId = numbers.find((n) => n.id === phoneNumberId)?.wabaId;
+    try { await connect({ data: { storeId: store.id, ...(phoneNumberId ? { phoneNumberId } : {}), ...(wabaId ? { wabaId } : {}) } }); toast.success("WhatsApp verificado nesta loja."); setPick(""); }
     catch (e) { toast.error((e as Error).message); }
     finally { setBusy(false); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["wa-conn", store.id] }); qc.invalidateQueries({ queryKey: ["wa-diag", store.id] }); }
   }
@@ -72,7 +77,7 @@ export function WhatsappIntegration() {
               <ul className="mt-1 space-y-1">
                 {diag.data.accounts.map((a) => (
                   <li key={a.wabaId}>
-                    Conta {a.wabaId}: {a.numbers.map((n) => n.display).join(", ") || "nenhum número visível"}
+                    Conta {a.wabaId}{a.source === "consultada" ? " (consulta direta)" : a.source === "configurada" ? " (configurada)" : ""}: {a.numbers.map((n) => n.display).join(", ") || "nenhum número visível"}
                     {" · "}{a.appSubscribed === true ? "app recebe os eventos" : a.appSubscribed === false ? "app NÃO recebe os eventos desta conta" : "assinatura não verificada"}
                     {!diag.data.canSend.includes(a.wabaId) && diag.data.canSend.length > 0 && " · sem permissão de envio"}
                     {a.error && <span className="text-destructive"> · {a.error}</span>}
@@ -80,6 +85,10 @@ export function WhatsappIntegration() {
                 ))}
                 {!diag.data.accounts.length && <li className="text-muted-foreground">Nenhuma conta do WhatsApp Business visível para este token.</li>}
               </ul>
+              <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); const v = probeInput.trim(); if (/^\d{5,25}$/.test(v)) setProbe(v); else toast.error("Informe o ID numérico da conta do WhatsApp Business."); }}>
+                <Input className="h-8 w-56" inputMode="numeric" placeholder="ID da conta do WhatsApp Business" value={probeInput} onChange={(e) => setProbeInput(e.target.value)} />
+                <Button size="sm" variant="outline" disabled={diag.isFetching}>{diag.isFetching ? "Consultando…" : "Consultar conta pelo ID"}</Button>
+              </form>
             </div>
           )}
         </div>

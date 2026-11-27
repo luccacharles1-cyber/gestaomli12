@@ -42,22 +42,37 @@ export async function gw(path: string, init: RequestInit = {}, target: GraphIds 
 export type AccessibleNumber = { id: string; display: string; name: string | null; wabaId: string; coexistence: boolean; platform: string | null };
 export type TokenReport = {
   valid: boolean; expiresAt: number | null; wabaIds: string[]; canSend: string[];
-  accounts: Array<{ wabaId: string; numbers: AccessibleNumber[]; appSubscribed: boolean | null; subscribedApps: string[]; error?: string }>;
+  accounts: Array<{ wabaId: string; source: "token" | "configurada" | "consultada"; numbers: AccessibleNumber[]; appSubscribed: boolean | null; subscribedApps: string[]; error?: string }>;
 };
 
-/** O que o token alcança: contas, números de cada conta e se este app recebe os eventos delas. */
-export async function inspectToken(): Promise<TokenReport> {
+/** IDs de conta configurados: WHATSAPP_BUSINESS_ACCOUNT_IDS (lista separada por vírgula) e o padrão. */
+function configuredWabaIds(defaultWaba?: string): string[] {
+  const list = (process.env["WHATSAPP_BUSINESS_ACCOUNT_IDS"] ?? "").split(",").map((x) => x.trim()).filter((x) => /^\d{5,25}$/.test(x));
+  return [...new Set([...list, ...(defaultWaba ? [defaultWaba] : [])])];
+}
+
+/**
+ * O que o token alcança: contas, números de cada conta e se este app recebe os eventos delas.
+ * Além das contas que a Meta lista nas permissões do token, consulta DIRETAMENTE as contas
+ * configuradas e as pedidas em `probe`, devolvendo o erro exato da Meta quando o acesso é negado.
+ */
+export async function inspectToken(probe: string[] = []): Promise<TokenReport> {
   const c = config();
   const dbg = await call(`${c.base}/debug_token?input_token=${encodeURIComponent(c.token)}`, {}, c.auth);
   const scopes = wabaIdsFromDebugToken(dbg.json);
   const appId = String(((dbg.json ?? {}) as any).data?.app_id ?? "");
-  const wabaIds = [...new Set([...scopes.management, ...scopes.messaging, ...(c.defaults.businessAccountId ? [c.defaults.businessAccountId] : [])])];
+  const fromToken = [...new Set([...scopes.management, ...scopes.messaging])];
+  const configured = configuredWabaIds(c.defaults.businessAccountId);
+  const probed = probe.filter((x) => /^\d{5,25}$/.test(x));
+  const wabaIds = [...new Set([...fromToken, ...configured, ...probed])];
+  const sourceOf = (id: string): "token" | "configurada" | "consultada" => fromToken.includes(id) ? "token" : configured.includes(id) ? "configurada" : "consultada";
   const accounts = await Promise.all(wabaIds.map(async (wabaId) => {
     const nums = await call(`${c.base}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`, {}, c.auth);
     const subs = await call(`${c.base}/${encodeURIComponent(wabaId)}/subscribed_apps`, {}, c.auth);
     const apps = ((subs.json?.["data"] ?? []) as any[]).map((a) => a?.whatsapp_business_api_data ?? a);
     return {
       wabaId,
+      source: sourceOf(wabaId),
       numbers: ((nums.json?.["data"] ?? []) as any[]).map((n) => ({
         id: String(n.id), display: String(n.display_phone_number ?? n.id), name: n.verified_name ?? null, wabaId,
         coexistence: Boolean(n.is_on_biz_app), platform: n.platform_type ?? null,
