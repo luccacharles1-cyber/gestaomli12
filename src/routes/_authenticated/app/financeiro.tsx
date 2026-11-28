@@ -8,7 +8,7 @@ import { useStore } from "@/lib/store-context";
 import { BUCKET } from "@/lib/storage";
 import {
   ACCOUNT_TYPE_LABEL, CONTRACT_STATUS_LABEL, ENTRY_STATUS_LABEL, INSTALLMENT_STATUS_LABEL,
-  accountBalanceCents, installmentStatus, type CreditContract, type CreditInstallment, type FinancialAccount, type FinancialCategory, type FinancialEntry,
+  CREDIT_FINANCIAL_LABEL, accountBalanceCents, addDaysISO, creditSummary, installmentStatus, type CreditContract, type CreditInstallment, type FinancialAccount, type FinancialCategory, type FinancialEntry,
 } from "@/lib/finance";
 import { PAYMENT_LABEL } from "@/lib/sales";
 import { formatBRL, formatCents, parseBRLToCents, toCents } from "@/lib/money";
@@ -413,10 +413,9 @@ function ReverseDialog({ entry, onClose, onSaved }: { entry: EntryRow | null; on
 /* ---------------- Crediário ---------------- */
 
 function Crediario({ data }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]> }) {
-  const { perms } = useStore();
-  const qc = useQueryClient();
   const today = todayISO();
-  const [selected, setSelected] = useState<ContractRow | null>(null);
+  const [filter, setFilter] = useState<"todos" | "em_dia" | "em_atraso" | "quitado">("todos");
+  const [q, setQ] = useState("");
 
   const active = data.contracts.filter((c) => c.status === "ativo");
   const instOf = (id: string) => data.installments.filter((i) => i.contract_id === id);
@@ -424,6 +423,14 @@ function Crediario({ data }: { data: NonNullable<ReturnType<typeof useFinanceDat
   const vencido = active.reduce((a, c) => a + instOf(c.id).filter((i) => installmentStatus(i, today) === "vencido").reduce((x, i) => x + toCents(i.amount) - toCents(i.paid_amount), 0), 0);
   const previstoMes = active.reduce((a, c) => a + instOf(c.id).filter((i) => ["aberto", "parcial"].includes(i.status) && i.due_date.slice(0, 7) === today.slice(0, 7)).reduce((x, i) => x + toCents(i.amount) - toCents(i.paid_amount), 0), 0);
   const recebidoMes = data.entries.filter((e) => e.contract_id && e.status === "pago" && e.paid_at?.slice(0, 7) === today.slice(0, 7)).reduce((a, e) => a + toCents(e.paid_amount), 0);
+  const in7 = addDaysISO(today, 7);
+  const proximos = active.flatMap((c) => instOf(c.id).filter((i) => ["aberto", "parcial"].includes(i.status) && i.due_date >= today && i.due_date <= in7));
+  const summaryOf = (c: ContractRow) => creditSummary(c, instOf(c.id), today, toCents);
+  const term = q.trim().toLowerCase();
+  const rows = data.contracts.filter((c) => {
+    if (term && !(c.clients?.name ?? "").toLowerCase().includes(term)) return false;
+    return filter === "todos" || summaryOf(c).status === filter;
+  });
 
   return (
     <div className="space-y-4">
@@ -433,124 +440,41 @@ function Crediario({ data }: { data: NonNullable<ReturnType<typeof useFinanceDat
         <Kpi label="Recebido neste mês" value={formatCents(recebidoMes)} />
         <Kpi label="Saldo vencido" value={formatCents(vencido)} danger={vencido > 0} />
       </div>
+      <p className="text-xs text-muted-foreground">Vencendo nos próximos 7 dias: {proximos.length} parcela(s) · {formatCents(proximos.reduce((a, i) => a + toCents(i.amount) - toCents(i.paid_amount), 0))}</p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {(["todos", "em_dia", "em_atraso", "quitado"] as const).map((f) => (
+          <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>{f === "todos" ? "Todos" : CREDIT_FINANCIAL_LABEL[f]}</Button>
+        ))}
+        <Input className="ml-auto h-9 w-60" placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="p-3">Cliente</th><th className="p-3">Venda</th><th className="p-3">Financiado</th><th className="p-3">Parcelas</th><th className="p-3">Situação</th><th className="p-3" /></tr></thead>
           <tbody>
-            {data.contracts.map((c) => {
+            {rows.map((c) => {
               const insts = instOf(c.id);
-              const late = insts.filter((i) => installmentStatus(i, today) === "vencido").length;
+              const sm = summaryOf(c);
+              const late = sm.overdueCount;
               return (
                 <tr key={c.id} className="border-b last:border-0">
                   <td className="p-3 font-medium">{c.clients?.name ?? "—"}</td>
                   <td className="p-3 text-muted-foreground">{c.sales?.receipt_number ? <Link to="/app/vendas/$id" params={{ id: c.sale_id }} className="hover:underline">Recibo nº {c.sales.receipt_number}</Link> : "—"}</td>
                   <td className="p-3">{formatBRL(c.principal)}</td>
-                  <td className="p-3 text-muted-foreground">{insts.filter((i) => i.status === "pago").length}/{c.installments_count} pagas{late > 0 && <span className="text-destructive"> · {late} vencida(s)</span>}</td>
+                  <td className="p-3 text-muted-foreground">{insts.filter((i) => i.status === "pago").length}/{c.installments_count} pagas{late > 0 && <span className="text-destructive"> · {late} vencida(s), há {sm.maxDaysLate} dia(s)</span>}</td>
                   <td className="p-3"><Badge variant="secondary" className={c.status === "quitado" ? "bg-success/15 text-success" : c.status === "cancelado" ? "bg-destructive/10 text-destructive" : ""}>{CONTRACT_STATUS_LABEL[c.status]}</Badge></td>
-                  <td className="p-3 text-right"><Button size="sm" variant="outline" onClick={() => setSelected(c)}>Abrir</Button></td>
+                  <td className="p-3 text-right"><Button asChild size="sm" variant="outline"><Link to="/app/financeiro/crediario/$id" params={{ id: c.id }}>Abrir</Link></Button></td>
                 </tr>
               );
             })}
             {data.contracts.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Nenhum contrato de crediário. Ele é criado a partir de uma venda com pagamento em crediário.</td></tr>}
+            {data.contracts.length > 0 && rows.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Nenhum contrato neste filtro.</td></tr>}
           </tbody>
         </table>
       </div>
 
-      <ContractDialog contract={selected} installments={selected ? instOf(selected.id) : []} accounts={data.accounts} canReceive={perms.registerPayments} onClose={() => setSelected(null)} onSaved={() => qc.invalidateQueries({ queryKey: ["finance"] })} />
     </div>
-  );
-}
-
-function ContractDialog({ contract, installments, accounts, canReceive, onClose, onSaved }: { contract: ContractRow | null; installments: CreditInstallment[]; accounts: FinancialAccount[]; canReceive: boolean; onClose: () => void; onSaved: () => void }) {
-  const today = todayISO();
-  const [receiveOpen, setReceiveOpen] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [method, setMethod] = useState("pix");
-  const [date, setDate] = useState(todayISO());
-  const [busy, setBusy] = useState(false);
-  const remaining = installments.filter((i) => ["aberto", "parcial"].includes(i.status)).reduce((a, i) => a + toCents(i.amount) - toCents(i.paid_amount), 0);
-
-  function whatsappReminder() {
-    if (!contract?.clients?.whatsapp) { toast.error("Cliente sem WhatsApp cadastrado."); return; }
-    const next = installments.filter((i) => ["aberto", "parcial"].includes(i.status)).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
-    const text = encodeURIComponent(`Olá ${contract.clients?.name}! Passando para lembrar da parcela ${next?.number ?? ""} do seu crediário, vencimento ${next ? formatDate(next.due_date) : ""}, valor ${next ? formatBRL(next.amount) : ""}. Qualquer dúvida, estamos à disposição.`);
-    window.open(`https://wa.me/55${contract.clients.whatsapp.replace(/\D/g, "")}?text=${text}`, "_blank", "noopener");
-  }
-
-  async function receive(e: FormEvent) {
-    e.preventDefault();
-    if (!contract || busy) return;
-    const cents = parseBRLToCents(amount) ?? 0;
-    if (cents <= 0 || !accountId) { toast.error("Informe valor e conta de destino."); return; }
-    setBusy(true);
-    const { error } = await supabase.rpc("receive_installments", {
-      _contract_id: contract.id, _amount: cents / 100, _account_id: accountId, _method: method, _received_at: date, _note: "", _client_token: crypto.randomUUID(),
-    });
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Recebimento registrado e parcelas atualizadas.");
-    setReceiveOpen(false); setAmount("");
-    onSaved();
-  }
-
-  return (
-    <Dialog open={!!contract} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Crediário — {contract?.clients?.name}</DialogTitle></DialogHeader>
-        {contract && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-              <div><p className="text-xs text-muted-foreground">Entrada</p><p className="font-medium">{formatBRL(contract.down_payment)}</p></div>
-              <div><p className="text-xs text-muted-foreground">Principal financiado</p><p className="font-medium">{formatBRL(contract.principal)}</p></div>
-              <div><p className="text-xs text-muted-foreground">Total a prazo</p><p className="font-medium">{formatBRL(contract.principal)} <span className="text-xs text-muted-foreground">(sem juros)</span></p></div>
-              <div><p className="text-xs text-muted-foreground">Saldo</p><p className="font-medium">{formatCents(remaining)}</p></div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {canReceive && contract.status === "ativo" && <Button size="sm" onClick={() => setReceiveOpen(true)}>Receber parcela</Button>}
-              <Button size="sm" variant="outline" onClick={whatsappReminder}><MessageCircle className="mr-1 h-4 w-4" />Lembrar no WhatsApp</Button>
-              <Button size="sm" variant="outline" disabled title="Disponível quando o cálculo de redução de juros estiver implementado e verificado">Quitação antecipada (em preparação)</Button>
-              <Button size="sm" variant="outline" disabled title="Disponível na próxima etapa, vinculada ao contrato original">Renegociar (em preparação)</Button>
-            </div>
-            <table className="w-full text-sm">
-              <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2">Nº</th><th>Vencimento</th><th>Valor</th><th>Pago</th><th>Situação</th></tr></thead>
-              <tbody>
-                {installments.map((i) => {
-                  const st = installmentStatus(i, today);
-                  return (
-                    <tr key={i.id} className="border-b last:border-0">
-                      <td className="py-2">{i.number}</td>
-                      <td>{formatDate(i.due_date)}</td>
-                      <td>{formatBRL(i.amount)}</td>
-                      <td>{formatBRL(i.paid_amount)}</td>
-                      <td><Badge variant="secondary" className={st === "pago" ? "bg-success/15 text-success" : st === "vencido" ? "bg-destructive/10 text-destructive" : ""}>{INSTALLMENT_STATUS_LABEL[st]}</Badge></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <p className="text-xs text-muted-foreground">Juros e encargos só são aplicados com condições cadastradas e pactuadas. Este contrato é sem juros; operações com juros serão habilitadas após verificação do método de cálculo.</p>
-          </div>
-        )}
-
-        <Dialog open={receiveOpen} onOpenChange={setReceiveOpen}>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Receber parcela</DialogTitle></DialogHeader>
-            <form onSubmit={receive} className="space-y-3">
-              <p className="text-sm text-muted-foreground">Saldo do contrato: {formatCents(remaining)}. O valor é aplicado da parcela mais antiga para a mais nova e não gera novo faturamento.</p>
-              <Fld label="Valor (R$)"><Input required value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" /></Fld>
-              <div className="grid grid-cols-2 gap-3">
-                <Fld label="Conta de destino"><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue placeholder="Selecionar" /></SelectTrigger><SelectContent>{accounts.filter((a) => a.active).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent></Select></Fld>
-                <Fld label="Meio"><Select value={method} onValueChange={setMethod}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.entries(PAYMENT_LABEL).filter(([k]) => k !== "crediario").map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Fld>
-              </div>
-              <Fld label="Data"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Fld>
-              <DialogFooter><Button variant="outline" type="button" onClick={() => setReceiveOpen(false)}>Cancelar</Button><Button disabled={busy}>{busy ? "Registrando…" : "Confirmar recebimento"}</Button></DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </DialogContent>
-    </Dialog>
   );
 }
 

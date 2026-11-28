@@ -77,3 +77,65 @@ export function accountBalanceCents(
   }
   return bal;
 }
+
+/** IMEI mascarado para exibição (4 primeiros + 4 últimos): 358241234561110 → "3582•••1110". */
+export function maskImei(imei: string | null | undefined): string | null {
+  const d = (imei ?? "").replace(/\D/g, "");
+  if (!d) return null;
+  if (d.length <= 8) return `•••${d.slice(-4)}`;
+  return `${d.slice(0, 4)}•••${d.slice(-4)}`;
+}
+
+/** Dias corridos entre o vencimento e hoje (0 quando ainda não venceu). Datas ISO (AAAA-MM-DD). */
+export function daysOverdue(dueDate: string, today: string): number {
+  const ms = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10)) - Date.UTC(+dueDate.slice(0, 4), +dueDate.slice(5, 7) - 1, +dueDate.slice(8, 10));
+  return Math.max(0, Math.round(ms / 86_400_000));
+}
+
+/** Situação financeira do contrato. É só financeira: não diz nada sobre o aparelho. */
+export type CreditFinancialStatus = "em_dia" | "em_atraso" | "quitado" | "cancelado" | "renegociado";
+export const CREDIT_FINANCIAL_LABEL: Record<CreditFinancialStatus, string> = {
+  em_dia: "Em dia", em_atraso: "Em atraso", quitado: "Quitado", cancelado: "Cancelado", renegociado: "Renegociado",
+};
+
+export type CreditSummary = {
+  financedCents: number; paidCents: number; remainingCents: number; overdueCents: number;
+  overdueCount: number; paidCount: number; maxDaysLate: number;
+  nextDue: { number: number; dueDate: string; openCents: number } | null;
+  status: CreditFinancialStatus;
+};
+
+/**
+ * Resumo do contrato a partir das parcelas (centavos inteiros). "Vencida" é calculada pela data,
+ * como em installmentStatus; parcelas canceladas não entram no saldo.
+ */
+export function creditSummary(
+  contract: { status: string; principal: number | string },
+  installments: Array<{ number: number; due_date: string; amount: number | string; paid_amount: number | string; status: string }>,
+  today: string,
+  cents: (v: number | string | null) => number,
+): CreditSummary {
+  let paid = 0, remaining = 0, overdue = 0, overdueCount = 0, paidCount = 0, maxDaysLate = 0;
+  let next: CreditSummary["nextDue"] = null;
+  for (const i of [...installments].sort((a, b) => a.due_date.localeCompare(b.due_date) || a.number - b.number)) {
+    paid += cents(i.paid_amount);
+    if (i.status === "pago") { paidCount++; continue; }
+    if (i.status === "cancelado") continue;
+    const open = cents(i.amount) - cents(i.paid_amount);
+    remaining += open;
+    if (installmentStatus(i, today) === "vencido") {
+      overdue += open; overdueCount++; maxDaysLate = Math.max(maxDaysLate, daysOverdue(i.due_date, today));
+    }
+    if (!next) next = { number: i.number, dueDate: i.due_date, openCents: open };
+  }
+  const status: CreditFinancialStatus =
+    contract.status === "quitado" ? "quitado" : contract.status === "cancelado" ? "cancelado" : contract.status === "renegociado" ? "renegociado"
+    : overdueCount > 0 ? "em_atraso" : "em_dia";
+  return { financedCents: cents(contract.principal), paidCents: paid, remainingCents: remaining, overdueCents: overdue, overdueCount, paidCount, maxDaysLate, nextDue: next, status };
+}
+
+/** Data ISO somando dias (para "vencendo nos próximos N dias"). */
+export function addDaysISO(iso: string, days: number): string {
+  const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + days));
+  return d.toISOString().slice(0, 10);
+}

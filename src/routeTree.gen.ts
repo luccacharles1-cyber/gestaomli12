@@ -33,6 +33,7 @@ import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authe
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
+import { Route as AuthenticatedAppFinanceiroCrediarioIdRouteImport } from './routes/_authenticated/app/financeiro_.crediario.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -167,6 +168,12 @@ const ApiPublicWhatsappWebhookRoute =
     path: '/api/public/whatsapp/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AuthenticatedAppFinanceiroCrediarioIdRoute =
+  AuthenticatedAppFinanceiroCrediarioIdRouteImport.update({
+    id: '/financeiro_/crediario/$id',
+    path: '/financeiro/crediario/$id',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -192,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
+  '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -216,6 +224,7 @@ export interface FileRoutesByTo {
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque': typeof AuthenticatedAppEstoqueIndexRoute
+  '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -243,6 +252,7 @@ export interface FileRoutesById {
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/_authenticated/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
+  '/_authenticated/app/financeiro_/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/app/vendas/nova'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque/'
+    | '/app/financeiro/crediario/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -294,6 +305,7 @@ export interface FileRouteTypes {
     | '/app/vendas/nova'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque'
+    | '/app/financeiro/crediario/$id'
   id:
     | '__root__'
     | '/'
@@ -320,6 +332,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/vendas_/nova'
     | '/api/public/whatsapp/webhook'
     | '/_authenticated/app/estoque/'
+    | '/_authenticated/app/financeiro_/crediario/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -501,6 +514,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWhatsappWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/app/financeiro_/crediario/$id': {
+      id: '/_authenticated/app/financeiro_/crediario/$id'
+      path: '/financeiro/crediario/$id'
+      fullPath: '/app/financeiro/crediario/$id'
+      preLoaderRoute: typeof AuthenticatedAppFinanceiroCrediarioIdRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
   }
 }
 
@@ -521,6 +541,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppVendasIdRoute: typeof AuthenticatedAppVendasIdRoute
   AuthenticatedAppVendasNovaRoute: typeof AuthenticatedAppVendasNovaRoute
   AuthenticatedAppEstoqueIndexRoute: typeof AuthenticatedAppEstoqueIndexRoute
+  AuthenticatedAppFinanceiroCrediarioIdRoute: typeof AuthenticatedAppFinanceiroCrediarioIdRoute
 }
 
 const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
@@ -540,6 +561,8 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppVendasIdRoute: AuthenticatedAppVendasIdRoute,
   AuthenticatedAppVendasNovaRoute: AuthenticatedAppVendasNovaRoute,
   AuthenticatedAppEstoqueIndexRoute: AuthenticatedAppEstoqueIndexRoute,
+  AuthenticatedAppFinanceiroCrediarioIdRoute:
+    AuthenticatedAppFinanceiroCrediarioIdRoute,
 }
 
 const AuthenticatedAppRouteRouteWithChildren =
