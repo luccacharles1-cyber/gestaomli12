@@ -62,3 +62,13 @@ describe("acesso do token", () => {
     expect(wabaIdsFromDebugToken(null).valid).toBe(false);
   });
 });
+
+describe("erro de autenticação da Meta", () => {
+  it("401 explica que o token do servidor não foi aceito, sem expor o token", async () => {
+    const { metaError } = await import("./whatsapp-gateway.server");
+    const msg = metaError({ status: 401, json: { error: { message: "Authentication Error", code: 190, error_subcode: 463 } }, text: "" });
+    expect(msg).toMatch(/^\[401\] Authentication Error \(código 190, subcódigo 463\)\. O token do WhatsApp/);
+    expect(msg).toContain("WHATSAPP_ACCESS_TOKEN");
+    expect(metaError({ status: 400, json: { error: { message: "x" } }, text: "" })).toBe("[400] x");
+  });
+});

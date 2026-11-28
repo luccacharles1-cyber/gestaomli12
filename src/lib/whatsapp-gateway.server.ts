@@ -72,7 +72,13 @@ export async function inspectToken(): Promise<TokenReport> {
 
 export function metaError(r: { status: number; json: Record<string, any> | null; text: string }) {
   const e = r.json?.["error"];
-  return `[${r.status}] ${e?.error_user_msg ?? e?.message ?? r.text.slice(0, 300)}`;
+  const base = `[${r.status}] ${e?.error_user_msg ?? e?.message ?? r.text.slice(0, 300)}`;
+  // 401 / código 190: o token do servidor (WHATSAPP_ACCESS_TOKEN) expirou, foi revogado ou não é aceito pela Meta.
+  if (r.status === 401 || e?.code === 190) {
+    const code = e?.code != null ? ` (código ${e.code}${e?.error_subcode != null ? `, subcódigo ${e.error_subcode}` : ""})` : "";
+    return `${base}${code}. O token do WhatsApp configurado no servidor não foi aceito pela Meta: gere um token permanente do usuário do sistema e atualize WHATSAPP_ACCESS_TOKEN.`;
+  }
+  return base;
 }
 
 /** Downloads an inbound media file (bounded stream) into the private bucket. Retry-safe. */
