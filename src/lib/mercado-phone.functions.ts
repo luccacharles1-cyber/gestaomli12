@@ -48,3 +48,11 @@ export const mercadoPhoneStores = createServerFn({ method: "POST" }).middleware(
     if (!r.ok) throw new Error(r.error);
     return r.data;
   });
+
+/** Se a loja tem o Mercado Phone conectado (sem expor nada da chave). */
+export const mercadoPhoneStatus = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ storeId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    await requireMember(context.supabase, data.storeId);
+    return { connected: Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId };
+  });

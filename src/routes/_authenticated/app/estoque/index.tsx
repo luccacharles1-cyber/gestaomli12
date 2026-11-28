@@ -15,6 +15,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { AccessoriesPanel } from "@/components/app/AccessoriesPanel";
+import { MercadoPhoneStock } from "@/components/app/MercadoPhoneStock";
+import { mercadoPhoneStatus } from "@/lib/mercado-phone.functions";
+import { useServerFn } from "@tanstack/react-start";
 
 export const Route = createFileRoute("/_authenticated/app/estoque/")({
   head: () => ({ meta: [{ title: "Estoque — MLI Gestão" }, { name: "description", content: "Aparelhos e acessórios da loja." }, { property: "og:title", content: "Estoque — MLI Gestão" }, { property: "og:description", content: "Aparelhos e acessórios da loja." },{property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}] }),
@@ -29,6 +32,8 @@ function Estoque() {
   const [storage, setStorage] = useState("todos");
   const [condition, setCondition] = useState("todas");
   const [age, setAge] = useState("todos");
+  const mpStatus = useServerFn(mercadoPhoneStatus);
+  const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => mpStatus({ data: { storeId: store.id } }) });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["devices", store.id],
@@ -71,7 +76,7 @@ function Estoque() {
         actions={perms.manageInventory && <Button asChild><Link to="/app/estoque/novo"><Plus className="mr-1 h-4 w-4" />Cadastrar aparelho</Link></Button>}
       />
       <Tabs defaultValue="aparelhos">
-        <TabsList><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger></TabsList>
+        <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger>{mp?.connected && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
         <TabsContent value="aparelhos" className="mt-4">
           <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto]">
             <div className="relative">
@@ -122,6 +127,7 @@ function Estoque() {
           )}
         </TabsContent>
         <TabsContent value="acessorios" className="mt-4"><AccessoriesPanel /></TabsContent>
+        {mp?.connected && <TabsContent value="mercado-phone" className="mt-4"><MercadoPhoneStock /></TabsContent>}
       </Tabs>
     </div>
   );
