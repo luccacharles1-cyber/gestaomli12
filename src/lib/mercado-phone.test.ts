@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mpGet, redact, safeInventoryItem } from "./mercado-phone.server";
+import { _clearMpCache, _resetMpCooldown, inventoryAll, mpGet, redact, retryAfterSeconds, safeInventoryItem } from "./mercado-phone.server";
 
 const calls: { url: string; init: RequestInit }[] = [];
-beforeEach(() => { calls.length = 0; vi.stubEnv("MERCADO_PHONE_API_KEY", "mpk_segredo_de_teste"); });
+beforeEach(() => { calls.length = 0; _resetMpCooldown(); _clearMpCache(); vi.stubEnv("MERCADO_PHONE_API_KEY", "mpk_segredo_de_teste"); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const mock = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async (url: URL, init: RequestInit) => { calls.push({ url: String(url), init }); return new Response(JSON.stringify(body), { status }); }));
 
@@ -38,5 +38,42 @@ describe("Mercado Phone (somente leitura)", () => {
     const it = safeInventoryItem({ id: 1, nome: "iPhone 15", imei: "35", valorVenda: 5000, valorCusto: 3900, fornecedorNome: "X", clienteId: 9 });
     expect(it).toMatchObject({ id: 1, nome: "iPhone 15", imei: "35", valorVenda: 5000 });
     expect(JSON.stringify(it)).not.toMatch(/valorCusto|fornecedor|clienteId|3900/);
+  });
+});
+
+describe("paginação e limite (429)", () => {
+  const pages = (total: number, per = 300) => vi.stubGlobal("fetch", vi.fn(async (url: URL, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    const u = new URL(String(url)); const page = Number(u.searchParams.get("page"));
+    const items = Array.from({ length: Math.max(0, Math.min(per, total - (page - 1) * per)) }, (_, k) => ({ id: (page - 1) * per + k, valorCusto: 1 }));
+    return new Response(JSON.stringify({ total, page, limit: per, items }), { status: 200 });
+  }));
+  it("lê todas as páginas até o total informado", async () => {
+    pages(1171);
+    const r = await inventoryAll({ zeroed: true });
+    expect(r).toMatchObject({ total: 1171, complete: true, requests: 4 });
+    expect(r.items).toHaveLength(1171);
+    expect(calls.every((c) => c.url.includes("zero_or_negative_stock=true") && c.url.includes("limit=300"))).toBe(true);
+  });
+  it("guarda por 60 s: abrir a tela de novo não chama a API", async () => {
+    pages(129);
+    await inventoryAll(); const again = await inventoryAll();
+    expect(again.cached).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+  it("após 429, respeita o Retry-After sem chamar a API de novo", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: URL, init: RequestInit) => { calls.push({ url: String(url), init });
+      return new Response(JSON.stringify({ detail: "Limite de uso atingido — aguarde 12s e tente de novo." }), { status: 429, headers: { "Retry-After": "29" } }); }));
+    const first = await inventoryAll();
+    expect(first).toMatchObject({ complete: false, retryAfter: 29 });
+    expect(first.error).toContain("aguarde 12s");
+    const second = await inventoryAll({ fresh: true });
+    expect(second.retryAfter).toBeGreaterThan(0);
+    expect(calls).toHaveLength(1);
+  });
+  it("lê o tempo de espera do cabeçalho ou do texto", () => {
+    expect(retryAfterSeconds("29", "")).toBe(29);
+    expect(retryAfterSeconds(null, "Limite de uso atingido — aguarde 12s e tente de novo.")).toBe(12);
+    expect(retryAfterSeconds(null, "")).toBe(30);
   });
 });

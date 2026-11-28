@@ -56,3 +56,13 @@ export const mercadoPhoneStatus = createServerFn({ method: "POST" }).middleware(
     await requireMember(context.supabase, data.storeId);
     return { connected: Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId };
   });
+
+/** Estoque completo (todas as páginas) do Mercado Phone, somente leitura, com cache de 60 s no servidor. */
+export const mercadoPhoneInventoryAll = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ storeId: z.string().uuid(), zeroed: z.boolean().default(false), fresh: z.boolean().default(false) }))
+  .handler(async ({ data, context }) => {
+    await requireMember(context.supabase, data.storeId);
+    const { unitId } = linkedStore(data.storeId);
+    const { inventoryAll } = await import("./mercado-phone.server");
+    return inventoryAll({ unitId, zeroed: data.zeroed, fresh: data.fresh });
+  });

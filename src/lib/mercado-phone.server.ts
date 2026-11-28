@@ -5,7 +5,21 @@
 
 export const MP_BASE = "https://platform.mercadophone.tech";
 
-export type MpResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string };
+export type MpResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; retryAfter?: number };
+
+// A API limita consultas por chave (~20 por minuto) e responde 429 com Retry-After. Depois de um 429,
+// nenhuma chamada sai deste servidor até o prazo informado (a chave é uma só para todos os usuários).
+let blockedUntil = 0;
+let fetches = 0; // chamadas que de fato saíram para a API
+export function _resetMpCooldown() { blockedUntil = 0; }
+
+/** Segundos de espera: cabeçalho Retry-After ou o "aguarde Ns" do detail; mínimo 1 s. */
+export function retryAfterSeconds(header: string | null, detail: string): number {
+  const h = Number(header);
+  if (Number.isFinite(h) && h > 0) return Math.ceil(h);
+  const m = /aguarde\s+(\d+)\s*s|wait\s+(\d+)\s*s/i.exec(detail);
+  return m ? Number(m[1] ?? m[2]) : 30;
+}
 
 const STATUS_MSG: Record<number, string> = {
   401: "Chave do Mercado Phone ausente ou revogada.",
@@ -38,8 +52,11 @@ export async function mpGet<T>(path: string, query: Record<string, string | numb
   for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   const headers: Record<string, string> = { "X-API-Key": apiKey(), Accept: "application/json" };
   if (opts.unitId) headers["X-Unit-Id"] = opts.unitId;
+  const wait = Math.ceil((blockedUntil - Date.now()) / 1000);
+  if (wait > 0) return { ok: false, status: 429, error: `${STATUS_MSG[429]} Aguarde ${wait}s.`, retryAfter: wait };
   let res: Response;
   try {
+    fetches++;
     res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(15000) });
   } catch {
     return { ok: false, status: 0, error: "Não foi possível falar com o Mercado Phone (rede ou tempo esgotado)." };
@@ -47,7 +64,13 @@ export async function mpGet<T>(path: string, query: Record<string, string | numb
   const body = await res.json().catch(() => null) as Record<string, unknown> | null;
   if (res.ok) return { ok: true, status: res.status, data: body as T };
   const detail = typeof body?.["detail"] === "string" ? redact(body["detail"]).slice(0, 200) : "";
-  return { ok: false, status: res.status, error: [STATUS_MSG[res.status] ?? `Erro ${res.status} no Mercado Phone.`, detail].filter(Boolean).join(" ") };
+  const error = [STATUS_MSG[res.status] ?? `Erro ${res.status} no Mercado Phone.`, detail].filter(Boolean).join(" ");
+  if (res.status === 429) {
+    const retryAfter = retryAfterSeconds(res.headers.get("retry-after"), detail);
+    blockedUntil = Date.now() + retryAfter * 1000;
+    return { ok: false, status: 429, error, retryAfter };
+  }
+  return { ok: false, status: res.status, error };
 }
 
 export type MpStore = { system_unit_id: number; name: string };
@@ -74,4 +97,42 @@ export function safeInventoryItem(raw: Record<string, unknown>): MpInventoryItem
     out[f] = v === undefined || (typeof v === "object" && v !== null) ? (v == null ? null : JSON.stringify(v)) : v;
   }
   return out as MpInventoryItem;
+}
+
+type Page = { total: number; page: number; limit: number; items: Record<string, unknown>[] };
+export type InventoryAll = {
+  items: MpInventoryItem[]; total: number; complete: boolean; requests: number; fetchedAt: string;
+  cached: boolean; error: string | null; retryAfter: number | null;
+};
+const cache = new Map<string, { at: number; value: InventoryAll }>();
+const CACHE_MS = 60_000;
+export function _clearMpCache() { cache.clear(); }
+
+/**
+ * Lê TODAS as páginas do estoque (300 por página, até `maxPages`). Guarda o resultado por 60 s,
+ * para que abrir a tela várias vezes, ou vários usuários juntos, não gastem o limite da chave.
+ * Se vier 429 no meio, devolve o que já leu com `complete: false` e o tempo de espera.
+ */
+export async function inventoryAll(opts: { unitId?: string | undefined; zeroed?: boolean; fresh?: boolean; maxPages?: number } = {}): Promise<InventoryAll> {
+  const key = `${opts.unitId ?? ""}|${opts.zeroed ? "zerados" : "estoque"}`;
+  const hit = cache.get(key);
+  if (hit && !opts.fresh && Date.now() - hit.at < CACHE_MS) return { ...hit.value, cached: true, requests: 0 };
+  const items: MpInventoryItem[] = [];
+  let total = 0;
+  const before = fetches;
+  for (let page = 1; page <= (opts.maxPages ?? 20); page++) {
+    const r = await mpGet<Page>("/api/v1/inventory", { page, limit: 300, ...(opts.zeroed ? { zero_or_negative_stock: true } : {}) }, { unitId: opts.unitId });
+    if (!r.ok) {
+      const requests = fetches - before;
+      // Com 429, mostra a última leitura completa (se houver) em vez de nada.
+      if (r.status === 429 && hit) return { ...hit.value, cached: true, requests, error: r.error, retryAfter: r.retryAfter ?? null };
+      return { items, total, complete: false, requests, fetchedAt: new Date().toISOString(), cached: false, error: r.error, retryAfter: r.status === 429 ? r.retryAfter ?? null : null };
+    }
+    total = r.data.total;
+    items.push(...(r.data.items ?? []).map(safeInventoryItem));
+    if (items.length >= total || !r.data.items?.length) break;
+  }
+  const value: InventoryAll = { items, total, complete: items.length >= total, requests: fetches - before, fetchedAt: new Date().toISOString(), cached: false, error: null, retryAfter: null };
+  cache.set(key, { at: Date.now(), value });
+  return value;
 }
