@@ -70,3 +70,82 @@ export const mercadoPhoneInventoryAll = createServerFn({ method: "POST" }).middl
     const r = await inventoryAll({ unitId, zeroed: data.zeroed, fresh: data.fresh });
     return { ...r, costIncluded: canSeeCost, items: r.items.map((i) => (canSeeCost ? i : { ...withoutCost(i), custo: null })) };
   });
+
+async function requirePerm(db: any, storeId: string, perm: string, msg: string) {
+  const r = await db.rpc("has_store_permission", { _store_id: storeId, _perm: perm });
+  if (r.error || !r.data) throw new Error(msg);
+}
+
+function paymentOverrides(): Record<string, number> {
+  try {
+    const raw = JSON.parse(process.env["MERCADO_PHONE_PAYMENT_MAP"] || "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(raw).filter(([, v]) => Number.isInteger(v)).map(([k, v]) => [k, v as number]));
+  } catch { return {}; }
+}
+
+/** PDV: confere, antes de finalizar, se cada aparelho existe e tem saldo no Mercado Phone (pelo IMEI). Somente leitura. */
+export const mercadoPhoneCheckDevices = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ storeId: z.string().uuid(), deviceIds: z.array(z.string().uuid()).max(50) }))
+  .handler(async ({ data, context }) => {
+    await requireMember(context.supabase, data.storeId);
+    const connected = Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId;
+    const { salesEnabled, inventoryAll } = await import("./mercado-phone.server");
+    if (!connected || !data.deviceIds.length) return { connected, salesEnabled: salesEnabled(), results: [], error: null as string | null };
+    const { unitId } = linkedStore(data.storeId);
+    const devs = await context.supabase.from("devices").select("id, model, storage, imei1, imei2").eq("store_id", data.storeId).in("id", data.deviceIds);
+    if (devs.error) throw new Error(devs.error.message);
+    const stock = await inventoryAll({ unitId });
+    if (!stock.complete) return { connected, salesEnabled: salesEnabled(), results: [], error: `Não foi possível conferir o estoque do Mercado Phone agora. ${stock.error ?? ""}`.trim() };
+    const { checkDevices } = await import("./mercado-phone-sales");
+    const results = checkDevices(stock.items, (devs.data ?? []).map((d) => ({ deviceId: d.id, imei1: d.imei1, imei2: d.imei2, label: [d.model, d.storage].filter(Boolean).join(" ") })));
+    return { connected, salesEnabled: salesEnabled(), results, error: null as string | null };
+  });
+
+/**
+ * Sincroniza uma venda concluída do Gestão MLI com o Mercado Phone (idempotente). Com o envio desativado
+ * (padrão), só monta e confere a venda e registra "pendente — envio desativado".
+ */
+export const mercadoPhoneSyncSale = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ storeId: z.string().uuid(), saleId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    await requirePerm(context.supabase, data.storeId, "register_sales", "Sem permissão para registrar vendas.");
+    const { unitId } = linkedStore(data.storeId);
+    const db = context.supabase;
+    const sale = await db.from("sales").select("id, store_id, status, receipt_number, created_at, total, discount, trade_in_value, client_id, clients(name, document, whatsapp)").eq("id", data.saleId).eq("store_id", data.storeId).maybeSingle();
+    if (sale.error) throw new Error(sale.error.message);
+    if (!sale.data) throw new Error("Venda não encontrada nesta loja.");
+    if (sale.data.status !== "concluida") throw new Error("Só vendas concluídas são enviadas ao Mercado Phone.");
+    const [items, prods, pays] = await Promise.all([
+      db.from("sale_items").select("device_id, price, devices(model, storage, imei1, imei2)").eq("sale_id", data.saleId),
+      db.from("sale_product_items").select("accessory_id, name, quantity, unit_price, accessories(sku)").eq("sale_id", data.saleId),
+      db.from("sale_payments").select("method, amount, installments").eq("sale_id", data.saleId),
+    ]);
+    for (const q of [items, prods, pays]) if (q.error) throw new Error(q.error.message);
+
+    const [{ supabaseAdmin }, mp, sales, sync] = await Promise.all([
+      import("@/integrations/supabase/client.server"), import("./mercado-phone.server"), import("./mercado-phone-sales"), import("./mercado-phone-sync.server"),
+    ]);
+    const s = sale.data as any;
+    const gestao: import("./mercado-phone-sales").GestaoSale = {
+      id: s.id, receiptNumber: s.receipt_number, createdAt: s.created_at, total: Number(s.total), discount: Number(s.discount ?? 0), tradeInValue: Number(s.trade_in_value ?? 0),
+      devices: (items.data ?? []).map((i: any) => ({ deviceId: i.device_id, imei1: i.devices?.imei1 ?? null, imei2: i.devices?.imei2 ?? null, price: Number(i.price), label: [i.devices?.model, i.devices?.storage].filter(Boolean).join(" ") || "Aparelho" })),
+      products: (prods.data ?? []).map((p: any) => ({ accessoryId: p.accessory_id, sku: p.accessories?.sku ?? null, name: p.name, quantity: Number(p.quantity), unitPrice: Number(p.unit_price) })),
+      payments: (pays.data ?? []).map((p: any) => ({ method: p.method, amount: Number(p.amount), installments: p.installments })),
+      client: s.clients ? { name: s.clients.name, document: s.clients.document ?? null, whatsapp: s.clients.whatsapp ?? null } : null,
+    };
+    const day = sales.mpDate(gestao.createdAt).slice(0, 10);
+    const row = await sync.syncSale(data.saleId, data.storeId, {
+      repo: sync.supabaseRepo(supabaseAdmin),
+      enabled: mp.salesEnabled(),
+      build: async () => {
+        const [stock, methods] = await Promise.all([mp.inventoryAll({ unitId }), mp.mpPaymentMethods({ unitId })]);
+        if (!stock.complete) return { ok: false, problems: [`Estoque do Mercado Phone indisponível agora. ${stock.error ?? ""}`.trim()] };
+        if (!methods.ok) return { ok: false, problems: [`Formas de pagamento do Mercado Phone indisponíveis. ${methods.error}`] };
+        const clienteId = gestao.client ? await mp.mpFindCustomer(gestao.client, { unitId }) : null;
+        return sales.buildSalePayload(gestao, { stock: stock.items, methods: methods.items, overrides: paymentOverrides(), clienteId });
+      },
+      post: (payload) => mp.mpPostSale(payload, { unitId }),
+      remoteOfDay: () => mp.mpSalesOfDay(day, { unitId }),
+    });
+    return { status: row.status, remoteId: row.remote_id, lastError: row.last_error, simulated: row.simulated, attempts: row.attempts };
+  });

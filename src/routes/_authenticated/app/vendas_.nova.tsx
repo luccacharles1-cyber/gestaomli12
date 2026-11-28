@@ -18,6 +18,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useServerFn } from "@tanstack/react-start";
+import { mercadoPhoneCheckDevices, mercadoPhoneStatus, mercadoPhoneSyncSale } from "@/lib/mercado-phone.functions";
 
 export const Route = createFileRoute("/_authenticated/app/vendas_/nova")({
   validateSearch: (s: Record<string, unknown>) => ({ device: typeof s["device"] === "string" ? s["device"] : undefined }),
@@ -40,6 +42,12 @@ function NovaVenda() {
   // original sale if the same token is submitted twice (double click / retry).
   const [clientToken] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
+  // Mercado Phone: confere os aparelhos antes de finalizar e sincroniza a venda depois (sem mudar o PDV).
+  const mpStatusFn = useServerFn(mercadoPhoneStatus);
+  const mpCheckFn = useServerFn(mercadoPhoneCheckDevices);
+  const mpSyncFn = useServerFn(mercadoPhoneSyncSale);
+  const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => mpStatusFn({ data: { storeId: store.id } }) });
+  const [mpWarning, setMpWarning] = useState<{ key: string; lines: string[] } | null>(null);
 
   const [clientId, setClientId] = useState<string>("");
   const [newClient, setNewClient] = useState({ name: "", whatsapp: "" });
@@ -130,6 +138,20 @@ function NovaVenda() {
     if (totals.discountCents > 0 && !perms.giveDiscounts) { toast.error("Você não tem permissão para conceder desconto."); return; }
     if (payments.some((p) => p.amount.trim() && parseBRLToCents(p.amount) == null)) { toast.error("Valor de pagamento inválido."); return; }
 
+    // Mercado Phone: aparelho precisa existir (pelo IMEI) e ter saldo lá. Se não, avisa e pede confirmação.
+    const mpKey = items.map((i) => i.device.id).sort().join(",");
+    if (mp?.connected && items.length && mpWarning?.key !== mpKey) {
+      setBusy(true);
+      try {
+        const chk = await mpCheckFn({ data: { storeId: store.id, deviceIds: items.map((i) => i.device.id) } });
+        const lines = chk.error ? [chk.error] : chk.results.filter((r) => !r.ok).map((r) => `${r.label}: ${r.problem}.`);
+        if (lines.length) { setMpWarning({ key: mpKey, lines }); setBusy(false); return; }
+      } catch (e) {
+        setMpWarning({ key: mpKey, lines: [e instanceof Error ? e.message : "Não foi possível conferir o Mercado Phone."] }); setBusy(false); return;
+      }
+      setBusy(false);
+    }
+
     let finalClientId = clientId || null;
 
     if (hasTradeIn) {
@@ -189,6 +211,8 @@ function NovaVenda() {
         _client_token: clientToken,
       });
       if (error) throw error;
+      // Sincroniza com o Mercado Phone sem bloquear o PDV; a situação aparece na página da venda.
+      if (mp?.connected) mpSyncFn({ data: { storeId: store.id, saleId: saleId as string } }).catch(() => {}).finally(() => qc.invalidateQueries({ queryKey: ["mercado-phone-sale", saleId] }));
       await qc.invalidateQueries();
       toast.success("Venda registrada.");
       navigate({ to: "/app/vendas/$id", params: { id: saleId as string } });
@@ -358,9 +382,16 @@ function NovaVenda() {
               <dd className={totals.balanceCents > 0 ? "text-warning-foreground" : ""}>{formatCents(Math.max(0, totals.balanceCents))}</dd>
             </div>
           </dl>
+          {mpWarning && mpWarning.key === items.map((i) => i.device.id).sort().join(",") && (
+            <div role="alert" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+              <p className="font-medium">Conferência com o Mercado Phone</p>
+              <ul className="mt-1 list-disc pl-4">{mpWarning.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+              <p className="mt-1 text-xs">A venda pode ser finalizada no Gestão MLI, mas não será sincronizada até o problema ser resolvido. Clique em “Confirmar mesmo assim” para seguir.</p>
+            </div>
+          )}
           <div className="sticky bottom-16 mt-6 flex justify-end lg:bottom-0">
             <Button size="lg" onClick={submit} disabled={busy || (items.length === 0 && products.length === 0) || !!productError}>
-              {busy ? <><Loader2 className="mr-1 h-4 w-4 animate-spin" />Registrando…</> : "Confirmar venda"}
+              {busy ? <><Loader2 className="mr-1 h-4 w-4 animate-spin" />Registrando…</> : mpWarning && mpWarning.key === items.map((i) => i.device.id).sort().join(",") ? "Confirmar mesmo assim" : "Confirmar venda"}
             </Button>
           </div>
         </section>

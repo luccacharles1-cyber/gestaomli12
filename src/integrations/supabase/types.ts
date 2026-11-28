@@ -1512,6 +1512,48 @@ export type Database = {
           },
         ]
       }
+      mercado_phone_sales: {
+        Row: {
+          attempts: number
+          created_at: string
+          last_error: string | null
+          payload: Json | null
+          remote_id: number | null
+          sale_id: string
+          simulated: boolean
+          status: string
+          store_id: string
+          synced_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          last_error?: string | null
+          payload?: Json | null
+          remote_id?: number | null
+          sale_id: string
+          simulated?: boolean
+          status?: string
+          store_id: string
+          synced_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          last_error?: string | null
+          payload?: Json | null
+          remote_id?: number | null
+          sale_id?: string
+          simulated?: boolean
+          status?: string
+          store_id?: string
+          synced_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           created_at: string
@@ -2618,6 +2660,10 @@ export type Database = {
       }
       credit_device_add: { Args: { _device_id: string; _note?: string }; Returns: string }
       credit_device_set_status: { Args: { _id: string; _reason: string; _status: string }; Returns: undefined }
+      mercado_phone_claim: {
+        Args: { _from: string[]; _sale_id: string; _stale_before: string }
+        Returns: Database["public"]["Tables"]["mercado_phone_sales"]["Row"][]
+      }
       create_credit_contract: {
         Args: {
           _client_token: string

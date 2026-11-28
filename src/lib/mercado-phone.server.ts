@@ -166,3 +166,78 @@ export async function inventoryAll(opts: { unitId?: string | undefined; zeroed?:
   cache.set(key, { at: Date.now(), value });
   return value;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Envio de vendas (escrita). Só acontece com MERCADO_PHONE_SALES_ENABLED=true no servidor; até lá,
+// a venda é montada e conferida, mas nada é enviado ao Mercado Phone.
+export function salesEnabled(): boolean {
+  return process.env["MERCADO_PHONE_SALES_ENABLED"] === "true";
+}
+
+export type PostSaleResult =
+  | { kind: "created"; remoteId: number }
+  | { kind: "uncertain"; error: string }      // tempo esgotado, rede ou 5xx: pode ter sido gravada
+  | { kind: "rejected"; status: number; error: string } // 4xx: não gravada
+  | { kind: "rate_limited"; error: string; retryAfter: number };
+
+export async function mpPostSale(payload: unknown, opts: { unitId?: string | undefined; timeoutMs?: number } = {}): Promise<PostSaleResult> {
+  if (!salesEnabled()) throw new Error("Envio de vendas ao Mercado Phone desativado (MERCADO_PHONE_SALES_ENABLED).");
+  const wait = Math.ceil((blockedUntil - Date.now()) / 1000);
+  if (wait > 0) return { kind: "rate_limited", error: `${STATUS_MSG[429]} Aguarde ${wait}s.`, retryAfter: wait };
+  const headers: Record<string, string> = { "X-API-Key": apiKey(), Accept: "application/json", "Content-Type": "application/json" };
+  if (opts.unitId) headers["X-Unit-Id"] = opts.unitId;
+  let res: Response;
+  try {
+    fetches++;
+    res = await fetch(new URL("/api/v1/sales", MP_BASE), { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(opts.timeoutMs ?? 20000) });
+  } catch {
+    return { kind: "uncertain", error: "Sem resposta do Mercado Phone (tempo esgotado ou rede). A venda pode ter sido registrada; será conferida antes de reenviar." };
+  }
+  const body = await res.json().catch(() => null) as Record<string, unknown> | null;
+  const detail = typeof body?.["detail"] === "string" ? redact(body["detail"]).slice(0, 300) : body?.["detail"] ? redact(JSON.stringify(body["detail"])).slice(0, 300) : "";
+  if (res.ok) {
+    const id = Number(body?.["id"]);
+    return Number.isFinite(id) && id > 0 ? { kind: "created", remoteId: id } : { kind: "uncertain", error: "O Mercado Phone respondeu sem o id da venda; será conferida antes de reenviar." };
+  }
+  if (res.status === 429) {
+    const retryAfter = retryAfterSeconds(res.headers.get("retry-after"), detail);
+    blockedUntil = Date.now() + retryAfter * 1000;
+    return { kind: "rate_limited", error: [STATUS_MSG[429], detail].filter(Boolean).join(" "), retryAfter };
+  }
+  if (res.status >= 500) return { kind: "uncertain", error: [STATUS_MSG[res.status] ?? `Erro ${res.status} no Mercado Phone.`, detail].filter(Boolean).join(" ") };
+  const msg = res.status === 403 ? "A chave do Mercado Phone não permite registrar vendas (pode ser somente leitura) ou não tem acesso a esta loja." : STATUS_MSG[res.status] ?? `Erro ${res.status} no Mercado Phone.`;
+  return { kind: "rejected", status: res.status, error: [msg, detail].filter(Boolean).join(" ") };
+}
+
+/** Vendas remotas de um dia (para conferir, pela marca, se a venda já foi registrada). */
+export async function mpSalesOfDay(day: string, opts: { unitId?: string | undefined } = {}): Promise<{ ok: true; items: { id: number | null; observacao?: string | null }[] } | { ok: false; error: string }> {
+  const items: { id: number | null; observacao?: string | null }[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await mpGet<{ total: number; items: { id: number | null; observacao?: string | null }[] }>("/api/v1/sales", { page, limit: 300, dataVendaInicial: day, dataVendaFinal: day, order: "id", direction: "desc" }, opts);
+    if (!r.ok) return { ok: false, error: r.error };
+    items.push(...(r.data.items ?? []).map((x) => ({ id: x.id, observacao: x.observacao ?? null })));
+    if (items.length >= r.data.total || !r.data.items?.length) break;
+  }
+  return { ok: true, items };
+}
+
+let methodsCache: { at: number; key: string; items: { id: number; name: string }[] } | null = null;
+export async function mpPaymentMethods(opts: { unitId?: string | undefined } = {}): Promise<{ ok: true; items: { id: number; name: string }[] } | { ok: false; error: string }> {
+  const key = opts.unitId ?? "";
+  if (methodsCache && methodsCache.key === key && Date.now() - methodsCache.at < 10 * 60_000) return { ok: true, items: methodsCache.items };
+  const r = await mpGet<{ items: { id: number; name: string }[] }>("/api/v1/finance/payment-methods", { limit: 300 }, opts);
+  if (!r.ok) return { ok: false, error: r.error };
+  methodsCache = { at: Date.now(), key, items: (r.data.items ?? []).map((m) => ({ id: m.id, name: m.name })) };
+  return { ok: true, items: methodsCache.items };
+}
+
+/** Cliente do Mercado Phone com o mesmo CPF/CNPJ (ou, sem documento, o mesmo telefone). Nunca cria cliente. */
+export async function mpFindCustomer(client: { document: string | null; whatsapp: string | null }, opts: { unitId?: string | undefined } = {}): Promise<number | null> {
+  const doc = (client.document ?? "").replace(/\D/g, "");
+  const phone = (client.whatsapp ?? "").replace(/\D/g, "");
+  const query = doc.length >= 11 ? { cpfCnpj: doc } : phone.length >= 10 ? { telefone: phone } : null;
+  if (!query) return null;
+  const r = await mpGet<{ items: { id: number | null }[] }>("/api/v1/customers", { ...query, limit: 2 }, opts);
+  // Só vincula quando há exatamente um cliente correspondente.
+  return r.ok && r.data.items?.length === 1 ? r.data.items[0]!.id ?? null : null;
+}
