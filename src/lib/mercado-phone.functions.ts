@@ -63,6 +63,10 @@ export const mercadoPhoneInventoryAll = createServerFn({ method: "POST" }).middl
   .handler(async ({ data, context }) => {
     await requireMember(context.supabase, data.storeId);
     const { unitId } = linkedStore(data.storeId);
-    const { inventoryAll } = await import("./mercado-phone.server");
-    return inventoryAll({ unitId, zeroed: data.zeroed, fresh: data.fresh });
+    const { inventoryAll, withoutCost } = await import("./mercado-phone.server");
+    // Custo só para quem já tem a permissão de ver custos no Gestão MLI (mesma regra de device_costs).
+    const perm = await context.supabase.rpc("has_store_permission", { _store_id: data.storeId, _perm: "view_costs" });
+    const canSeeCost = !perm.error && perm.data === true;
+    const r = await inventoryAll({ unitId, zeroed: data.zeroed, fresh: data.fresh });
+    return { ...r, costIncluded: canSeeCost, items: r.items.map((i) => (canSeeCost ? i : { ...withoutCost(i), custo: null })) };
   });

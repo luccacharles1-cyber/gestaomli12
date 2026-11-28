@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { _clearMpCache, _resetMpCooldown, inventoryAll, mpGet, redact, retryAfterSeconds, safeInventoryItem } from "./mercado-phone.server";
+import { _clearMpCache, _resetMpCooldown, inventoryAll, mapInventoryItem, moneyOrNull, mpGet, redact, retryAfterSeconds, safeInventoryItem, withoutCost } from "./mercado-phone.server";
 
 const calls: { url: string; init: RequestInit }[] = [];
 beforeEach(() => { calls.length = 0; _resetMpCooldown(); _clearMpCache(); vi.stubEnv("MERCADO_PHONE_API_KEY", "mpk_segredo_de_teste"); });
@@ -36,8 +36,8 @@ describe("Mercado Phone (somente leitura)", () => {
   });
   it("remove custo, fornecedor e cliente do item", () => {
     const it = safeInventoryItem({ id: 1, nome: "iPhone 15", imei: "35", valorVenda: 5000, valorCusto: 3900, fornecedorNome: "X", clienteId: 9 });
-    expect(it).toMatchObject({ id: 1, nome: "iPhone 15", imei: "35", valorVenda: 5000 });
-    expect(JSON.stringify(it)).not.toMatch(/valorCusto|fornecedor|clienteId|3900/);
+    expect(it).toMatchObject({ id: 1, nome: "iPhone 15", imei: "35", precoVenda: 5000 });
+    expect(JSON.stringify(it)).not.toMatch(/valorCusto|custo|fornecedor|clienteId|3900/);
   });
 });
 
@@ -75,5 +75,22 @@ describe("paginação e limite (429)", () => {
     expect(retryAfterSeconds("29", "")).toBe(29);
     expect(retryAfterSeconds(null, "Limite de uso atingido — aguarde 12s e tente de novo.")).toBe(12);
     expect(retryAfterSeconds(null, "")).toBe(30);
+  });
+});
+
+describe("preço de venda e custo", () => {
+  it("usa valorVenda como preço de venda em reais; 0 ou vazio = indisponível", () => {
+    expect(mapInventoryItem({ valorVenda: 4800 }).precoVenda).toBe(4800);
+    expect(mapInventoryItem({ valorVenda: "4.450,90" }).precoVenda).toBe(4450.9);
+    expect(mapInventoryItem({ valorVenda: 0 }).precoVenda).toBeNull();
+    expect(mapInventoryItem({ valorVenda: null }).precoVenda).toBeNull();
+    expect(moneyOrNull("abc")).toBeNull();
+  });
+  it("mantém custo separado do preço e o remove para quem não pode ver", () => {
+    const full = mapInventoryItem({ valorVenda: 4800, valorCusto: 3900 });
+    expect(full).toMatchObject({ precoVenda: 4800, custo: 3900 });
+    const pub = withoutCost(full);
+    expect("custo" in pub).toBe(false);
+    expect(JSON.stringify(pub)).not.toContain("3900");
   });
 });

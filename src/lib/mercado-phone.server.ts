@@ -77,31 +77,61 @@ export type MpStore = { system_unit_id: number; name: string };
 export type MpInventoryItem = {
   id: number | null; codigoProduto: string | null; sku: string | null; nome: string | null; descricao: string | null;
   aparelhoDescricao: string | null; tipoProdutoDescricao: string | null; imei: string | null; imei2: string | null;
-  serialNumber: string | null; quantidade: number | null; valorVenda: number | null; valorPrazo: number | null;
+  serialNumber: string | null; quantidade: number | null;
+  /** Preço de venda em reais (campo oficial `valorVenda`). null quando a API não informa (vazio ou 0). */
+  precoVenda: number | null;
+  /** Preço a prazo (`valorPrazo`), quando informado. */
+  precoPrazo: number | null;
   saudeBateria: number | string | null; disponibilidade: string | number | boolean | null; dataEntrada: string | null; dataUltimaVenda: string | null;
 };
+/** Item com custo: só existe no servidor e só sai para quem tem a permissão de ver custos. */
+export type MpInventoryItemWithCost = MpInventoryItem & { custo: number | null };
 
-const SAFE_FIELDS: (keyof MpInventoryItem)[] = [
+const TEXT_FIELDS = [
   "id", "codigoProduto", "sku", "nome", "descricao", "aparelhoDescricao", "tipoProdutoDescricao", "imei", "imei2",
-  "serialNumber", "quantidade", "valorVenda", "valorPrazo", "saudeBateria", "disponibilidade", "dataEntrada", "dataUltimaVenda",
-];
+  "serialNumber", "quantidade", "saudeBateria", "disponibilidade", "dataEntrada", "dataUltimaVenda",
+] as const;
+
+/** Valor em reais vindo da API (número ou texto "1.234,56"/"1234.56"). 0, vazio ou inválido = não informado. */
+export function moneyOrNull(v: unknown): number | null {
+  if (v == null || v === "") return null;
+  let n: number;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string") {
+    const t = v.trim().replace(/[^\d,.-]/g, "");
+    n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  } else return null;
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
 
 /**
- * Só campos de estoque/venda. Custos (valorCusto), fornecedor, cliente e dados fiscais ficam no servidor:
- * no Gestão MLI o custo só chega a quem tem permissão (device_costs), e aqui ainda não há esse controle.
+ * Mapeia o item da API. Fornecedor, cliente e dados fiscais nunca saem do servidor; o custo (`valorCusto`)
+ * fica num campo separado (`custo`) e é removido antes da resposta para quem não pode ver custos.
  */
-export function safeInventoryItem(raw: Record<string, unknown>): MpInventoryItem {
+export function mapInventoryItem(raw: Record<string, unknown>): MpInventoryItemWithCost {
   const out: Record<string, unknown> = {};
-  for (const f of SAFE_FIELDS) {
+  for (const f of TEXT_FIELDS) {
     const v = raw[f];
-    out[f] = v === undefined || (typeof v === "object" && v !== null) ? (v == null ? null : JSON.stringify(v)) : v;
+    out[f] = v === undefined || v === null ? null : typeof v === "object" ? JSON.stringify(v) : v;
   }
-  return out as MpInventoryItem;
+  out["precoVenda"] = moneyOrNull(raw["valorVenda"]);
+  out["precoPrazo"] = moneyOrNull(raw["valorPrazo"]);
+  out["custo"] = moneyOrNull(raw["valorCusto"]);
+  return out as MpInventoryItemWithCost;
+}
+
+export function withoutCost({ custo: _c, ...rest }: MpInventoryItemWithCost): MpInventoryItem {
+  return rest;
+}
+
+/** Versão sem custo (uso geral). */
+export function safeInventoryItem(raw: Record<string, unknown>): MpInventoryItem {
+  return withoutCost(mapInventoryItem(raw));
 }
 
 type Page = { total: number; page: number; limit: number; items: Record<string, unknown>[] };
 export type InventoryAll = {
-  items: MpInventoryItem[]; total: number; complete: boolean; requests: number; fetchedAt: string;
+  items: MpInventoryItemWithCost[]; total: number; complete: boolean; requests: number; fetchedAt: string;
   cached: boolean; error: string | null; retryAfter: number | null;
 };
 const cache = new Map<string, { at: number; value: InventoryAll }>();
@@ -117,7 +147,7 @@ export async function inventoryAll(opts: { unitId?: string | undefined; zeroed?:
   const key = `${opts.unitId ?? ""}|${opts.zeroed ? "zerados" : "estoque"}`;
   const hit = cache.get(key);
   if (hit && !opts.fresh && Date.now() - hit.at < CACHE_MS) return { ...hit.value, cached: true, requests: 0 };
-  const items: MpInventoryItem[] = [];
+  const items: MpInventoryItemWithCost[] = [];
   let total = 0;
   const before = fetches;
   for (let page = 1; page <= (opts.maxPages ?? 20); page++) {
@@ -129,7 +159,7 @@ export async function inventoryAll(opts: { unitId?: string | undefined; zeroed?:
       return { items, total, complete: false, requests, fetchedAt: new Date().toISOString(), cached: false, error: r.error, retryAfter: r.status === 429 ? r.retryAfter ?? null : null };
     }
     total = r.data.total;
-    items.push(...(r.data.items ?? []).map(safeInventoryItem));
+    items.push(...(r.data.items ?? []).map(mapInventoryItem));
     if (items.length >= total || !r.data.items?.length) break;
   }
   const value: InventoryAll = { items, total, complete: items.length >= total, requests: fetches - before, fetchedAt: new Date().toISOString(), cached: false, error: null, retryAfter: null };

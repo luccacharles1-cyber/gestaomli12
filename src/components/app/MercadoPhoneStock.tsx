@@ -74,14 +74,16 @@ export function MercadoPhoneStock() {
       return hay.includes(term) || (digits.length >= 3 && [i.imei, i.imei2].some((x) => x?.includes(digits)));
     });
   }, [items, q, tipo]);
-  const units = filtered.reduce((a, i) => a + (Number(i.quantidade) || 0), 0);
+  const units = filtered.reduce((a, i) => a + Math.max(0, Number(i.quantidade) || 0), 0);
   const partial = results.some((r) => !r.complete);
+  const showCost = results.length > 0 && results.every((r) => r.costIncluded);
+  const withPrice = filtered.filter((i) => i.precoVenda != null).length;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl text-sm text-muted-foreground">
-          Estoque da loja no Mercado Phone. <Badge variant="secondary">Somente leitura</Badge> Nada aqui altera o Mercado Phone nem o estoque do Gestão MLI; custos não são exibidos.
+          Estoque da loja no Mercado Phone. <Badge variant="secondary">Somente leitura</Badge> Nada aqui altera o Mercado Phone nem o estoque do Gestão MLI; o custo só aparece para quem tem permissão de ver custos.
         </div>
         <Button size="sm" variant="outline" disabled={isFetching || wait > 0} onClick={refresh}>
           <RefreshCw className={`mr-1 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />{wait > 0 ? `Aguarde ${wait}s` : "Atualizar"}
@@ -116,12 +118,13 @@ export function MercadoPhoneStock() {
               {" · "}exibindo {n(filtered.length)} de {n(items.length)} · {n(units)} unidade(s)
               {stock.data ? ` · consultado em ${formatDateTime(stock.data.fetchedAt)}` : ""}
               {partial ? " · leitura incompleta" : ""}
+              {" · "}{n(withPrice)} com preço de venda{withPrice < filtered.length ? ` (${n(filtered.length - withPrice)} sem preço informado pela API)` : ""}
             </p>
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="p-3">Produto</th><th className="hidden p-3 sm:table-cell">Tipo</th><th className="p-3">IMEI / série</th>
-                  <th className="p-3 text-right">Qtd</th><th className="hidden p-3 text-right md:table-cell">Preço</th>
+                  <th className="p-3 text-right">Qtd</th><th className="hidden p-3 text-right md:table-cell">Preço de venda</th>{showCost && <th className="hidden p-3 text-right md:table-cell">Custo</th>}
                   <th className="hidden p-3 lg:table-cell">Bateria</th><th className="hidden p-3 lg:table-cell">Entrada</th>
                 </tr></thead>
                 <tbody>
@@ -131,12 +134,13 @@ export function MercadoPhoneStock() {
                       <td className="hidden p-3 text-muted-foreground sm:table-cell">{i.tipoProdutoDescricao ?? "—"}</td>
                       <td className="p-3 font-mono text-xs">{i.imei ?? i.serialNumber ?? "—"}{i.imei2 && <span className="block text-muted-foreground">{i.imei2}</span>}</td>
                       <td className="p-3 text-right">{i.quantidade ?? "—"}</td>
-                      <td className="hidden p-3 text-right md:table-cell">{i.valorVenda ? formatBRL(i.valorVenda) : <span className="text-muted-foreground">Sem preço</span>}</td>
+                      <td className="hidden p-3 text-right md:table-cell">{i.precoVenda != null ? formatBRL(i.precoVenda) : <span className="text-muted-foreground">Preço indisponível</span>}{i.precoPrazo != null && <span className="block text-xs text-muted-foreground">a prazo {formatBRL(i.precoPrazo)}</span>}</td>
+                      {showCost && <td className="hidden p-3 text-right text-muted-foreground md:table-cell">{i.custo != null ? formatBRL(i.custo) : "—"}</td>}
                       <td className="hidden p-3 lg:table-cell">{battery(i.saudeBateria) ?? "—"}</td>
                       <td className="hidden p-3 text-muted-foreground lg:table-cell">{i.dataEntrada ? formatDate(i.dataEntrada) : "—"}</td>
                     </tr>
                   ))}
-                  {!filtered.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{items.length ? "Nenhum produto com esses filtros." : "Nenhum produto no estoque do Mercado Phone."}</td></tr>}
+                  {!filtered.length && <tr><td colSpan={showCost ? 8 : 7} className="p-6 text-center text-muted-foreground">{items.length ? "Nenhum produto com esses filtros." : "Nenhum produto no estoque do Mercado Phone."}</td></tr>}
                 </tbody>
               </table>
             </div>
