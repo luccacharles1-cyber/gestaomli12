@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       accessories: {
         Row: {
+          external_ref: string | null
           archived: boolean
           category: string | null
           created_at: string
@@ -28,6 +29,7 @@ export type Database = {
           store_id: string
         }
         Insert: {
+          external_ref?: string | null
           archived?: boolean
           category?: string | null
           created_at?: string
@@ -40,6 +42,7 @@ export type Database = {
           store_id: string
         }
         Update: {
+          external_ref?: string | null
           archived?: boolean
           category?: string | null
           created_at?: string
@@ -872,6 +875,7 @@ export type Database = {
       }
       devices: {
         Row: {
+          external_ref: string | null
           acquired_at: string | null
           battery_health: number | null
           brand: string
@@ -901,6 +905,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          external_ref?: string | null
           acquired_at?: string | null
           battery_health?: number | null
           brand?: string
@@ -930,6 +935,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          external_ref?: string | null
           acquired_at?: string | null
           battery_health?: number | null
           brand?: string
@@ -1511,6 +1517,72 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      mercado_phone_import_state: {
+        Row: {
+          import_from: string
+          last_result: Json | null
+          last_run_at: string | null
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          import_from: string
+          last_result?: Json | null
+          last_run_at?: string | null
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          import_from?: string
+          last_result?: Json | null
+          last_run_at?: string | null
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      mercado_phone_imports: {
+        Row: {
+          attempts: number
+          client_name: string | null
+          created_at: string
+          last_error: string | null
+          remote_date: string | null
+          remote_id: number
+          remote_total: number | null
+          sale_id: string | null
+          status: string
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          client_name?: string | null
+          created_at?: string
+          last_error?: string | null
+          remote_date?: string | null
+          remote_id: number
+          remote_total?: number | null
+          sale_id?: string | null
+          status: string
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          client_name?: string | null
+          created_at?: string
+          last_error?: string | null
+          remote_date?: string | null
+          remote_id?: number
+          remote_total?: number | null
+          sale_id?: string | null
+          status?: string
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       mercado_phone_sales: {
         Row: {
@@ -2660,6 +2732,14 @@ export type Database = {
       }
       credit_device_add: { Args: { _device_id: string; _note?: string }; Returns: string }
       credit_device_set_status: { Args: { _id: string; _reason: string; _status: string }; Returns: undefined }
+      import_mercado_phone_sale: {
+        Args: { _actor: string; _remote: Json; _store_id: string }
+        Returns: string
+      }
+      mercado_phone_import_claim: {
+        Args: { _min_interval: unknown; _store_id: string }
+        Returns: boolean
+      }
       mercado_phone_claim: {
         Args: { _from: string[]; _sale_id: string; _stale_before: string }
         Returns: Database["public"]["Tables"]["mercado_phone_sales"]["Row"][]

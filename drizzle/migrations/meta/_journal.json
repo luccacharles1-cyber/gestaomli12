@@ -183,6 +183,13 @@
       "when": 1795881939208,
       "tag": "0025_mercado_phone_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795968339208,
+      "tag": "0026_mercado_phone_import",
+      "breakpoints": true
     }
   ]
 }

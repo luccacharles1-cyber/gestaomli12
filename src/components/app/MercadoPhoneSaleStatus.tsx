@@ -24,6 +24,10 @@ export function MercadoPhoneSaleStatus({ saleId, saleStatus }: { saleId: string;
   const [busy, setBusy] = useState(false);
   const [showPayload, setShowPayload] = useState(false);
   const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => statusFn({ data: { storeId: store.id } }) });
+  const { data: imported } = useQuery({
+    queryKey: ["mercado-phone-imported", saleId], enabled: !!mp?.connected,
+    queryFn: async () => (await supabase.from("mercado_phone_imports").select("remote_id").eq("sale_id", saleId).maybeSingle()).data,
+  });
   const key = ["mercado-phone-sale", saleId];
   const { data: row } = useQuery({
     queryKey: key, enabled: !!mp?.connected,
@@ -31,6 +35,12 @@ export function MercadoPhoneSaleStatus({ saleId, saleStatus }: { saleId: string;
     queryFn: async () => (await supabase.from("mercado_phone_sales").select("*").eq("sale_id", saleId).maybeSingle()).data,
   });
   if (!mp?.connected) return null;
+  if (imported) return (
+    <section className="rounded-xl border bg-card p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Mercado Phone</h2><Badge variant="secondary" className="bg-success/15 text-success">Importada do Mercado Phone · nº {imported.remote_id}</Badge></div>
+      <p className="mt-2 text-xs text-muted-foreground">Venda feita no PDV do Mercado Phone. O estoque dela é controlado lá; ela não é enviada de volta.</p>
+    </section>
+  );
 
   async function send() {
     setBusy(true);

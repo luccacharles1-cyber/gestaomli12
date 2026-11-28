@@ -241,3 +241,17 @@ export async function mpFindCustomer(client: { document: string | null; whatsapp
   // Só vincula quando há exatamente um cliente correspondente.
   return r.ok && r.data.items?.length === 1 ? r.data.items[0]!.id ?? null : null;
 }
+
+/** Vendas do Mercado Phone num intervalo (com itens e pagamentos), todas as páginas. Somente leitura. */
+export async function mpSalesRange(from: string, to: string, opts: { unitId?: string | undefined; maxPages?: number } = {}):
+  Promise<{ ok: true; items: Record<string, unknown>[] } | { ok: false; error: string; retryAfter?: number }> {
+  const items: Record<string, unknown>[] = [];
+  for (let page = 1; page <= (opts.maxPages ?? 20); page++) {
+    const r = await mpGet<{ total: number; items: Record<string, unknown>[] }>("/api/v1/sales",
+      { include_payments: true, dataVendaInicial: from, dataVendaFinal: to, page, limit: 300, order: "id", direction: "asc" }, { unitId: opts.unitId });
+    if (!r.ok) return { ok: false, error: r.error, ...(r.retryAfter ? { retryAfter: r.retryAfter } : {}) };
+    items.push(...(r.data.items ?? []));
+    if (items.length >= r.data.total || !r.data.items?.length) break;
+  }
+  return { ok: true, items };
+}

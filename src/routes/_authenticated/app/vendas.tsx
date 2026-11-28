@@ -8,6 +8,7 @@ import { PAYMENT_LABEL, SALE_STATUS_LABEL, type Sale } from "@/lib/sales";
 import { formatBRL } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
+import { MercadoPhoneImport } from "@/components/app/MercadoPhoneImport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ function Vendas() {
         subtitle="Vendas concluídas, trocas e recebimentos."
         actions={perms.registerSales && <Button asChild><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}
       />
+      <MercadoPhoneImport />
       <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto]">
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
