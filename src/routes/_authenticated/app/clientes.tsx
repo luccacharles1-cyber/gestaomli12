@@ -10,6 +10,7 @@ import { phoneKey } from "@/lib/whatsapp";
 import { centsToDecimal, formatBRL, parseBRLToCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
+import { MyReturns } from "@/components/app/MyReturns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -114,7 +115,7 @@ function Clientes() {
         <Button onClick={() => setOppOpen(true)}><Plus className="mr-1 h-4 w-4" />Oportunidade</Button>
       </>} />
       <Tabs defaultValue="funil">
-        <TabsList><TabsTrigger value="funil">Funil</TabsTrigger><TabsTrigger value="tarefas">Tarefas</TabsTrigger><TabsTrigger value="clientes">Clientes</TabsTrigger></TabsList>
+        <TabsList className="flex-wrap"><TabsTrigger value="funil">Funil</TabsTrigger><TabsTrigger value="retornos">Meus retornos</TabsTrigger><TabsTrigger value="tarefas">Tarefas</TabsTrigger><TabsTrigger value="clientes">Clientes</TabsTrigger></TabsList>
 
         <TabsContent value="funil" className="mt-4">
           <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -154,6 +155,10 @@ function Clientes() {
               </div>
             ))}
           </div>
+        </TabsContent>
+
+        <TabsContent value="retornos" className="mt-4">
+          <MyReturns storeId={store.id} userId={userId} opps={data?.opps ?? []} tasks={data?.tasks ?? []} clients={clients} conversationOf={conversationOf} run={run} />
         </TabsContent>
 
         <TabsContent value="tarefas" className="mt-4">

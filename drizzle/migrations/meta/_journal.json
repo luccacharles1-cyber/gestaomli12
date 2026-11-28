@@ -169,6 +169,13 @@
       "when": 1795709139208,
       "tag": "0023_crediario_aparelhos",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795795539208,
+      "tag": "0024_crm_retorno_proposta",
+      "breakpoints": true
     }
   ]
 }
