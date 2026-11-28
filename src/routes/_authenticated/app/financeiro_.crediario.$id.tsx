@@ -14,6 +14,7 @@ import { formatBRL, formatCents, toCents } from "@/lib/money";
 import { formatDate, formatDateTime, todayISO } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
 import { CreditReceiveDialog, openCreditReminder } from "@/components/app/CreditReceiveDialog";
+import { MDM_INTEGRATION, MDM_STATE_LABEL, OP_STATUS_LABEL, isConfirmedLocked, type CreditDeviceOp, type MdmState } from "@/lib/credit-devices";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -71,6 +72,14 @@ function CrediarioDetalhe() {
     },
   });
 
+  const { data: creditDevices = [] } = useQuery({
+    queryKey: ["credit-devices-of-contract", store.id, id], enabled: perms.viewFinance,
+    queryFn: async () => {
+      const r = await supabase.from("credit_devices").select("id, op_status, mdm_state, mdm_source, mdm_confirmed_at, updated_at").eq("contract_id", id);
+      return r.error ? [] : (r.data ?? []);
+    },
+  });
+
   if (!perms.viewFinance)
     return <div className="mx-auto max-w-4xl"><PageHeader title="Crediário" /><p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Você não tem permissão para consultar o financeiro. Peça ao proprietário para liberar o acesso.</p></div>;
   if (isLoading) return <div className="grid place-items-center py-24"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
@@ -78,6 +87,7 @@ function CrediarioDetalhe() {
   if (!data) return <div className="mx-auto max-w-4xl"><PageHeader title="Crediário" /><p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Contrato não encontrado nesta loja.</p></div>;
 
   const { contract: c, installments, entries, devices, events, members } = data;
+  const cd = creditDevices[0];
   const s = creditSummary(c, installments, today, toCents);
   const who = (uid: string | null) => members.find((m) => m.user_id === uid)?.email ?? (uid ? "membro da equipe" : "—");
   const canReceive = perms.registerPayments && c.status === "ativo";
@@ -177,7 +187,7 @@ function CrediarioDetalhe() {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Situação financeira</p><p className="mt-1"><FinBadge status={s.status} /></p></div>
           <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Comando de bloqueio</p><p className="mt-1 font-medium">Nenhum</p><p className="text-[11px] text-muted-foreground">Comandos ainda não habilitados.</p></div>
-          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Status confirmado do iPhone</p><p className="mt-1 font-medium">Não monitorado</p><p className="text-[11px] text-muted-foreground">O Gestão MLI ainda não está ligado a um MDM; o bloqueio segue na ferramenta atual.</p></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Status confirmado do iPhone</p><p className={`mt-1 font-medium ${creditDevices.some(isConfirmedLocked) ? "text-destructive" : ""}`}>{cd ? (creditDevices.some(isConfirmedLocked) ? MDM_STATE_LABEL.bloqueado : MDM_STATE_LABEL[cd.mdm_state as MdmState] ?? "Não monitorado") : "Não monitorado"}</p><p className="text-[11px] text-muted-foreground">{cd ? `Na lista de Aparelhos do crediário (${OP_STATUS_LABEL[cd.op_status as CreditDeviceOp] ?? cd.op_status}). ` : ""}{MDM_INTEGRATION ? "" : "O Gestão MLI ainda não está ligado a um MDM; o bloqueio segue na ferramenta atual."}</p></div>
         </div>
         <p className="text-xs text-muted-foreground">Vínculo: o iPhone acima é o da venda nº {c.sales?.receipt_number ?? "—"}. O status do aparelho só será exibido quando um provedor de MDM confirmar.</p>
         <div>

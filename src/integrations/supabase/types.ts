@@ -564,6 +564,23 @@ export type Database = {
           },
         ]
       }
+      credit_device_events: {
+        Row: { actor: string | null; created_at: string; credit_device_id: string; detail: Json; event: string; id: string; store_id: string }
+        Insert: { actor?: string | null; created_at?: string; credit_device_id: string; detail?: Json; event: string; id?: string; store_id: string }
+        Update: { actor?: string | null; created_at?: string; credit_device_id?: string; detail?: Json; event?: string; id?: string; store_id?: string }
+        Relationships: [
+          { foreignKeyName: "credit_device_events_credit_device_id_fkey"; columns: ["credit_device_id"]; isOneToOne: false; referencedRelation: "credit_devices"; referencedColumns: ["id"] },
+        ]
+      }
+      credit_devices: {
+        Row: { contract_id: string | null; created_at: string; created_by: string | null; device_id: string; id: string; mdm_confirmed_at: string | null; mdm_device_ref: string | null; mdm_source: string | null; mdm_state: string; notes: string | null; op_status: string; store_id: string; updated_at: string }
+        Insert: { contract_id?: string | null; created_at?: string; created_by?: string | null; device_id: string; id?: string; mdm_confirmed_at?: string | null; mdm_device_ref?: string | null; mdm_source?: string | null; mdm_state?: string; notes?: string | null; op_status?: string; store_id: string; updated_at?: string }
+        Update: { contract_id?: string | null; created_at?: string; created_by?: string | null; device_id?: string; id?: string; mdm_confirmed_at?: string | null; mdm_device_ref?: string | null; mdm_source?: string | null; mdm_state?: string; notes?: string | null; op_status?: string; store_id?: string; updated_at?: string }
+        Relationships: [
+          { foreignKeyName: "credit_devices_contract_id_fkey"; columns: ["contract_id"]; isOneToOne: false; referencedRelation: "credit_contracts"; referencedColumns: ["id"] },
+          { foreignKeyName: "credit_devices_device_id_fkey"; columns: ["device_id"]; isOneToOne: true; referencedRelation: "devices"; referencedColumns: ["id"] },
+        ]
+      }
       credit_installments: {
         Row: {
           amount: number
@@ -2599,6 +2616,8 @@ export type Database = {
         }
         Returns: string
       }
+      credit_device_add: { Args: { _device_id: string; _note?: string }; Returns: string }
+      credit_device_set_status: { Args: { _id: string; _reason: string; _status: string }; Returns: undefined }
       create_credit_contract: {
         Args: {
           _client_token: string

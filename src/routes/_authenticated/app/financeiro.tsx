@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CreditDevices } from "@/components/app/CreditDevices";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -413,6 +414,19 @@ function ReverseDialog({ entry, onClose, onSaved }: { entry: EntryRow | null; on
 /* ---------------- Crediário ---------------- */
 
 function Crediario({ data }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]> }) {
+  return (
+    <Tabs defaultValue="contratos">
+      <TabsList>
+        <TabsTrigger value="contratos">Contratos</TabsTrigger>
+        <TabsTrigger value="aparelhos">Aparelhos</TabsTrigger>
+      </TabsList>
+      <TabsContent value="contratos" className="mt-4"><CrediarioContratos data={data} /></TabsContent>
+      <TabsContent value="aparelhos" className="mt-4"><CreditDevices /></TabsContent>
+    </Tabs>
+  );
+}
+
+function CrediarioContratos({ data }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]> }) {
   const today = todayISO();
   const [filter, setFilter] = useState<"todos" | "em_dia" | "em_atraso" | "quitado">("todos");
   const [q, setQ] = useState("");
