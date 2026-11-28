@@ -32,6 +32,8 @@ function Atendimento() {
   const { data: conn } = useQuery({ queryKey: ["wa-conn", store.id], queryFn: async () => (await supabase.from("whatsapp_connections").select("display_phone,mode,last_error").eq("store_id", store.id).maybeSingle()).data });
   const { data: convs = [] } = useQuery({
     queryKey: convKey, enabled: perms.attendChats,
+    // Reserva: o Realtime atualiza na hora; se o canal cair, a lista se atualiza sozinha a cada 20 s.
+    refetchInterval: 20_000,
     queryFn: async () => (await supabase.from("conversations").select("*").eq("store_id", store.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(300)).data ?? [],
   });
   useEffect(() => {
@@ -39,7 +41,8 @@ function Atendimento() {
     const ch = supabase.channel(`wa-${store.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversations", filter: `store_id=eq.${store.id}` }, () => qc.invalidateQueries({ queryKey: convKey }))
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `store_id=eq.${store.id}` }, () => qc.invalidateQueries({ queryKey: ["messages"] }))
-      .subscribe();
+      // Ao (re)conectar, busca o que pode ter chegado enquanto o canal estava fora.
+      .subscribe((status) => { if (status === "SUBSCRIBED") { void qc.invalidateQueries({ queryKey: convKey }); void qc.invalidateQueries({ queryKey: ["messages"] }); } });
     return () => { void supabase.removeChannel(ch); };
   }, [store.id, perms.attendChats]);
 
@@ -83,7 +86,7 @@ function Chat({ conv, onBack }: { conv: Conv; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const key = ["messages", conv.id];
-  const { data: msgs = [] } = useQuery({ queryKey: key, queryFn: async () => (await supabase.from("messages").select("*").eq("conversation_id", conv.id).order("created_at").limit(500)).data ?? [] });
+  const { data: msgs = [] } = useQuery({ queryKey: key, refetchInterval: 20_000, queryFn: async () => (await supabase.from("messages").select("*").eq("conversation_id", conv.id).order("created_at").limit(500)).data ?? [] });
   const open = windowOpen(conv.last_inbound_at);
   useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.length]);
   useEffect(() => { if (conv.unread_count > 0) void supabase.from("conversations").update({ unread_count: 0 }).eq("id", conv.id).then(() => qc.invalidateQueries({ queryKey: ["conversations", store.id] })); }, [conv.id, conv.unread_count]);
