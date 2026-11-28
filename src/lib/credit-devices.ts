@@ -53,7 +53,7 @@ export const MDM_INTEGRATION: null | { provider: string } = null;
 
 /** O que falta para habilitar comandos reais (exibido na tela). */
 export const MDM_MISSING = [
-  "Provedor de MDM escolhido, com API oficial documentada para: inventário (número de série/IMEI), Modo Perdido (bloqueio com mensagem e telefone), desbloqueio, restrições e consulta de status.",
+  "Provedor de MDM escolhido, com API oficial documentada para: inventário (número de série/IMEI), mecanismo de restrição autorizado para crediário (bloqueio com mensagem e telefone), desbloqueio, restrições e consulta de status.",
   "Retorno de confirmação do provedor (webhook assinado ou consulta de status), para só mostrar “Bloqueado” quando o provedor confirmar.",
   "Credenciais de API e URL do provedor, cadastradas só no servidor (Netlify).",
   "Apple Business Manager (da loja ou de parceiro) com os iPhones atribuídos ao MDM, supervisionados pelo Apple Configurator e fora do período provisório de 30 dias.",
