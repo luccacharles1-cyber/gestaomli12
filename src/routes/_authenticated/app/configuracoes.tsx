@@ -38,6 +38,7 @@ const PERMS = [
   ["can_renegotiate", "Renegociar contratos"],
   ["can_view_contracts", "Consultar contratos e documentos"],
   ["can_attend_chats", "Atender conversas do WhatsApp"],
+  ["can_use_ai", "Usar o MLI AI Admin"],
 ] as const;
 type PermKey = (typeof PERMS)[number][0];
 
@@ -138,7 +139,7 @@ function Team() {
   const [newPerms, setNewPerms] = useState<Record<PermKey, boolean>>({
     can_view_costs: false, can_view_finance: false, can_give_discounts: false, can_approve_evaluations: false, can_manage_inventory: false, can_manage_team: false,
     can_register_sales: true, can_cancel_sales: false,
-    can_register_payments: false, can_reverse_payments: false, can_approve_credit: false, can_renegotiate: false, can_view_contracts: false, can_attend_chats: false,
+    can_register_payments: false, can_reverse_payments: false, can_approve_credit: false, can_renegotiate: false, can_view_contracts: false, can_attend_chats: false, can_use_ai: false,
   });
 
   const [lastLink, setLastLink] = useState<string | null>(null);

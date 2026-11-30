@@ -19,6 +19,7 @@ export type Perms = {
   renegotiate: boolean;
   viewContracts: boolean;
   attendChats: boolean;
+  useAi: boolean;
 };
 
 export type StoreCtx = {
@@ -49,6 +50,7 @@ export function permsFor(m: Member): Perms {
     renegotiate: o || m.can_renegotiate,
     viewContracts: o || m.can_view_contracts,
     attendChats: o || m.can_attend_chats,
+    useAi: o || m.can_use_ai,
   };
 }
 

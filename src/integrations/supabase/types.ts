@@ -14,6 +14,207 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_audit_log: {
+        Row: {
+          actor: string | null
+          conversation_id: string | null
+          created_at: string
+          detail: Json
+          event: string
+          id: number
+          store_id: string
+        }
+        Insert: {
+          actor?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          detail?: Json
+          event: string
+          id?: number
+          store_id: string
+        }
+        Update: {
+          actor?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          detail?: Json
+          event?: string
+          id?: number
+          store_id?: string
+        }
+        Relationships: []
+      }
+      ai_change_requests: {
+        Row: {
+          action: string
+          client_token: string
+          conversation_id: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          error: string | null
+          expires_at: string
+          id: string
+          params: Json
+          requested_by: string
+          result: Json | null
+          status: string
+          store_id: string
+          summary: string
+          updated_at: string
+        }
+        Insert: {
+          action: string
+          client_token?: string
+          conversation_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          error?: string | null
+          expires_at?: string
+          id?: string
+          params?: Json
+          requested_by: string
+          result?: Json | null
+          status?: string
+          store_id: string
+          summary: string
+          updated_at?: string
+        }
+        Update: {
+          action?: string
+          client_token?: string
+          conversation_id?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          error?: string | null
+          expires_at?: string
+          id?: string
+          params?: Json
+          requested_by?: string
+          result?: Json | null
+          status?: string
+          store_id?: string
+          summary?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ai_conversations: {
+        Row: {
+          created_at: string
+          id: string
+          last_error: string | null
+          state: string
+          store_id: string
+          title: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          state?: string
+          store_id: string
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          state?: string
+          store_id?: string
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_messages: {
+        Row: {
+          content: Json
+          conversation_id: string
+          created_at: string
+          id: number
+          role: string
+          store_id: string
+          usage: Json | null
+        }
+        Insert: {
+          content: Json
+          conversation_id: string
+          created_at?: string
+          id?: number
+          role: string
+          store_id: string
+          usage?: Json | null
+        }
+        Update: {
+          content?: Json
+          conversation_id?: string
+          created_at?: string
+          id?: number
+          role?: string
+          store_id?: string
+          usage?: Json | null
+        }
+        Relationships: []
+      }
+      ai_settings: {
+        Row: {
+          daily_token_limit: number
+          enabled: boolean
+          store_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          daily_token_limit?: number
+          enabled?: boolean
+          store_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          daily_token_limit?: number
+          enabled?: boolean
+          store_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      ai_usage_daily: {
+        Row: {
+          day: string
+          input_tokens: number
+          output_tokens: number
+          requests: number
+          store_id: string
+        }
+        Insert: {
+          day: string
+          input_tokens?: number
+          output_tokens?: number
+          requests?: number
+          store_id: string
+        }
+        Update: {
+          day?: string
+          input_tokens?: number
+          output_tokens?: number
+          requests?: number
+          store_id?: string
+        }
+        Relationships: []
+      }
       accessories: {
         Row: {
           external_ref: string | null
@@ -2344,6 +2545,7 @@ export type Database = {
       }
       store_members: {
         Row: {
+          can_use_ai: boolean
           can_approve_credit: boolean
           can_approve_evaluations: boolean
           can_attend_chats: boolean
@@ -2366,6 +2568,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          can_use_ai?: boolean
           can_approve_credit?: boolean
           can_approve_evaluations?: boolean
           can_attend_chats?: boolean
@@ -2388,6 +2591,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          can_use_ai?: boolean
           can_approve_credit?: boolean
           can_approve_evaluations?: boolean
           can_attend_chats?: boolean
@@ -2732,6 +2936,26 @@ export type Database = {
       }
       credit_device_add: { Args: { _device_id: string; _note?: string }; Returns: string }
       credit_device_set_status: { Args: { _id: string; _reason: string; _status: string }; Returns: undefined }
+      ai_log: {
+        Args: { _conversation_id: string | null; _detail?: Json; _event: string; _store_id: string }
+        Returns: undefined
+      }
+      ai_request_create: {
+        Args: { _action: string; _conversation_id: string | null; _params: Json; _store_id: string; _summary: string }
+        Returns: string
+      }
+      ai_request_decide: {
+        Args: { _approve: boolean; _id: string; _note?: string | null }
+        Returns: string
+      }
+      ai_request_finish: {
+        Args: { _error?: string | null; _id: string; _ok: boolean; _result: Json }
+        Returns: string
+      }
+      ai_track_usage: {
+        Args: { _input: number; _output: number; _store_id: string }
+        Returns: boolean
+      }
       import_mercado_phone_sale: {
         Args: { _actor: string; _remote: Json; _store_id: string }
         Returns: string
