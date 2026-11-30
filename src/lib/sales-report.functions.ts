@@ -5,7 +5,7 @@ import { reportRange, salesReport } from "./sales-report";
 
 export const getSalesReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ storeId:z.string().uuid().optional(), period:z.string(), from:z.string(), to:z.string(), seller:z.string(), model:z.string() }))
+  .inputValidator(z.object({ storeId:z.string().uuid().optional(), period:z.string(), from:z.string(), to:z.string(), seller:z.string(), model:z.string(), origin:z.enum(["todas","gestao","mercado_phone"]).optional() }))
   .handler(async ({data,context}) => {
     const db = context.supabase;
     const membership = await db.from("store_members").select("store_id, email").eq("user_id",context.userId).order("created_at");
@@ -43,8 +43,11 @@ export const getSalesReport = createServerFn({ method: "POST" })
         payments.push(...await readAll(offset=>db.from("sale_payments").select("sale_id,method,amount").eq("store_id",storeId).in("sale_id",batch).order("id").range(offset,offset+499)));
       }
     }
+    const origin = data.origin ?? "todas";
+    const history = origin === "gestao" ? [] : (await readAll(offset=>db.from("historical_sales").select("id, sold_on, total, seller_name, historical_sale_items(description, quantity, unit_price)").eq("store_id",storeId).gte("sold_on",range.from).lte("sold_on",range.to).order("sold_on",{ascending:false}).order("id").range(offset,offset+499)))
+      .map(h=>({ id:h.id, sold_on:h.sold_on, total:h.total, seller_name:h.seller_name, items:(h.historical_sale_items ?? []).map(i=>({ description:i.description, quantity:i.quantity, unit_price:i.unit_price })) }));
     const team = await db.from("store_members").select("user_id,email").eq("store_id",storeId).order("created_at");
     if(team.error) throw team.error;
     // Sales reads already allow store members; do not invent an unrelated edit permission.
-    return { ...salesReport(sales,items,entries,payments,canCosts,canFinance,data.seller,data.model), storeId, range, canCosts, canFinance, models:[...new Set(items.map(i=>i.model))].sort(), team:team.data ?? [] };
+    return { ...salesReport(sales,items,entries,payments,canCosts,canFinance,data.seller,data.model,history,origin), storeId, range, canCosts, canFinance, models:[...new Set([...items.map(i=>i.model), ...history.flatMap(h=>h.items.map(i=>i.description))])].sort(), team:team.data ?? [] };
   });

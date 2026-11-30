@@ -34,6 +34,7 @@ import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
 import { Route as AuthenticatedAppFinanceiroCrediarioIdRouteImport } from './routes/_authenticated/app/financeiro_.crediario.$id'
+import { Route as AuthenticatedAppVendasHistoricoIdRouteImport } from './routes/_authenticated/app/vendas_.historico.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -174,6 +175,12 @@ const AuthenticatedAppFinanceiroCrediarioIdRoute =
     path: '/financeiro/crediario/$id',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppVendasHistoricoIdRoute =
+  AuthenticatedAppVendasHistoricoIdRouteImport.update({
+    id: '/vendas_/historico/$id',
+    path: '/vendas/historico/$id',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
+  '/app/vendas/historico/$id': typeof AuthenticatedAppVendasHistoricoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -225,6 +233,7 @@ export interface FileRoutesByTo {
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
+  '/app/vendas/historico/$id': typeof AuthenticatedAppVendasHistoricoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -253,6 +262,7 @@ export interface FileRoutesById {
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/_authenticated/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/_authenticated/app/financeiro_/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
+  '/_authenticated/app/vendas_/historico/$id': typeof AuthenticatedAppVendasHistoricoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/api/public/whatsapp/webhook'
     | '/app/estoque/'
     | '/app/financeiro/crediario/$id'
+    | '/app/vendas/historico/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | '/api/public/whatsapp/webhook'
     | '/app/estoque'
     | '/app/financeiro/crediario/$id'
+    | '/app/vendas/historico/$id'
   id:
     | '__root__'
     | '/'
@@ -333,6 +345,7 @@ export interface FileRouteTypes {
     | '/api/public/whatsapp/webhook'
     | '/_authenticated/app/estoque/'
     | '/_authenticated/app/financeiro_/crediario/$id'
+    | '/_authenticated/app/vendas_/historico/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -521,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppFinanceiroCrediarioIdRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/vendas_/historico/$id': {
+      id: '/_authenticated/app/vendas_/historico/$id'
+      path: '/vendas/historico/$id'
+      fullPath: '/app/vendas/historico/$id'
+      preLoaderRoute: typeof AuthenticatedAppVendasHistoricoIdRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
   }
 }
 
@@ -542,6 +562,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppVendasNovaRoute: typeof AuthenticatedAppVendasNovaRoute
   AuthenticatedAppEstoqueIndexRoute: typeof AuthenticatedAppEstoqueIndexRoute
   AuthenticatedAppFinanceiroCrediarioIdRoute: typeof AuthenticatedAppFinanceiroCrediarioIdRoute
+  AuthenticatedAppVendasHistoricoIdRoute: typeof AuthenticatedAppVendasHistoricoIdRoute
 }
 
 const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
@@ -563,6 +584,8 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppEstoqueIndexRoute: AuthenticatedAppEstoqueIndexRoute,
   AuthenticatedAppFinanceiroCrediarioIdRoute:
     AuthenticatedAppFinanceiroCrediarioIdRoute,
+  AuthenticatedAppVendasHistoricoIdRoute:
+    AuthenticatedAppVendasHistoricoIdRoute,
 }
 
 const AuthenticatedAppRouteRouteWithChildren =

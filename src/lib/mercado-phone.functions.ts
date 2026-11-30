@@ -216,6 +216,13 @@ export const mercadoPhoneImportRun = createServerFn({ method: "POST" }).middlewa
       const m = imp.mapRemoteSale(s, inv);
       if (m.kind === "ignore") { summary.ignored++; await record(s, "ignorada", m.reason); continue; }
       if (m.kind === "error") { summary.errors++; await record(s, "erro", m.reason); continue; }
+      // Venda já trazida pelo histórico (XLS): não importa de novo para não contar duas vezes.
+      const imeis = m.payload.items.filter((i) => i.kind === "device").flatMap((i) => [i.imei1, i.imei2]).filter((x): x is string => !!x);
+      if (imeis.length) {
+        const inHistory = await admin.from("historical_sale_items").select("imei").eq("store_id", data.storeId).in("imei", imeis).limit(1);
+        if (inHistory.error) { summary.errors++; await record(s, "erro", "Não foi possível conferir o histórico importado."); continue; }
+        if (inHistory.data?.length) { summary.ignored++; await record(s, "ignorada", "Venda já está no histórico importado do Mercado Phone (mesmo IMEI)."); continue; }
+      }
       const res = await admin.rpc("import_mercado_phone_sale", { _store_id: data.storeId, _actor: context.userId, _remote: m.payload });
       if (res.error) { summary.errors++; await record(s, "erro", res.error.message); } else summary.imported++;
     }

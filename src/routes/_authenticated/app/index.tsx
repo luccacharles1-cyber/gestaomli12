@@ -37,7 +37,7 @@ function Dashboard() {
   const { data } = useQuery({
     queryKey: ["dashboard", store.id, perms.viewCosts, range.gte, range.lte],
     queryFn: async () => {
-      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts] = await Promise.all([
+      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history] = await Promise.all([
         supabase.from("devices").select("id, status").eq("store_id", store.id),
         supabase.from("device_photos").select("device_id").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
@@ -53,6 +53,8 @@ function Dashboard() {
         perms.viewFinance ? supabase.from("financial_entries").select("kind, status, amount, paid_amount, account_id, due_date, competence_date, paid_at, is_transfer, is_equity, contract_id").eq("store_id", store.id) : Promise.resolve({ data: [] }),
         perms.viewFinance ? supabase.from("credit_installments").select("amount, paid_amount, due_date, status, credit_contracts!inner(store_id, status)").eq("store_id", store.id).eq("credit_contracts.status", "ativo") : Promise.resolve({ data: [] }),
         perms.viewCosts ? supabase.from("sale_product_items").select("quantity, sale_product_costs(unit_cost), sales!inner(status,created_at)").eq("store_id",store.id).eq("sales.status","concluida").gte("sales.created_at",range.gte).lte("sales.created_at",range.lte) : Promise.resolve({data:[]}),
+        // Histórico importado (Mercado Phone): entra em faturamento, quantidade e ticket; não tem custo nem movimento financeiro.
+        supabase.from("historical_sales").select("id, total, sold_on, client_name, clients(name)").eq("store_id", store.id).gte("sold_on", range.gte.slice(0, 10)).lte("sold_on", range.lte.slice(0, 10)).order("sold_on", { ascending: false }),
       ]);
       const costMap = new Map((costs.data ?? []).map((c) => [c.device_id, c.total_cost]));
       const accMap = new Map((accCosts.data ?? []).map((c) => [c.accessory_id, c.unit_cost]));
@@ -73,6 +75,7 @@ function Dashboard() {
         members: members.data?.length ?? 1,
         highlights: highlights.data ?? [],
         sales: sales.data ?? [],
+        history: history.data ?? [],
         grossProfit: perms.viewCosts
           ? (sales.data ?? []).reduce((acc, s) => acc + toCents(s.total), 0) -
             (soldItems.data ?? []).reduce((acc, i) => acc + toCents(costMap.get(i.device_id) ?? null), 0) -
@@ -85,8 +88,17 @@ function Dashboard() {
     },
   });
 
-  const revenueCents = (data?.sales ?? []).reduce((acc, s) => acc + toCents(s.total), 0);
-  const salesCount = data?.sales.length ?? 0;
+  const gestaoRevenueCents = (data?.sales ?? []).reduce((acc, s) => acc + toCents(s.total), 0);
+  const historyRevenueCents = (data?.history ?? []).reduce((acc, s) => acc + toCents(s.total), 0);
+  const historyCount = data?.history.length ?? 0;
+  const revenueCents = gestaoRevenueCents + historyRevenueCents;
+  const salesCount = (data?.sales.length ?? 0) + historyCount;
+  const historyNote = historyCount > 0 ? `Inclui ${formatCents(historyRevenueCents)} de ${historyCount} venda(s) do histórico Mercado Phone` : undefined;
+  const costNote = historyCount > 0 ? "Só vendas registradas no Gestão: o histórico importado não tem custo" : undefined;
+  const recent = [
+    ...(data?.sales ?? []).map((s) => ({ id: s.id, name: s.clients?.name ?? "Cliente não identificado", total: s.total, at: new Date(s.created_at).getTime(), historical: false })),
+    ...(data?.history ?? []).map((h) => ({ id: h.id, name: h.clients?.name ?? h.client_name, total: h.total, at: new Date(`${h.sold_on}T12:00:00-03:00`).getTime(), historical: true })),
+  ].sort((a, b) => b.at - a.at).slice(0, 5);
 
   const fin = useMemo(() => {
     if (!perms.viewFinance || !data) return null;
@@ -161,11 +173,11 @@ function Dashboard() {
           )}
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Faturamento" value={formatCents(revenueCents)} />
-          {perms.viewCosts && <Kpi label="Lucro bruto das vendas" value={data?.grossProfit != null ? formatCents(data.grossProfit) : "…"} />}
+          <Kpi label="Faturamento" value={formatCents(revenueCents)} note={historyNote} />
+          {perms.viewCosts && <Kpi label="Lucro bruto das vendas" value={data?.grossProfit != null ? formatCents(data.grossProfit) : "…"} note={costNote} />}
           {perms.viewFinance && <Kpi label="Resultado líquido gerencial" value={fin ? formatCents(finView === "competencia" ? fin.netComp : fin.netCaixa) : "…"} note={finView === "competencia" ? "Por competência: entradas menos saídas operacionais do período" : "Fluxo de caixa: só o que entrou e saiu de fato"} />}
-          {perms.viewCosts && <Kpi label="Margem bruta" value={revenueCents > 0 && data?.grossProfit != null ? `${((data.grossProfit / revenueCents) * 100).toFixed(1).replace(".", ",")}%` : "—"} />}
-          <Kpi label="Quantidade de vendas" value={String(salesCount)} />
+          {perms.viewCosts && <Kpi label="Margem bruta" value={gestaoRevenueCents > 0 && data?.grossProfit != null ? `${((data.grossProfit / gestaoRevenueCents) * 100).toFixed(1).replace(".", ",")}%` : "—"} note={costNote} />}
+          <Kpi label="Quantidade de vendas" value={String(salesCount)} note={historyCount > 0 ? `${historyCount} do histórico Mercado Phone` : undefined} />
           <Kpi label="Ticket médio" value={salesCount > 0 ? formatCents(Math.round(revenueCents / salesCount)) : "—"} />
         </div>
         <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
@@ -223,14 +235,21 @@ function Dashboard() {
         </section>
         <section className="rounded-xl border bg-card p-5">
           <h2 className="mb-3 font-semibold">Vendas recentes</h2>
-          {data?.sales.length ? (
+          {recent.length ? (
             <ul className="space-y-2">
-              {data.sales.slice(0, 5).map((s) => (
-                <li key={s.id}>
-                  <Link to="/app/vendas/$id" params={{ id: s.id }} className="flex items-center justify-between gap-2 text-sm hover:underline">
-                    <span className="truncate">{s.clients?.name ?? "Cliente não identificado"}</span>
-                    <span className="font-medium">{formatCents(toCents(s.total))}</span>
-                  </Link>
+              {recent.map((s) => (
+                <li key={`${s.historical ? "h" : "s"}-${s.id}`}>
+                  {s.historical ? (
+                    <Link to="/app/vendas/historico/$id" params={{ id: s.id }} className="flex items-center justify-between gap-2 text-sm hover:underline">
+                      <span className="flex min-w-0 items-center gap-2"><span className="truncate">{s.name}</span><Badge variant="outline" className="shrink-0 text-[10px]">Mercado Phone</Badge></span>
+                      <span className="font-medium">{formatCents(toCents(s.total))}</span>
+                    </Link>
+                  ) : (
+                    <Link to="/app/vendas/$id" params={{ id: s.id }} className="flex items-center justify-between gap-2 text-sm hover:underline">
+                      <span className="truncate">{s.name}</span>
+                      <span className="font-medium">{formatCents(toCents(s.total))}</span>
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -243,7 +262,7 @@ function Dashboard() {
   );
 }
 
-function Kpi({ label, value, note, highlight }: { label: string; value: string; note?: string; highlight?: boolean }) {
+function Kpi({ label, value, note, highlight }: { label: string; value: string; note?: string | undefined; highlight?: boolean }) {
   return (
     <div className={`rounded-xl border p-4 ${highlight ? "border-gold/40 bg-gold-soft" : "bg-card"}`}>
       <p className="text-xs text-muted-foreground">{label}</p>

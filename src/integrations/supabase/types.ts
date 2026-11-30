@@ -1743,6 +1743,170 @@ export type Database = {
         }
         Relationships: []
       }
+      historical_sale_items: {
+        Row: {
+          battery_health: number | null
+          condition: string | null
+          description: string
+          device_id: string | null
+          historical_sale_id: string
+          id: string
+          imei: string | null
+          kind: string
+          position: number
+          product_type: string | null
+          quantity: number
+          source_lines: number[]
+          stock_entry_date: string | null
+          store_id: string
+          unit_price: number
+        }
+        Insert: {
+          battery_health?: number | null
+          condition?: string | null
+          description: string
+          device_id?: string | null
+          historical_sale_id: string
+          id?: string
+          imei?: string | null
+          kind: string
+          position: number
+          product_type?: string | null
+          quantity?: number
+          source_lines?: number[]
+          stock_entry_date?: string | null
+          store_id: string
+          unit_price: number
+        }
+        Update: {
+          battery_health?: number | null
+          condition?: string | null
+          description?: string
+          device_id?: string | null
+          historical_sale_id?: string
+          id?: string
+          imei?: string | null
+          kind?: string
+          position?: number
+          product_type?: string | null
+          quantity?: number
+          source_lines?: number[]
+          stock_entry_date?: string | null
+          store_id?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "historical_sale_items_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_sale_items_historical_sale_id_fkey"
+            columns: ["historical_sale_id"]
+            isOneToOne: false
+            referencedRelation: "historical_sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_sale_items_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      historical_sales: {
+        Row: {
+          channel: string | null
+          client_id: string | null
+          client_name: string
+          client_phone_key: string | null
+          created_at: string
+          discount: number
+          fingerprint: string
+          id: string
+          import_id: string
+          items_total: number
+          lead_source: string | null
+          payment_method: string | null
+          review_note: string | null
+          seller_name: string | null
+          sold_on: string
+          source: string
+          source_sale_id: string | null
+          store_id: string
+          total: number
+        }
+        Insert: {
+          channel?: string | null
+          client_id?: string | null
+          client_name: string
+          client_phone_key?: string | null
+          created_at?: string
+          discount?: number
+          fingerprint: string
+          id?: string
+          import_id: string
+          items_total: number
+          lead_source?: string | null
+          payment_method?: string | null
+          review_note?: string | null
+          seller_name?: string | null
+          sold_on: string
+          source: string
+          source_sale_id?: string | null
+          store_id: string
+          total: number
+        }
+        Update: {
+          channel?: string | null
+          client_id?: string | null
+          client_name?: string
+          client_phone_key?: string | null
+          created_at?: string
+          discount?: number
+          fingerprint?: string
+          id?: string
+          import_id?: string
+          items_total?: number
+          lead_source?: string | null
+          payment_method?: string | null
+          review_note?: string | null
+          seller_name?: string | null
+          sold_on?: string
+          source?: string
+          source_sale_id?: string | null
+          store_id?: string
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "historical_sales_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_sales_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "sale_history_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_sales_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mercado_phone_imports: {
         Row: {
           attempts: number
@@ -2088,6 +2252,71 @@ export type Database = {
           },
           {
             foreignKeyName: "sale_invoice_files_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sale_history_imports: {
+        Row: {
+          client_token: string
+          created_at: string
+          created_by: string
+          duplicates: number
+          file_name: string
+          file_sha256: string
+          id: string
+          imported: number
+          imported_total: number
+          sales_in_file: number
+          sheet_total: number | null
+          skipped: number
+          source: string
+          store_id: string
+          undone_at: string | null
+          undone_by: string | null
+        }
+        Insert: {
+          client_token: string
+          created_at?: string
+          created_by: string
+          duplicates?: number
+          file_name: string
+          file_sha256: string
+          id?: string
+          imported?: number
+          imported_total?: number
+          sales_in_file: number
+          sheet_total?: number | null
+          skipped?: number
+          source: string
+          store_id: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          client_token?: string
+          created_at?: string
+          created_by?: string
+          duplicates?: number
+          file_name?: string
+          file_sha256?: string
+          id?: string
+          imported?: number
+          imported_total?: number
+          sales_in_file?: number
+          sheet_total?: number | null
+          skipped?: number
+          source?: string
+          store_id?: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_history_imports_store_id_fkey"
             columns: ["store_id"]
             isOneToOne: false
             referencedRelation: "stores"
@@ -2956,6 +3185,14 @@ export type Database = {
         Args: { _input: number; _output: number; _store_id: string }
         Returns: boolean
       }
+      sale_history_fingerprint: { Args: { _s: Json }; Returns: string }
+      sale_history_imeis: { Args: { _s: Json }; Returns: string[] }
+      sale_history_import: {
+        Args: { _client_token: string; _file: Json; _sales: Json; _store_id: string }
+        Returns: Json
+      }
+      sale_history_preview: { Args: { _sales: Json; _store_id: string }; Returns: Json }
+      sale_history_undo: { Args: { _import_id: string }; Returns: number }
       import_mercado_phone_sale: {
         Args: { _actor: string; _remote: Json; _store_id: string }
         Returns: string
