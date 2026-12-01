@@ -40,7 +40,7 @@ function Dashboard() {
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history, historyProfit] = await Promise.all([
+      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history, historyProfit, unitsDevices, unitsProducts, unitsHistory] = await Promise.all([
         supabase.from("devices").select("id, status, archived_at").eq("store_id", store.id),
         supabase.from("device_photos").select("device_id").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
@@ -62,6 +62,10 @@ function Dashboard() {
         perms.viewCosts
           ? supabase.rpc("historical_profit_summary", { _store_id: store.id, _from: range.gte.slice(0, 10), _to: range.lte.slice(0, 10) })
           : Promise.resolve({ data: null }),
+        // Produtos vendidos no período (itens, não vendas): aparelhos + produtos do Gestão + itens do histórico.
+        supabase.from("sale_items").select("sale_id, sales!inner(store_id, status, created_at)", { count: "exact", head: true }).eq("sales.store_id", store.id).eq("sales.status", "concluida").gte("sales.created_at", range.gte).lte("sales.created_at", range.lte),
+        supabase.from("sale_product_items").select("quantity, sales!inner(status, created_at)").eq("store_id", store.id).eq("sales.status", "concluida").gte("sales.created_at", range.gte).lte("sales.created_at", range.lte),
+        supabase.from("historical_sale_items").select("quantity, historical_sales!inner(sold_on)").eq("store_id", store.id).gte("historical_sales.sold_on", range.gte.slice(0, 10)).lte("historical_sales.sold_on", range.lte.slice(0, 10)),
       ]);
       const costMap = new Map((costs.data ?? []).map((c) => [c.device_id, c.total_cost]));
       const accMap = new Map((accCosts.data ?? []).map((c) => [c.accessory_id, c.unit_cost]));
@@ -84,6 +88,8 @@ function Dashboard() {
         highlights: highlights.data ?? [],
         sales: sales.data ?? [],
         history: history.data ?? [],
+        unitsGestao: (unitsDevices.count ?? 0) + (unitsProducts.data ?? []).reduce((t, i) => t + (i.quantity ?? 0), 0),
+        unitsHistory: (unitsHistory.data ?? []).reduce((t, i) => t + (i.quantity ?? 0), 0),
         historyProfit: (historyProfit.data ?? null) as { sales: number; with_profit: number; profit: number | string; revenue_with_profit: number | string } | null,
         grossProfit: perms.viewCosts
           ? (sales.data ?? []).reduce((acc, s) => acc + toCents(s.total), 0) -
@@ -200,6 +206,7 @@ function Dashboard() {
           {perms.viewFinance && <Kpi label="Resultado líquido gerencial" value={fin ? formatCents(finView === "competencia" ? fin.netComp : fin.netCaixa) : "…"} note={finView === "competencia" ? "Por competência: entradas menos saídas operacionais do período" : "Fluxo de caixa: só o que entrou e saiu de fato"} />}
           {perms.viewCosts && <Kpi label="Margem bruta" value={marginBaseCents > 0 && totalProfitCents != null ? `${((totalProfitCents / marginBaseCents) * 100).toFixed(1).replace(".", ",")}%` : "—"} note={historyCount > histWithProfit ? "Calculada só sobre as vendas com lucro conhecido" : undefined} />}
           <Kpi label="Quantidade de vendas" value={String(salesCount)} note={historyCount > 0 ? `${historyCount} do histórico Mercado Phone` : undefined} />
+          <Kpi label="Produtos vendidos" value={String((data?.unitsGestao ?? 0) + (data?.unitsHistory ?? 0))} note={data?.unitsHistory ? `${data.unitsHistory} do histórico Mercado Phone` : undefined} />
           <Kpi label="Ticket médio" value={salesCount > 0 ? formatCents(Math.round(revenueCents / salesCount)) : "—"} />
         </div>
         <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
