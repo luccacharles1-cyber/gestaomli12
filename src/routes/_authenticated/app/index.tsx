@@ -73,6 +73,11 @@ function Dashboard() {
       const devs = (devices.data ?? []).filter((d) => !d.archived_at);
       const withPhoto = new Set((photos.data ?? []).map((p) => p.device_id));
       return {
+        // Capital separado: aparelhos em estoque e acessórios (quantidade × custo unitário).
+        capitalDevices: perms.viewCosts ? stockCapitalCents(devs.map((d) => ({ status: d.status, total_cost: costMap.get(d.id) ?? null }))) : null,
+        capitalAccessories: perms.viewCosts
+          ? stockCapitalCents([], (accessories.data ?? []).map((a) => ({ quantity: a.quantity, unit_cost: accMap.get(a.id) ?? null })))
+          : null,
         capital: perms.viewCosts
           ? stockCapitalCents(
               devs.map((d) => ({ status: d.status, total_cost: costMap.get(d.id) ?? null })),
@@ -217,7 +222,7 @@ function Dashboard() {
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Posição atual</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {perms.viewCosts && <Kpi label="Capital em estoque" value={data?.capital != null ? formatCents(data.capital) : "…"} highlight />}
+          {perms.viewCosts && <Kpi label="Capital em estoque" value={data?.capital != null ? formatCents(data.capital) : "…"} highlight note={data?.capitalDevices != null && data.capitalAccessories != null ? `Aparelhos ${formatCents(data.capitalDevices)} · Acessórios ${formatCents(data.capitalAccessories)}` : undefined} />}
           <Kpi label="Aparelhos disponíveis" value={String(data?.available ?? "…")} />
           {perms.viewFinance && <Kpi label="Saldo disponível" value={fin ? formatCents(fin.saldo) : "…"} />}
           {perms.viewFinance && <Kpi label="A receber / a pagar" value={fin ? `${formatCents(fin.aReceber)} / ${formatCents(fin.aPagar)}` : "…"} />}
