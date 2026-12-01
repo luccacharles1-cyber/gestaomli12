@@ -211,6 +211,13 @@
       "when": 1796227539208,
       "tag": "0029_historico_vendas",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796227540208,
+      "tag": "0030_crm_lead_automatico",
+      "breakpoints": true
     }
   ]
 }
