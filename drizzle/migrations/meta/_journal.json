@@ -281,6 +281,13 @@
       "when": 1796430000000,
       "tag": "0039_restaurar_acessorio_importacao",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796440000000,
+      "tag": "0040_link_produto",
+      "breakpoints": true
     }
   ]
 }

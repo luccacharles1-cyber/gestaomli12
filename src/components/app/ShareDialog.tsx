@@ -125,12 +125,41 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
   }
 
   /** Abre o WhatsApp com a descrição e o preço; com número, abre a conversa do cliente. */
-  function openWhatsapp() {
+  /**
+   * Abre o WhatsApp com texto, preço e o link do produto. O link mostra a prévia com a imagem do cartão
+   * (o WhatsApp não aceita imagem direto pelo link). Com número, abre a conversa do cliente.
+   */
+  async function openWhatsapp() {
     const digits = phone.replace(/\D/g, "");
     const to = digits ? (digits.length <= 11 ? `55${digits}` : digits) : "";
     if (digits && (to.length < 12 || to.length > 13)) { toast.error("Número inválido. Use DDD + número, por exemplo 31 99999-0000."); return; }
-    window.open(`https://wa.me/${to}${text ? `?text=${encodeURIComponent(text)}` : ""}`, "_blank", "noopener,noreferrer");
-    if (withCard || selected.length) toast.info("O link do WhatsApp leva só o texto. Para mandar o cartão e as fotos, use Compartilhar (no celular) ou Baixar e anexe na conversa.");
+    // Abre a aba já no clique (senão o navegador bloqueia) e preenche quando o link estiver pronto.
+    const win = window.open("about:blank", "_blank");
+    setBusy(true);
+    let link = "";
+    try {
+      const card = await makeCard();
+      const path = `${store.id}/${crypto.randomUUID()}.png`;
+      const up = await supabase.storage.from("share-cards").upload(path, card, { contentType: "image/png", upsert: false });
+      if (up.error) throw up.error;
+      const { data: token, error } = await supabase.rpc("create_device_share", {
+        _device_id: device.id,
+        _price: withPrice && priceCents && priceCents > 0 ? Number(centsToDecimal(priceCents)) : null,
+        _image_path: path,
+      });
+      if (error) throw error;
+      const base = (import.meta.env["VITE_PUBLIC_APP_URL"] as string | undefined)?.replace(/\/+$/, "") || window.location.origin;
+      link = `${base}/p/${token as string}`;
+      if (/localhost|127\.0\.0\.1/.test(base)) toast.info("Link gerado no computador local: a prévia com imagem só aparece no WhatsApp com o site publicado.");
+    } catch (e) {
+      toast.error(`Não foi possível gerar o link com imagem (${e instanceof Error ? e.message : "erro"}). Enviando só o texto.`);
+    } finally {
+      setBusy(false);
+    }
+    const message = [text, link].filter(Boolean).join("\n\n");
+    const url = `https://wa.me/${to}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+    if (win) win.location.href = url;
+    else window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function copyText() {
@@ -211,7 +240,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
           <Label htmlFor="share-phone">WhatsApp do cliente (opcional)</Label>
           <div className="flex gap-2">
             <Input id="share-phone" inputMode="tel" placeholder="DDD + número" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <Button type="button" className="shrink-0 bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={openWhatsapp}><MessageCircle className="mr-1 h-4 w-4" />Enviar no WhatsApp</Button>
+            <Button type="button" className="shrink-0 bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => void openWhatsapp()} disabled={busy}><MessageCircle className="mr-1 h-4 w-4" />Enviar no WhatsApp</Button>
           </div>
           <p className="text-xs text-muted-foreground">Sem número, o WhatsApp abre para você escolher o contato.</p>
         </div>

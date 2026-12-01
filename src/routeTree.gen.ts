@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedAppRouteRouteImport } from './routes/_authenticated/app/route'
 import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
+import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app/index'
 import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticated/app/admin'
 import { Route as AuthenticatedAppAtendimentoRouteImport } from './routes/_authenticated/app/atendimento'
@@ -74,6 +75,11 @@ const AuthenticatedAppRouteRoute = AuthenticatedAppRouteRouteImport.update({
 const ConviteTokenRoute = ConviteTokenRouteImport.update({
   id: '/convite/$token',
   path: '/convite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PTokenRoute = PTokenRouteImport.update({
+  id: '/p/$token',
+  path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAppIndexRoute = AuthenticatedAppIndexRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/p/$token': typeof PTokenRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/p/$token': typeof PTokenRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -298,6 +306,7 @@ export interface FileRoutesById {
   '/_authenticated/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/p/$token': typeof PTokenRoute
   '/_authenticated/app/admin': typeof AuthenticatedAppAdminRoute
   '/_authenticated/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/_authenticated/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -333,6 +342,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/admin'
     | '/convite/$token'
+    | '/p/$token'
     | '/app/admin'
     | '/app/atendimento'
     | '/app/avaliacao'
@@ -365,6 +375,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/convite/$token'
+    | '/p/$token'
     | '/app/admin'
     | '/app/atendimento'
     | '/app/avaliacao'
@@ -399,6 +410,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app'
     | '/_authenticated/admin'
     | '/convite/$token'
+    | '/p/$token'
     | '/_authenticated/app/admin'
     | '/_authenticated/app/atendimento'
     | '/_authenticated/app/avaliacao'
@@ -432,6 +444,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
+  PTokenRoute: typeof PTokenRoute
   ApiPublicInstagramCallbackRoute: typeof ApiPublicInstagramCallbackRoute
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
@@ -486,6 +499,13 @@ declare module '@tanstack/react-router' {
       path: '/convite/$token'
       fullPath: '/convite/$token'
       preLoaderRoute: typeof ConviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/p/$token': {
+      id: '/p/$token'
+      path: '/p/$token'
+      fullPath: '/p/$token'
+      preLoaderRoute: typeof PTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app/': {
@@ -744,6 +764,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ConviteTokenRoute: ConviteTokenRoute,
+  PTokenRoute: PTokenRoute,
   ApiPublicInstagramCallbackRoute: ApiPublicInstagramCallbackRoute,
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,

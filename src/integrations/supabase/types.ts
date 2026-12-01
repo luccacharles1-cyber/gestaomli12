@@ -3805,6 +3805,14 @@ export type Database = {
         Args: { _rows: Json; _source: string; _store_id: string }
         Returns: Json
       }
+      create_device_share: {
+        Args: { _device_id: string; _image_path: string | null; _price: number | null }
+        Returns: string
+      }
+      get_device_share: {
+        Args: { _token: string }
+        Returns: Json
+      }
       set_device_reservation: {
         Args: { _device_id: string; _note?: string; _reserve: boolean }
         Returns: undefined
