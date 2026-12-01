@@ -1,17 +1,19 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, BookmarkMinus, BookmarkPlus, ImagePlus, Pencil, ShoppingCart, Star, Trash2, ImageOff, Loader2 } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkMinus, BookmarkPlus, ImagePlus, Pencil, ShoppingCart, Star, Trash2, ImageOff, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { STATUS_LABEL, STATUS_VARIANT, daysInStock } from "@/lib/devices";
-import { formatBRL } from "@/lib/money";
+import { formatBRL, formatCents, toCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { BUCKET, signedUrls } from "@/lib/storage";
 import { DeviceForm } from "@/components/app/DeviceForm";
 import { ShareDialog } from "@/components/app/ShareDialog";
 import { DeviceStockActions } from "@/components/app/StockItemActions";
+import { NewReservationDialog } from "@/components/app/ReservationDialogs";
+import { RESERVATION_PAYMENT_LABEL, type ReservationPaymentStatus } from "@/lib/reservations";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,6 +28,8 @@ function DevicePage() {
   const { store, perms } = useStore();
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [reserving, setReserving] = useState(false);
+  const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);
   const [current, setCurrent] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -34,11 +38,12 @@ function DevicePage() {
   const { data, isLoading, error } = useQuery({
     queryKey: key,
     queryFn: async () => {
-      const [d, c, p, m] = await Promise.all([
+      const [d, c, p, m, res] = await Promise.all([
         supabase.from("devices").select("*").eq("id", id).eq("store_id", store.id).maybeSingle(),
         perms.viewCosts ? supabase.from("device_costs").select("*").eq("device_id", id).maybeSingle() : Promise.resolve({ data: null }),
         supabase.from("device_photos").select("*").eq("device_id", id).order("position").order("created_at"),
         supabase.from("device_movements").select("*").eq("device_id", id).order("created_at", { ascending: false }),
+        supabase.from("device_reservations").select("id,total_amount,paid_amount,payment_status,clients(name)").eq("device_id", id).eq("status", "ativa").maybeSingle(),
       ]);
       if (d.error) throw d.error;
       const urls = await signedUrls((p.data ?? []).map((x) => x.path));
@@ -47,6 +52,7 @@ function DevicePage() {
         costs: c.data,
         photos: (p.data ?? []).map((x) => ({ ...x, url: urls[x.path] })).filter((x): x is typeof x & { url: string } => !!x.url),
         movements: m.data ?? [],
+        reservation: res.data,
       };
     },
   });
@@ -178,18 +184,33 @@ function DevicePage() {
           <div className="flex flex-wrap gap-2">
             <ShareDialog device={d} photos={data.photos} />
             {perms.registerSales && !d.archived_at && (d.status === "disponivel" || d.status === "reservado") && (
-              <Button asChild><Link to="/app/vendas/nova" search={{ device: d.id }}><ShoppingCart className="mr-1 h-4 w-4" />Vender</Link></Button>
+              data.reservation
+                ? <Button asChild><Link to="/app/vendas/nova" search={{ reserva: data.reservation.id }}><ShoppingCart className="mr-1 h-4 w-4" />Finalizar venda da reserva</Link></Button>
+                : <Button asChild><Link to="/app/vendas/nova" search={{ device: d.id }}><ShoppingCart className="mr-1 h-4 w-4" />Vender</Link></Button>
             )}
             {perms.registerSales && !d.archived_at && d.status === "disponivel" && (
-              <Button variant="outline" onClick={() => reserve(true)}><BookmarkPlus className="mr-1 h-4 w-4" />Reservar</Button>
+              <Button variant="outline" onClick={() => setReserving(true)}><BookmarkPlus className="mr-1 h-4 w-4" />Reservar</Button>
             )}
-            {perms.registerSales && d.status === "reservado" && (
+            {data.reservation && (
+              <Button asChild variant="outline"><Link to="/app/reservas/$id" params={{ id: data.reservation.id }}><Bookmark className="mr-1 h-4 w-4" />Ver reserva</Link></Button>
+            )}
+            {perms.registerSales && !d.archived_at && d.status === "reservado" && !data.reservation && (
+              <Button variant="outline" onClick={() => setReserving(true)}><BookmarkPlus className="mr-1 h-4 w-4" />Cadastrar dados da reserva</Button>
+            )}
+            {perms.registerSales && d.status === "reservado" && !data.reservation && (
               <Button variant="outline" onClick={() => reserve(false)}><BookmarkMinus className="mr-1 h-4 w-4" />Liberar reserva</Button>
             )}
             {perms.manageInventory && <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-1 h-4 w-4" />Editar</Button>}
             {perms.manageInventory && <DeviceStockActions deviceId={d.id} />}
           </div>
 
+          {data.reservation && (
+            <div className="rounded-xl border p-4 text-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Reserva ativa{data.reservation.clients?.name ? ` · ${data.reservation.clients.name}` : ""}</p>
+              <p className="mt-1">Valor {formatCents(toCents(data.reservation.total_amount))} · Já pago {formatCents(toCents(data.reservation.paid_amount))} · <span className="font-medium">Falta pagar {formatCents(Math.max(0, toCents(data.reservation.total_amount) - toCents(data.reservation.paid_amount)))}</span> · {RESERVATION_PAYMENT_LABEL[data.reservation.payment_status as ReservationPaymentStatus]}</p>
+            </div>
+          )}
+          {reserving && <NewReservationDialog device={d} open={reserving} onOpenChange={setReserving} onDone={(rid) => { setReserving(false); refresh(); void navigate({ to: "/app/reservas/$id", params: { id: rid } }); }} />}
           {perms.viewCosts && (
             <div className="rounded-xl border border-gold/30 bg-gold-soft p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-gold-foreground/70">Interno · custos</p>

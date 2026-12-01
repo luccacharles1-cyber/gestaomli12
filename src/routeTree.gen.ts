@@ -26,10 +26,12 @@ import { Route as AuthenticatedAppDocumentosRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authenticated/app/financeiro'
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
 import { Route as AuthenticatedAppRelatoriosRouteImport } from './routes/_authenticated/app/relatorios'
+import { Route as AuthenticatedAppReservasRouteImport } from './routes/_authenticated/app/reservas'
 import { Route as AuthenticatedAppVendasRouteImport } from './routes/_authenticated/app/vendas'
 import { Route as AuthenticatedAppEstoqueIndexRouteImport } from './routes/_authenticated/app/estoque/index'
 import { Route as AuthenticatedAppEstoqueIdRouteImport } from './routes/_authenticated/app/estoque/$id'
 import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authenticated/app/estoque/novo'
+import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authenticated/app/reservas_.$id'
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
@@ -130,6 +132,12 @@ const AuthenticatedAppRelatoriosRoute =
     path: '/relatorios',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppReservasRoute =
+  AuthenticatedAppReservasRouteImport.update({
+    id: '/reservas',
+    path: '/reservas',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppVendasRoute = AuthenticatedAppVendasRouteImport.update({
   id: '/vendas',
   path: '/vendas',
@@ -151,6 +159,12 @@ const AuthenticatedAppEstoqueNovoRoute =
   AuthenticatedAppEstoqueNovoRouteImport.update({
     id: '/estoque/novo',
     path: '/estoque/novo',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppReservasIdRoute =
+  AuthenticatedAppReservasIdRouteImport.update({
+    id: '/reservas_/$id',
+    path: '/reservas/$id',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppVendasIdRoute =
@@ -212,10 +226,12 @@ export interface FileRoutesByFullPath {
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
+  '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
@@ -240,10 +256,12 @@ export interface FileRoutesByTo {
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
+  '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
@@ -271,10 +289,12 @@ export interface FileRoutesById {
   '/_authenticated/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/_authenticated/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
+  '/_authenticated/app/reservas': typeof AuthenticatedAppReservasRoute
   '/_authenticated/app/vendas': typeof AuthenticatedAppVendasRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/_authenticated/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/_authenticated/app/reservas_/$id': typeof AuthenticatedAppReservasIdRoute
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
@@ -302,10 +322,12 @@ export interface FileRouteTypes {
     | '/app/financeiro'
     | '/app/fornecedores'
     | '/app/relatorios'
+    | '/app/reservas'
     | '/app/vendas'
     | '/app/'
     | '/app/estoque/$id'
     | '/app/estoque/novo'
+    | '/app/reservas/$id'
     | '/app/vendas/$id'
     | '/app/vendas/nova'
     | '/api/public/instagram/callback'
@@ -330,10 +352,12 @@ export interface FileRouteTypes {
     | '/app/financeiro'
     | '/app/fornecedores'
     | '/app/relatorios'
+    | '/app/reservas'
     | '/app/vendas'
     | '/app'
     | '/app/estoque/$id'
     | '/app/estoque/novo'
+    | '/app/reservas/$id'
     | '/app/vendas/$id'
     | '/app/vendas/nova'
     | '/api/public/instagram/callback'
@@ -360,10 +384,12 @@ export interface FileRouteTypes {
     | '/_authenticated/app/financeiro'
     | '/_authenticated/app/fornecedores'
     | '/_authenticated/app/relatorios'
+    | '/_authenticated/app/reservas'
     | '/_authenticated/app/vendas'
     | '/_authenticated/app/'
     | '/_authenticated/app/estoque/$id'
     | '/_authenticated/app/estoque/novo'
+    | '/_authenticated/app/reservas_/$id'
     | '/_authenticated/app/vendas_/$id'
     | '/_authenticated/app/vendas_/nova'
     | '/api/public/instagram/callback'
@@ -506,6 +532,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppRelatoriosRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/reservas': {
+      id: '/_authenticated/app/reservas'
+      path: '/reservas'
+      fullPath: '/app/reservas'
+      preLoaderRoute: typeof AuthenticatedAppReservasRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/vendas': {
       id: '/_authenticated/app/vendas'
       path: '/vendas'
@@ -532,6 +565,13 @@ declare module '@tanstack/react-router' {
       path: '/estoque/novo'
       fullPath: '/app/estoque/novo'
       preLoaderRoute: typeof AuthenticatedAppEstoqueNovoRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/reservas_/$id': {
+      id: '/_authenticated/app/reservas_/$id'
+      path: '/reservas/$id'
+      fullPath: '/app/reservas/$id'
+      preLoaderRoute: typeof AuthenticatedAppReservasIdRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
     '/_authenticated/app/vendas_/$id': {
@@ -596,10 +636,12 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppFinanceiroRoute: typeof AuthenticatedAppFinanceiroRoute
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
   AuthenticatedAppRelatoriosRoute: typeof AuthenticatedAppRelatoriosRoute
+  AuthenticatedAppReservasRoute: typeof AuthenticatedAppReservasRoute
   AuthenticatedAppVendasRoute: typeof AuthenticatedAppVendasRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppEstoqueIdRoute: typeof AuthenticatedAppEstoqueIdRoute
   AuthenticatedAppEstoqueNovoRoute: typeof AuthenticatedAppEstoqueNovoRoute
+  AuthenticatedAppReservasIdRoute: typeof AuthenticatedAppReservasIdRoute
   AuthenticatedAppVendasIdRoute: typeof AuthenticatedAppVendasIdRoute
   AuthenticatedAppVendasNovaRoute: typeof AuthenticatedAppVendasNovaRoute
   AuthenticatedAppEstoqueIndexRoute: typeof AuthenticatedAppEstoqueIndexRoute
@@ -617,10 +659,12 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppFinanceiroRoute: AuthenticatedAppFinanceiroRoute,
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
   AuthenticatedAppRelatoriosRoute: AuthenticatedAppRelatoriosRoute,
+  AuthenticatedAppReservasRoute: AuthenticatedAppReservasRoute,
   AuthenticatedAppVendasRoute: AuthenticatedAppVendasRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppEstoqueIdRoute: AuthenticatedAppEstoqueIdRoute,
   AuthenticatedAppEstoqueNovoRoute: AuthenticatedAppEstoqueNovoRoute,
+  AuthenticatedAppReservasIdRoute: AuthenticatedAppReservasIdRoute,
   AuthenticatedAppVendasIdRoute: AuthenticatedAppVendasIdRoute,
   AuthenticatedAppVendasNovaRoute: AuthenticatedAppVendasNovaRoute,
   AuthenticatedAppEstoqueIndexRoute: AuthenticatedAppEstoqueIndexRoute,

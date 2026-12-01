@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Home, Boxes, ShoppingCart, Users, ClipboardCheck, Wallet, BarChart3, FileText, Truck, Settings, LogOut, Menu, Loader2,
-  MessageCircle,
+  MessageCircle, Bookmark,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { StoreContext, permsFor, ROLE_LABEL, type StoreCtx } from "@/lib/store-context";
@@ -39,6 +39,7 @@ const NAV = [
   { to: "/app", label: "Início", icon: Home, exact: true },
   { to: "/app/estoque", label: "Estoque", icon: Boxes },
   { to: "/app/vendas", label: "Vendas", icon: ShoppingCart },
+  { to: "/app/reservas", label: "Reservas", icon: Bookmark },
   { to: "/app/clientes", label: "Clientes e CRM", icon: Users },
   { to: "/app/atendimento", label: "Atendimento", icon: MessageCircle },
   { to: "/app/avaliacao", label: "Avaliação de usados", icon: ClipboardCheck },
@@ -49,7 +50,7 @@ const NAV = [
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 
-const MOBILE_NAV = [NAV[0], NAV[1], NAV[2], NAV[3]];
+const MOBILE_NAV = [NAV[0], NAV[1], NAV[2], NAV[4]];
 
 function useSession() {
   return useQuery({

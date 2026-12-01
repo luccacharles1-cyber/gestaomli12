@@ -22,7 +22,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { mercadoPhoneCheckDevices, mercadoPhoneStatus, mercadoPhoneSyncSale } from "@/lib/mercado-phone.functions";
 
 export const Route = createFileRoute("/_authenticated/app/vendas_/nova")({
-  validateSearch: (s: Record<string, unknown>) => ({ device: typeof s["device"] === "string" ? s["device"] : undefined }),
+  validateSearch: (s: Record<string, unknown>): { device?: string | undefined; reserva?: string | undefined } => ({ device: typeof s["device"] === "string" ? s["device"] : undefined, reserva: typeof s["reserva"] === "string" ? s["reserva"] : undefined }),
   head: () => ({ meta: [{ title: "Nova venda — MLI Gestão" }, { name: "description", content: "Registrar venda com troca e pagamentos combinados." }, { property: "og:title", content: "Nova venda — MLI Gestão" }, { property: "og:description", content: "Registrar venda com troca e pagamentos combinados." },{property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}] }),
   component: NovaVenda,
 });
@@ -37,7 +37,7 @@ function NovaVenda() {
   const { store, perms } = useStore();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { device: preselect } = Route.useSearch();
+  const { device: preselect, reserva: reservationId } = Route.useSearch();
   // Idempotency token: generated once per form mount; the server returns the
   // original sale if the same token is submitted twice (double click / retry).
   const [clientToken] = useState(() => crypto.randomUUID());
@@ -94,6 +94,30 @@ function NovaVenda() {
   });
   const clientEvaluations = (data?.evaluations ?? []).filter((e) => clientId && e.client_id === clientId);
 
+  // Venda a partir de uma reserva (?reserva=<id>): aparelho pelo valor da reserva, pagamentos já feitos entram como pagos.
+  const { data: reservation, error: reservationError } = useQuery({
+    queryKey: ["sale-reservation", reservationId], enabled: !!reservationId,
+    queryFn: async () => {
+      const [r, p] = await Promise.all([
+        supabase.from("device_reservations").select("*, devices(*)").eq("id", reservationId!).eq("store_id", store.id).maybeSingle(),
+        supabase.from("reservation_payments").select("id,amount,method,installments,paid_on,is_deposit").eq("reservation_id", reservationId!).eq("status", "valido").is("sale_id", null).order("created_at"),
+      ]);
+      if (r.error) throw r.error;
+      if (!r.data) throw new Error("Reserva não encontrada.");
+      return { res: r.data, payments: p.data ?? [] };
+    },
+  });
+  const reservedPaidCents = (reservation?.payments ?? []).reduce((sum, p) => sum + toCents(p.amount), 0);
+  const reservedDeviceId = reservation?.res.device_id ?? null;
+  const [reservationApplied, setReservationApplied] = useState(false);
+  if (!reservationApplied && reservation?.res.devices) {
+    const balance = Math.max(0, toCents(reservation.res.total_amount) - reservedPaidCents);
+    setItems([{ device: reservation.res.devices as Device, priceCents: toCents(reservation.res.total_amount) }]);
+    if (reservation.res.client_id) setClientId(reservation.res.client_id);
+    setPayments(balance > 0 ? [{ method: "pix", amount: centsToInput(balance), installments: "" }] : []);
+    setReservationApplied(true);
+  }
+
   // Preselect device coming from the stock page (?device=<id>)
   const [preselected, setPreselected] = useState(false);
   if (!preselected && preselect && data?.devices) {
@@ -122,7 +146,7 @@ function NovaVenda() {
     [...items.map((i) => i.priceCents), ...products.map(p => p.priceCents * (Number(p.quantity) || 0))],
     parseBRLToCents(discount) ?? 0,
     hasTradeIn ? (parseBRLToCents(trade.value) ?? 0) : 0,
-    paymentCents,
+    [reservedPaidCents, ...paymentCents],
   );
 
   function addPayment() {
@@ -179,7 +203,7 @@ function NovaVenda() {
       }
 
       const battery = trade.battery_health ? Number(trade.battery_health) : null;
-      const { data: saleId, error } = await supabase.rpc("complete_sale_evaluated", {
+      const saleArgs = {
         _evaluation_id: (hasTradeIn && evaluationId ? evaluationId : null) as unknown as string,
         _store_id: store.id,
         _client_id: finalClientId as string,
@@ -209,7 +233,10 @@ function NovaVenda() {
           : null,
         _notes: (notes.trim() || null) as string,
         _client_token: clientToken,
-      });
+      };
+      const { data: saleId, error } = reservationId
+        ? await supabase.rpc("complete_reservation_sale", { ...saleArgs, _reservation_id: reservationId })
+        : await supabase.rpc("complete_sale_evaluated", saleArgs);
       if (error) throw error;
       // Sincroniza com o Mercado Phone sem bloquear o PDV; a situação aparece na página da venda.
       if (mp?.connected) mpSyncFn({ data: { storeId: store.id, saleId: saleId as string } }).catch(() => {}).finally(() => qc.invalidateQueries({ queryKey: ["mercado-phone-sale", saleId] }));
@@ -228,7 +255,9 @@ function NovaVenda() {
   return (
     <div className="mx-auto max-w-4xl">
       <Link to="/app/vendas" className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="mr-1 h-4 w-4" />Vendas</Link>
-      <h1 className="mb-6 text-2xl font-semibold">Nova venda</h1>
+      <h1 className="mb-6 text-2xl font-semibold">{reservationId ? "Finalizar venda da reserva" : "Nova venda"}</h1>
+      {reservationError && <p role="alert" className="mb-4 text-sm text-destructive">{reservationError instanceof Error ? reservationError.message : "Não foi possível carregar a reserva."}</p>}
+      {reservation && reservation.res.status !== "ativa" && <p role="alert" className="mb-4 rounded-lg border p-3 text-sm">Esta reserva não está mais ativa ({reservation.res.status === "convertida" ? "já virou venda" : "cancelada"}).</p>}
 
       <div className="space-y-6">
         <section className="rounded-xl border bg-card p-5">
@@ -273,10 +302,11 @@ function NovaVenda() {
                     className="w-32"
                     inputMode="decimal"
                     value={centsToInput(i.priceCents)}
+                    disabled={i.device.id === reservedDeviceId}
                     onChange={(e) => setItems((p) => p.map((x) => x.device.id === i.device.id ? { ...x, priceCents: parseBRLToCents(e.target.value) ?? 0 } : x))}
                     aria-label={`Preço de ${i.device.model}`}
                   />
-                  <Button type="button" size="icon" variant="ghost" onClick={() => setItems((p) => p.filter((x) => x.device.id !== i.device.id))} aria-label="Remover"><Trash2 className="h-4 w-4" /></Button>
+                  {i.device.id === reservedDeviceId ? <Badge variant="secondary">Valor da reserva</Badge> : <Button type="button" size="icon" variant="ghost" onClick={() => setItems((p) => p.filter((x) => x.device.id !== i.device.id))} aria-label="Remover"><Trash2 className="h-4 w-4" /></Button>}
                 </li>
               ))}
             </ul>
@@ -344,6 +374,14 @@ function NovaVenda() {
 
         <section className="rounded-xl border bg-card p-5">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Pagamentos</h2>
+          {reservation && reservation.payments.length > 0 && (
+            <div className="mb-4 rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Já pago na reserva: {formatCents(reservedPaidCents)}</p>
+              <ul className="mt-1 text-xs text-muted-foreground">{reservation.payments.map((p) => <li key={p.id}>{p.is_deposit ? "Sinal · " : ""}{PAYMENT_LABEL[p.method]}{p.installments ? ` ${p.installments}x` : ""} · {formatCents(toCents(p.amount))}</li>)}</ul>
+              <p className="mt-1 text-xs text-muted-foreground">Esses pagamentos entram na venda sem novo lançamento no financeiro. Informe abaixo só o que falta cobrar.</p>
+            </div>
+          )}
+          {reservation && !payments.length && <p className="mb-2 text-sm text-muted-foreground">Reserva quitada: não há nada a cobrar.</p>}
           <div className="space-y-2">
             {payments.map((p, idx) => (
               <div key={idx} className="flex flex-wrap items-center gap-2">
@@ -355,7 +393,7 @@ function NovaVenda() {
                 {(p.method === "cartao_credito" || p.method === "crediario") && (
                   <Input className="w-28" inputMode="numeric" placeholder="Parcelas" value={p.installments} onChange={(e) => setPayments((prev) => prev.map((x, i) => i === idx ? { ...x, installments: e.target.value } : x))} />
                 )}
-                {payments.length > 1 && <Button type="button" size="icon" variant="ghost" onClick={() => setPayments((prev) => prev.filter((_, i) => i !== idx))} aria-label="Remover pagamento"><Trash2 className="h-4 w-4" /></Button>}
+                {(payments.length > 1 || !!reservationId) && <Button type="button" size="icon" variant="ghost" onClick={() => setPayments((prev) => prev.filter((_, i) => i !== idx))} aria-label="Remover pagamento"><Trash2 className="h-4 w-4" /></Button>}
               </div>
             ))}
           </div>
@@ -376,7 +414,8 @@ function NovaVenda() {
             {totals.discountCents > 0 && <div className="flex justify-between"><dt>Desconto</dt><dd>-{formatCents(totals.discountCents)}</dd></div>}
             <div className="flex justify-between font-semibold"><dt>Total da venda (faturamento)</dt><dd>{formatCents(totals.totalCents)}</dd></div>
             {totals.tradeInCents > 0 && <div className="flex justify-between"><dt>Usado na troca (aquisição, não é desconto)</dt><dd>-{formatCents(totals.tradeInCents)}</dd></div>}
-            <div className="flex justify-between"><dt>Recebido agora (dinheiro, Pix, cartão…)</dt><dd>-{formatCents(totals.receivedCents)}</dd></div>
+            {reservedPaidCents > 0 && <div className="flex justify-between"><dt>Já pago na reserva</dt><dd>-{formatCents(reservedPaidCents)}</dd></div>}
+            <div className="flex justify-between"><dt>{reservationId ? "Cobrar agora (saldo da reserva)" : "Recebido agora (dinheiro, Pix, cartão…)"}</dt><dd>-{formatCents(totals.receivedCents - reservedPaidCents)}</dd></div>
             <div className="flex justify-between border-t pt-2 text-base font-semibold">
               <dt>{totals.balanceCents > 0 ? "Saldo pendente" : "Saldo"}</dt>
               <dd className={totals.balanceCents > 0 ? "text-warning-foreground" : ""}>{formatCents(Math.max(0, totals.balanceCents))}</dd>

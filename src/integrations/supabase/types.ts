@@ -1089,6 +1089,87 @@ export type Database = {
           },
         ]
       }
+      device_reservations: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          client_id: string | null
+          client_token: string | null
+          converted_at: string | null
+          created_at: string
+          created_by: string | null
+          device_id: string
+          id: string
+          notes: string | null
+          paid_amount: number
+          payment_status: string
+          sale_id: string | null
+          seller_id: string | null
+          status: string
+          store_id: string
+          total_amount: number
+          updated_at: string
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id?: string | null
+          client_token?: string | null
+          converted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          device_id: string
+          id?: string
+          notes?: string | null
+          paid_amount?: number
+          payment_status?: string
+          sale_id?: string | null
+          seller_id?: string | null
+          status?: string
+          store_id: string
+          total_amount: number
+          updated_at?: string
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id?: string | null
+          client_token?: string | null
+          converted_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          device_id?: string
+          id?: string
+          notes?: string | null
+          paid_amount?: number
+          payment_status?: string
+          sale_id?: string | null
+          seller_id?: string | null
+          status?: string
+          store_id?: string
+          total_amount?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_reservations_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "device_reservations_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       devices: {
         Row: {
           external_ref: string | null
@@ -2404,6 +2485,81 @@ export type Database = {
           },
         ]
       }
+      reservation_payments: {
+        Row: {
+          amount: number
+          client_token: string
+          created_at: string
+          created_by: string | null
+          financial_entry_id: string | null
+          id: string
+          installments: number | null
+          is_deposit: boolean
+          method: Database["public"]["Enums"]["payment_method"]
+          note: string | null
+          paid_on: string
+          reservation_id: string
+          reversal_entry_id: string | null
+          reversal_kind: string | null
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
+          sale_id: string | null
+          sale_payment_id: string | null
+          seller_id: string
+          status: string
+          store_id: string
+        }
+        Insert: {
+          amount: number
+          client_token: string
+          created_at?: string
+          created_by?: string | null
+          financial_entry_id?: string | null
+          id?: string
+          installments?: number | null
+          is_deposit?: boolean
+          method: Database["public"]["Enums"]["payment_method"]
+          note?: string | null
+          paid_on?: string
+          reservation_id: string
+          reversal_entry_id?: string | null
+          reversal_kind?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          sale_id?: string | null
+          sale_payment_id?: string | null
+          seller_id: string
+          status?: string
+          store_id: string
+        }
+        Update: {
+          amount?: number
+          client_token?: string
+          created_at?: string
+          created_by?: string | null
+          financial_entry_id?: string | null
+          id?: string
+          installments?: number | null
+          is_deposit?: boolean
+          method?: Database["public"]["Enums"]["payment_method"]
+          note?: string | null
+          paid_on?: string
+          reservation_id?: string
+          reversal_entry_id?: string | null
+          reversal_kind?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          sale_id?: string | null
+          sale_payment_id?: string | null
+          seller_id?: string
+          status?: string
+          store_id?: string
+        }
+        Relationships: []
+      }
       sale_items: {
         Row: {
           created_at: string
@@ -3560,6 +3716,52 @@ export type Database = {
       }
       revoke_store_invite: { Args: { _invite_id: string }; Returns: undefined }
       safe_uuid: { Args: { _t: string }; Returns: string }
+      complete_reservation_sale: {
+        Args: {
+          _client_id: string | null
+          _client_token: string
+          _discount: number
+          _evaluation_id: string | null
+          _items: Json
+          _notes: string | null
+          _payments: Json
+          _reservation_id: string
+          _trade_in: Json | null
+        }
+        Returns: string
+      }
+      reservation_add_payment: {
+        Args: {
+          _amount: number
+          _client_token: string
+          _installments: number | null
+          _method: string
+          _note: string | null
+          _paid_on: string | null
+          _reservation_id: string
+        }
+        Returns: string
+      }
+      reservation_cancel: {
+        Args: { _reason: string; _reservation_id: string }
+        Returns: number
+      }
+      reservation_create: {
+        Args: {
+          _client_id: string | null
+          _client_token: string
+          _deposit: Json | null
+          _device_id: string
+          _notes: string | null
+          _store_id: string
+          _total: number
+        }
+        Returns: string
+      }
+      reservation_reverse_payment: {
+        Args: { _kind: string; _payment_id: string; _reason: string }
+        Returns: undefined
+      }
       set_device_reservation: {
         Args: { _device_id: string; _note?: string; _reserve: boolean }
         Returns: undefined
