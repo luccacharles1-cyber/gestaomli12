@@ -44,7 +44,7 @@ function Dashboard() {
         supabase.from("devices").select("id, status, archived_at").eq("store_id", store.id),
         supabase.from("device_photos").select("device_id").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
-        supabase.from("accessories").select("id, quantity").eq("store_id", store.id),
+        supabase.from("accessories").select("id, quantity, archived, archived_at").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("accessory_costs").select("accessory_id, unit_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
         supabase.from("store_members").select("id").eq("store_id", store.id),
         supabase.from("highlights").select("*").eq("active", true).order("position"),
@@ -85,6 +85,9 @@ function Dashboard() {
             )
           : null,
         available: devs.filter((d) => d.status === "disponivel").length,
+        // Acessórios disponíveis: cadastros ativos com saldo, e o total de unidades.
+        accAvailable: (accessories.data ?? []).filter((a) => !a.archived && !a.archived_at && a.quantity > 0).length,
+        accUnits: (accessories.data ?? []).filter((a) => !a.archived && !a.archived_at).reduce((t, a) => t + (a.quantity ?? 0), 0),
         inReview: devs.filter((d) => d.status === "em_conferencia").length,
         noPhoto: devs.filter((d) => !d.archived_at && !["vendido", "devolvido_fornecedor"].includes(d.status) && !withPhoto.has(d.id)).length,
         noCost: perms.viewCosts ? devs.filter((d) => !d.archived_at && !costMap.has(d.id)).length : 0,
@@ -224,6 +227,7 @@ function Dashboard() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {perms.viewCosts && <Kpi label="Capital em estoque" value={data?.capital != null ? formatCents(data.capital) : "…"} highlight note={data?.capitalDevices != null && data.capitalAccessories != null ? `Aparelhos ${formatCents(data.capitalDevices)} · Acessórios ${formatCents(data.capitalAccessories)}` : undefined} />}
           <Kpi label="Aparelhos disponíveis" value={String(data?.available ?? "…")} />
+          <Kpi label="Acessórios disponíveis" value={String(data?.accAvailable ?? "…")} note={data ? `${data.accUnits} unidade(s) em estoque` : undefined} />
           {perms.viewFinance && <Kpi label="Saldo disponível" value={fin ? formatCents(fin.saldo) : "…"} />}
           {perms.viewFinance && <Kpi label="A receber / a pagar" value={fin ? `${formatCents(fin.aReceber)} / ${formatCents(fin.aPagar)}` : "…"} />}
           {perms.viewFinance && <Kpi label="Crediário em atraso" value={fin ? formatCents(fin.credAtraso) : "…"} />}
