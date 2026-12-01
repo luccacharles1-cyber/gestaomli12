@@ -35,6 +35,7 @@ function Vendas() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["sales", store.id],
+    refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sales")

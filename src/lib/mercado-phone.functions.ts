@@ -178,53 +178,9 @@ export const mercadoPhoneImportRun = createServerFn({ method: "POST" }).middlewa
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "register_sales", "Sem permissão para registrar vendas.");
     const { unitId } = linkedStore(data.storeId);
-    const [{ supabaseAdmin }, mp, imp] = await Promise.all([import("@/integrations/supabase/client.server"), import("./mercado-phone.server"), import("./mercado-phone-import")]);
-    const admin = supabaseAdmin as any;
-    const st = await admin.from("mercado_phone_import_state").select("import_from").eq("store_id", data.storeId).maybeSingle();
-    if (!st.data) return { ran: false, reason: "not_configured" as const, summary: null };
-    const claim = await admin.rpc("mercado_phone_import_claim", { _store_id: data.storeId, _min_interval: data.force ? "15 seconds" : "2 minutes" });
-    if (claim.error) throw new Error(claim.error.message);
-    if (!claim.data) return { ran: false, reason: "recent" as const, summary: null };
-
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    const summary = { found: 0, imported: 0, errors: 0, ignored: 0, skipped: 0, error: null as string | null };
-    const finish = async () => { await admin.from("mercado_phone_import_state").update({ last_result: { ...summary, at: new Date().toISOString() } }).eq("store_id", data.storeId); return { ran: true, reason: null, summary }; };
-
-    const remote = await mp.mpSalesRange(st.data.import_from, today, { unitId });
-    if (!remote.ok) { summary.error = remote.error; return finish(); }
-    const sales = remote.items as import("./mercado-phone-import").MpRemoteSale[];
-    summary.found = sales.length;
-    const ids = sales.map((s) => s.id).filter((x): x is number => typeof x === "number");
-    const done = ids.length ? (await admin.from("mercado_phone_imports").select("remote_id,status,attempts").eq("store_id", data.storeId).in("remote_id", ids)).data ?? [] : [];
-    const prev = new Map<number, { status: string; attempts: number }>(done.map((d: any) => [Number(d.remote_id), d]));
-    const todo = sales.filter((s) => s.id && (!prev.has(s.id) || (prev.get(s.id)!.status === "erro" && (data.force || data.retryRemoteId === s.id || prev.get(s.id)!.attempts < 3))));
-    summary.skipped = sales.length - todo.length;
-    if (!todo.length) return finish();
-
-    // Estoque do Mercado Phone (com e sem saldo) para saber IMEI, nome e custo de cada produtoId: 1 leitura em cache.
-    const [pos, zero] = await Promise.all([mp.inventoryAll({ unitId }), mp.inventoryAll({ unitId, zeroed: true })]);
-    if (!pos.complete || !zero.complete) { summary.error = `Estoque do Mercado Phone indisponível agora. ${pos.error ?? zero.error ?? ""}`.trim(); return finish(); }
-    const inv = new Map<number, import("./mercado-phone-import").MpInvLite>();
-    for (const i of [...pos.items, ...zero.items]) if (i.id) inv.set(i.id, i);
-
-    const record = (s: { id: number | null; dataVenda?: string | null; totalVenda?: number | null; clienteNome?: string | null; cliente?: { nome?: string | null } | null }, status: "erro" | "ignorada", err: string) =>
-      admin.from("mercado_phone_imports").upsert({
-        store_id: data.storeId, remote_id: s.id, status, last_error: err.slice(0, 500), remote_date: imp.remoteDateToIso(s.dataVenda), remote_total: s.totalVenda ?? null,
-        client_name: s.cliente?.nome ?? s.clienteNome ?? null, attempts: (prev.get(s.id!)?.attempts ?? 0) + 1, updated_at: new Date().toISOString(),
-      });
-    for (const s of todo) {
-      const m = imp.mapRemoteSale(s, inv);
-      if (m.kind === "ignore") { summary.ignored++; await record(s, "ignorada", m.reason); continue; }
-      if (m.kind === "error") { summary.errors++; await record(s, "erro", m.reason); continue; }
-      // Venda já trazida pelo histórico (XLS): não importa de novo para não contar duas vezes.
-      const imeis = m.payload.items.filter((i) => i.kind === "device").flatMap((i) => [i.imei1, i.imei2]).filter((x): x is string => !!x);
-      if (imeis.length) {
-        const inHistory = await admin.from("historical_sale_items").select("imei").eq("store_id", data.storeId).in("imei", imeis).limit(1);
-        if (inHistory.error) { summary.errors++; await record(s, "erro", "Não foi possível conferir o histórico importado."); continue; }
-        if (inHistory.data?.length) { summary.ignored++; await record(s, "ignorada", "Venda já está no histórico importado do Mercado Phone (mesmo IMEI)."); continue; }
-      }
-      const res = await admin.rpc("import_mercado_phone_sale", { _store_id: data.storeId, _actor: context.userId, _remote: m.payload });
-      if (res.error) { summary.errors++; await record(s, "erro", res.error.message); } else summary.imported++;
-    }
-    return finish();
+    const [{ supabaseAdmin }, { runMercadoPhoneImport }] = await Promise.all([import("@/integrations/supabase/client.server"), import("./mercado-phone-import-run.server")]);
+    return runMercadoPhoneImport({
+      admin: supabaseAdmin, storeId: data.storeId, actorId: context.userId, unitId,
+      minInterval: data.force ? "15 seconds" : "2 minutes", force: data.force, retryRemoteId: data.retryRemoteId,
+    });
   });

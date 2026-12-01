@@ -36,6 +36,9 @@ function Dashboard() {
 
   const { data } = useQuery({
     queryKey: ["dashboard", store.id, perms.viewCosts, range.gte, range.lte],
+    // Atualização ao vivo: as vendas do Mercado Phone chegam pela tarefa agendada a cada 3 min.
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history] = await Promise.all([
         supabase.from("devices").select("id, status").eq("store_id", store.id),
