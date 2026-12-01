@@ -1980,6 +1980,33 @@ export type Database = {
           },
         ]
       }
+      historical_sale_profits: {
+        Row: {
+          historical_sale_id: string
+          profit: number
+          source: string
+          store_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          historical_sale_id: string
+          profit: number
+          source: string
+          store_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          historical_sale_id?: string
+          profit?: number
+          source?: string
+          store_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       historical_sales: {
         Row: {
           channel: string | null
@@ -3768,6 +3795,14 @@ export type Database = {
       }
       stock_pdf_preview: {
         Args: { _file_sha256: string; _rows: Json; _store_id: string }
+        Returns: Json
+      }
+      historical_profit_summary: {
+        Args: { _from: string; _store_id: string; _to: string }
+        Returns: Json
+      }
+      historical_sale_set_profits: {
+        Args: { _rows: Json; _source: string; _store_id: string }
         Returns: Json
       }
       set_device_reservation: {

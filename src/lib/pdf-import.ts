@@ -45,6 +45,7 @@ export type ParsedProduct = {
   color: string | null;
   condition: "novo" | "seminovo" | null;
   imei: string | null;
+  imei2: string | null;
   serial: string | null;
   battery: number | null;
   mpId: string | null;
@@ -58,6 +59,9 @@ const DEVICE_NAME = /\b(IPHONE|IPAD|APPLE WATCH|MACBOOK|GALAXY|REDMI|XIAOMI|MOTO
 const CONDITION_WORDS = /^(SEMI ?NOVO|NOVO|LACRADO|USADO|VITRINE|RECONDICIONADO|CPO)$/;
 const BRANDS = /^(APPLE|SAMSUNG|XIAOMI|MOTOROLA|GSHIELD|JBL|BASEUS|ANKER)$/;
 
+const ACCESSORY_WORDS =
+  /\b(CAPA|CASE|CAPINHA|PELICULA|CANETA|RING LIGHT|AIR ?TAG|CABO|CARREGADOR|FONTE|FONE|AIRPODS?|SUPORTE|PULSEIRA|ADAPTADOR|PEN ?DRIVE|CARTAO DE MEMORIA|POWER ?BANK|BATERIA EXTERNA|ACESSORIO)/;
+
 /** "Celular - IPHONE 14 - IMEI: 3506… - SEMINOVO - 128GB - MEIA NOITE - KD7XPC2150 - Id: 11900239 - Saúde bateria: 78 - … - APPLE" */
 export function parseMpProduct(description: string): ParsedProduct {
   const text = clean(description);
@@ -65,9 +69,21 @@ export function parseMpProduct(description: string): ParsedProduct {
     .split(/\s+-\s+/)
     .map(clean)
     .filter(Boolean);
+  // Relatório de estoque: "Celular - 12778414 - IPHONE 17 PRO MAX - ..." (código do produto antes do nome).
+  let leadId: string | null = null;
+  const idAt =
+    parts.length > 1 && /^\d{5,10}$/.test(parts[1]!)
+      ? 1
+      : /^\d{5,10}$/.test(parts[0] ?? "")
+        ? 0
+        : -1;
+  if (idAt >= 0) leadId = parts.splice(idAt, 1)[0]!;
   const U = key(text);
   const imei = /IMEI:?\s*(\d{15})\b/i.exec(text)?.[1] ?? /\b(\d{15})\b/.exec(text)?.[1] ?? null;
-  const mpId = /\bId:\s*(\d{3,})/i.exec(text)?.[1] ?? null;
+  const imei2Raw = /IMEI\s*2:?\s*(\d{15})\b/i.exec(text)?.[1] ?? null;
+  const imei2 = imei2Raw && imei2Raw !== imei ? imei2Raw : null;
+  const snM = /\b(?:SN|S\/N|SERIAL|N[ºo°]? ?S[ÉE]RIE):?\s*([A-Z0-9]{8,14})\b/i.exec(text);
+  const mpId = /\bId:\s*(\d{3,})/i.exec(text)?.[1] ?? leadId;
   const battery = (() => {
     const b = /Sa[uú]de\s+bateria:?\s*(\d{1,3})/i.exec(text)?.[1];
     const n = b ? Number(b) : NaN;
@@ -81,19 +97,20 @@ export function parseMpProduct(description: string): ParsedProduct {
       ? "novo"
       : null;
   const productType = parts.length > 1 ? parts[0]! : "";
+  const accessoryWords = ACCESSORY_WORDS.test(U);
   const isDevice =
     !!imei ||
-    DEVICE_TYPES.test(key(productType)) ||
-    (DEVICE_NAME.test(U) &&
-      !/\b(CAPA|CASE|PELICULA|CABO|CARREGADOR|FONE|SUPORTE|PULSEIRA)\b/.test(U));
+    !!snM ||
+    (DEVICE_TYPES.test(key(productType)) && !accessoryWords) ||
+    (DEVICE_NAME.test(U) && !accessoryWords);
   let model = parts.length > 1 ? parts[1]! : text;
   let color: string | null = null;
-  let serial: string | null = null;
+  let serial: string | null = snM ? snM[1]!.toUpperCase() : null;
   let brand: string | null = null;
   for (const p of parts.slice(2)) {
     const P = key(p);
     if (
-      /^IMEI|^ID:|^SAUDE|^CICLO/.test(P) ||
+      /^IMEI|^ID:|^SAUDE|^CICLO|^ESTADO|^SN\b|^S\/N/.test(P) ||
       CONDITION_WORDS.test(P) ||
       /^\d{2,4}\s?(GB|TB)$/.test(P)
     )
@@ -106,7 +123,7 @@ export function parseMpProduct(description: string): ParsedProduct {
       serial = P;
       continue;
     }
-    if (isDevice && !color && /^[A-ZÇÃÕÁÉÍÓÚÊÔ ]{3,30}$/.test(upper(p))) {
+    if (isDevice && !color && /^[A-ZÇÃÕÁÉÍÓÚÊÔÂÀÜ ]{3,30}$/.test(upper(p))) {
       color = p.replace(/\S+/g, (w) => w[0]!.toUpperCase() + w.slice(1).toLowerCase());
       continue;
     }
@@ -114,10 +131,15 @@ export function parseMpProduct(description: string): ParsedProduct {
   if (!isDevice)
     model =
       parts
-        .filter((p) => !/^Id:/i.test(p))
+        .filter((p) => !/^(Id|Estado|SN):/i.test(p))
         .slice(1)
         .join(" - ") || text;
-  model = model.replace(/\s*-?\s*Id:\s*\d+.*$/i, "").trim() || text;
+  model =
+    model
+      .replace(/\s*-?\s*Id:\s*\d+.*$/i, "")
+      .replace(/\b(SEMI ?NOVO|NOVO|LACRADO|USADO)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim() || text;
   const category = /IPAD/.test(U)
     ? "iPad"
     : /WATCH/.test(U)
@@ -133,6 +155,7 @@ export function parseMpProduct(description: string): ParsedProduct {
     color,
     condition,
     imei,
+    imei2,
     serial,
     battery,
     mpId,
@@ -174,6 +197,8 @@ export type PdfSale = {
   discountCents: number;
   netCents: number;
   declaredTotalCents: number | null;
+  /** Lucro da venda informado no relatório do Mercado Phone (coluna Lucro), quando houver. */
+  profitCents?: number | null;
   costKnown: boolean;
   reasons: string[];
   notes: string[];
@@ -232,8 +257,10 @@ export function finalizeSale(
   if (s.items.some((i) => i.unitCents === 0))
     notes.push("• Item sem valor no PDF (brinde): entra com R$ 0,00.");
   const costKnown = s.items.length > 0 && s.items.every((i) => i.unitCostCents != null);
-  if (!costKnown)
-    notes.push("• Custo não informado no PDF: lucro e margem desta venda ficam sem cálculo.");
+  if (!costKnown && s.profitCents == null)
+    notes.push(
+      "• Lucro e custo não informados no PDF: informe o lucro na venda importada para ele entrar no Dashboard.",
+    );
   if (s.status === "cancelada")
     notes.push("• Venda cancelada no PDF: fica fora da importação, como no restante do sistema.");
   return {
@@ -581,34 +608,55 @@ export function buildTable(
     }
   }
   if (!header) return { headers: [], anchors: [], rows: [], headerPage: null };
-  const anchors = header.cells.map((c) => c.x);
-  const headers = header.cells.map((c) => clean(c.text));
-  const headerKey = key(header.text);
-  const rows: TableRow[] = [];
-  const startAt = lines.indexOf(header) + 1;
-  for (const l of lines.slice(startAt)) {
-    const k = key(l.text);
-    if (!k || k === headerKey || SKIP_LINE.test(k)) continue;
+  // Faixa horizontal de cada coluna (o título pode continuar na linha de baixo: "Valor de" / "venda").
+  const spans = header.cells.map((c) => ({ x0: c.x, x1: c.x + c.w, text: clean(c.text) }));
+  let startAt = lines.indexOf(header) + 1;
+  let mergedNext: PdfLine | null = null;
+  const next = lines[startAt];
+  if (
+    next &&
+    next.page === header.page &&
+    next.cells.length < spans.length / 2 &&
+    next.cells.every((c) => !/\d/.test(c.text)) &&
+    next.y - header.y < 30
+  ) {
+    for (const c of next.cells) {
+      const i = nearestSpan(spans, c.x, c.x + c.w);
+      spans[i]!.text = clean(`${spans[i]!.text} ${c.text}`);
+      spans[i]!.x0 = Math.min(spans[i]!.x0, c.x);
+      spans[i]!.x1 = Math.max(spans[i]!.x1, c.x + c.w);
+    }
+    mergedNext = next;
+    startAt++;
+  }
+  const headers = spans.map((s) => s.text);
+  const anchors = spans.map((s) => s.x0);
+  const headerKeys = new Set([key(header.text), ...(mergedNext ? [key(mergedNext.text)] : [])]);
+  // Linhas de dados: o início de um registro preenche muitas colunas; as linhas seguintes (texto quebrado)
+  // preenchem poucas e são juntadas ao registro anterior.
+  const body = lines
+    .slice(startAt)
+    .filter((l) => key(l.text) && !headerKeys.has(key(l.text)) && !SKIP_LINE.test(key(l.text)));
+  const split = body.map((l) => {
     const cells = headers.map(() => "");
     for (const c of l.cells) {
-      const center = c.x + c.w / 2;
-      let col = 0;
-      for (let i = 0; i < anchors.length; i++)
-        if (center >= anchors[i]! - 4 || c.x >= anchors[i]! - 4) col = i;
-      cells[col] = clean(`${cells[col]} ${c.text}`);
+      const i = nearestSpan(spans, c.x, c.x + c.w);
+      cells[i] = clean(`${cells[i]} ${c.text}`);
     }
-    // Linha de continuação (só texto, sem número em nenhuma coluna): junta à linha anterior.
+    return { l, cells, filled: cells.filter(Boolean).length };
+  });
+  const maxFill = Math.max(0, ...split.map((x) => x.filled));
+  const startMin = Math.max(2, Math.ceil(maxFill * 0.6));
+  const rows: TableRow[] = [];
+  for (const { l, cells, filled } of split) {
     const prev = rows[rows.length - 1];
-    const filled = cells.filter(Boolean).length;
-    if (
-      prev &&
-      prev.page === l.page &&
-      filled > 0 &&
-      filled <= 2 &&
-      !cells.some((c) => /\d{2}\/\d{2}\/\d{4}|\d,\d{2}$|^\d+$/.test(c))
-    ) {
+    const hasMoney = cells.some((c) => /\d,\d{2}$/.test(c));
+    if (prev && filled < startMin && !hasMoney) {
       cells.forEach((c, i) => {
-        if (c) prev.cells[i] = clean(`${prev.cells[i]} ${c}`);
+        if (!c) return;
+        // Número quebrado em duas linhas ("127784" + "14") volta a ser um número só.
+        const glue = /^\d+$/.test(prev.cells[i] ?? "") && /^\d+$/.test(c) ? "" : " ";
+        prev.cells[i] = clean(`${prev.cells[i]}${prev.cells[i] ? glue : ""}${c}`);
       });
       prev.raw = clean(`${prev.raw} ${l.text}`);
       continue;
@@ -622,6 +670,26 @@ export function buildTable(
     });
   }
   return { headers, anchors, rows, headerPage: header.page };
+}
+
+/** Coluna de um pedaço de texto: a que mais se sobrepõe na horizontal (números alinhados à direita
+ * começam antes do título); sem sobreposição, a mais próxima. */
+function nearestSpan(spans: Array<{ x0: number; x1: number }>, x0: number, x1: number): number {
+  let best = 0;
+  let bestOverlap = 0;
+  let bestDist = Infinity;
+  spans.forEach((s, i) => {
+    const overlap = Math.min(x1, s.x1) - Math.max(x0, s.x0);
+    const dist = Math.abs((x0 + x1) / 2 - (s.x0 + s.x1) / 2);
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      best = i;
+    } else if (bestOverlap === 0 && overlap <= 0 && dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  });
+  return best;
 }
 
 export type SalesField =
@@ -640,7 +708,8 @@ export type SalesField =
   | "unit_cost"
   | "cost"
   | "payment"
-  | "status";
+  | "status"
+  | "profit";
 export const SALES_FIELDS: Array<{ field: SalesField; label: string; words: string[] }> = [
   {
     field: "sale_id",
@@ -680,6 +749,7 @@ export const SALES_FIELDS: Array<{ field: SalesField; label: string; words: stri
   { field: "cost", label: "Custo total da linha", words: ["custo"] },
   { field: "payment", label: "Forma de pagamento", words: ["pagamento", "forma"] },
   { field: "status", label: "Situação", words: ["status", "situacao", "situação"] },
+  { field: "profit", label: "Lucro", words: ["lucro"] },
 ];
 
 export type StockField =
@@ -695,7 +765,9 @@ export type StockField =
   | "quantity"
   | "cost"
   | "price"
-  | "battery";
+  | "battery"
+  | "mp_id"
+  | "supplier";
 export const STOCK_FIELDS: Array<{ field: StockField; label: string; words: string[] }> = [
   { field: "type", label: "Tipo / categoria", words: ["tipo", "categoria", "grupo"] },
   {
@@ -718,10 +790,20 @@ export const STOCK_FIELDS: Array<{ field: StockField; label: string; words: stri
     words: ["sku", "codigo", "código", "cod", "referencia", "ref"],
   },
   { field: "variation", label: "Variação", words: ["variacao", "variação"] },
-  { field: "quantity", label: "Quantidade", words: ["qtd", "quantidade", "estoque", "saldo"] },
+  {
+    field: "quantity",
+    label: "Quantidade",
+    words: ["qtd", "quant", "quantidade", "estoque", "saldo"],
+  },
   { field: "cost", label: "Custo unitário", words: ["custo"] },
-  { field: "price", label: "Preço de venda", words: ["preco", "preço", "venda", "valor"] },
-  { field: "battery", label: "Saúde da bateria", words: ["bateria"] },
+  {
+    field: "price",
+    label: "Preço de venda",
+    words: ["preco", "preço", "valor de venda", "venda", "valor"],
+  },
+  { field: "battery", label: "Saúde da bateria", words: ["bateria", "saude", "saúde", "bat"] },
+  { field: "mp_id", label: "Id do Mercado Phone", words: ["id"] },
+  { field: "supplier", label: "Fornecedor", words: ["fornecedor"] },
 ];
 
 /** Sugere o mapeamento coluna → campo pelo nome do cabeçalho (o usuário pode ajustar na prévia). */
@@ -737,7 +819,12 @@ export function guessMapping<F extends string>(
     .sort((a, b) => b.w.length - a.w.length);
   for (const { f, w } of pairs) {
     if (out[f] != null) continue;
-    const i = headers.findIndex((h, idx) => !used.has(idx) && key(h).includes(w));
+    // Palavras curtas ("id", "cor", "qtd") só valem como palavra inteira: "id" não pode casar com "Disponibilidade".
+    const hit = (h: string) =>
+      w.length <= 3
+        ? new RegExp(`(^|[^A-Z0-9])${w}([^A-Z0-9]|$)`).test(key(h))
+        : key(h).includes(w);
+    const i = headers.findIndex((h, idx) => !used.has(idx) && hit(h));
     if (i >= 0) {
       out[f] = i;
       used.add(i);
@@ -816,6 +903,9 @@ export function salesFromTable(table: Table, map: Partial<Record<SalesField, num
           ]
         : [],
       declaredTotalCents: null,
+      profitCents: g.rows.some((r) => cents(cell(r, map, "profit")) != null)
+        ? g.rows.reduce((t, r) => t + (cents(cell(r, map, "profit")) ?? 0), 0)
+        : null,
       reasons: g.byId
         ? []
         : [
@@ -872,8 +962,11 @@ export type StockRow = {
   condition: "novo" | "seminovo" | null;
   category: string;
   imei: string | null;
+  imei2: string | null;
   serial: string | null;
   battery: number | null;
+  externalRef: string | null;
+  supplier: string | null;
   sku: string | null;
   variation: string | null;
   quantity: number | null;
@@ -881,9 +974,6 @@ export type StockRow = {
   priceCents: number | null;
   reasons: string[];
 };
-
-const ACCESSORY_WORDS =
-  /\b(CAPA|CASE|CAPINHA|PELICULA|CABO|CARREGADOR|FONTE|FONE|AIRPODS?|SUPORTE|PULSEIRA|ADAPTADOR|PEN ?DRIVE|CARTAO DE MEMORIA|POWER ?BANK|BATERIA EXTERNA|ACESSORIO)/;
 
 /** Classifica e valida uma linha de estoque (também depois de editada na prévia). */
 export function checkStockRow(
@@ -898,6 +988,7 @@ export function checkStockRow(
           : "Aparelho sem IMEI nem número de série.",
       );
     if (r.imei && !/^\d{15}$/.test(r.imei)) reasons.push("IMEI precisa ter 15 dígitos.");
+    if (r.imei2 && !/^\d{15}$/.test(r.imei2)) reasons.push("IMEI 2 precisa ter 15 dígitos.");
     if ((r.quantity ?? 1) > 1 && (r.imei || r.serial))
       reasons.push("Linha com IMEI/série e quantidade maior que 1: confira.");
     if (!clean(r.model)) reasons.push("Sem modelo.");
@@ -913,6 +1004,7 @@ export function checkStockRow(
 export function stockFromTable(table: Table, map: Partial<Record<StockField, number>>): StockRow[] {
   return table.rows.map((row) => {
     const description = cell(row, map, "description") || row.raw;
+    const mpId = cell(row, map, "mp_id").replace(/\D/g, "");
     const type = cell(row, map, "type");
     const p = parseMpProduct(type ? `${type} - ${description}` : description);
     const imeiCell = cell(row, map, "imei").replace(/\D/g, "");
@@ -921,11 +1013,20 @@ export function stockFromTable(table: Table, map: Partial<Record<StockField, num
     const qtyRaw = cell(row, map, "quantity").replace(/\./g, "").replace(",", ".");
     const quantity = qtyRaw && /^-?\d+(\.0+)?$/.test(qtyRaw) ? Number(qtyRaw) : null;
     const U = key(`${type} ${description}`);
-    const looksDevice = !!imei || !!cell(row, map, "serial") || p.kind === "aparelho";
+    const looksDevice = !!imei || !!serial || p.kind === "aparelho";
     const looksAccessory = ACCESSORY_WORDS.test(U);
-    const kind: StockRow["kind"] = looksDevice && !looksAccessory ? "aparelho" : "acessorio";
+    // Com IMEI/série é aparelho; palavra de acessório sem IMEI é acessório (o Mercado Phone às vezes marca
+    // película como "Celular"); a dúvida fica só quando aparece IMEI junto com palavra de acessório.
+    const kind: StockRow["kind"] =
+      imei || serial
+        ? "aparelho"
+        : looksAccessory
+          ? "acessorio"
+          : looksDevice
+            ? "aparelho"
+            : "acessorio";
     const ambiguous =
-      (looksDevice && looksAccessory) ||
+      (!!(imei || serial) && looksAccessory) ||
       (!looksDevice && !looksAccessory && /\b(APPLE|IPHONE|IPAD|WATCH)\b/.test(U));
     const condRaw = key(cell(row, map, "condition"));
     const condition = condRaw
@@ -944,8 +1045,11 @@ export function stockFromTable(table: Table, map: Partial<Record<StockField, num
       kind,
       ambiguous,
       include: true,
-      description,
+      description: kind === "acessorio" ? p.model : description,
       model: p.model,
+      imei2: p.imei2,
+      externalRef: mpId ? `mp:${mpId}` : null,
+      supplier: cell(row, map, "supplier") || null,
       storage: storageCell
         ? /\d\s*(GB|TB)/i.test(storageCell)
           ? storageCell.toUpperCase().replace(/(\d)\s*(GB|TB)/, "$1 $2")
@@ -960,8 +1064,9 @@ export function stockFromTable(table: Table, map: Partial<Record<StockField, num
       sku: cell(row, map, "sku") || null,
       variation: cell(row, map, "variation") || null,
       quantity: kind === "aparelho" && quantity == null ? 1 : quantity,
-      costCents: cents(cell(row, map, "cost")),
-      priceCents: cents(cell(row, map, "price")),
+      // "0,00" no relatório quer dizer valor não cadastrado: fica em branco, nunca R$ 0.
+      costCents: cents(cell(row, map, "cost")) || null,
+      priceCents: cents(cell(row, map, "price")) || null,
     });
   });
 }
@@ -986,8 +1091,11 @@ export function stockPayload(
         color: r.color,
         condition: r.condition,
         imei: r.imei,
+        imei2: r.imei2,
         serial: r.serial,
         battery: r.battery,
+        external_ref: r.externalRef,
+        supplier: r.supplier,
         cost: r2(r.costCents),
         price: r2(r.priceCents),
         notes: null,
@@ -998,6 +1106,7 @@ export function stockPayload(
         name: clean(r.description),
         sku: r.sku,
         variation: r.variation,
+        external_ref: r.externalRef,
         quantity: r.quantity,
         cost: r2(r.costCents),
         price: r2(r.priceCents),

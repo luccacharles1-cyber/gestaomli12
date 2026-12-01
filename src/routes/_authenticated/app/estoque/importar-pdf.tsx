@@ -466,7 +466,7 @@ function ImportStockPdf() {
                       </td>
                       <td className="p-2 align-top">
                         {r.kind === "aparelho" ? (
-                          <div className="flex gap-1">
+                          <div className="flex flex-wrap gap-1">
                             <Input
                               className="h-8 w-36"
                               inputMode="numeric"
@@ -474,6 +474,15 @@ function ImportStockPdf() {
                               value={r.imei ?? ""}
                               onChange={(e) =>
                                 edit(r.key, { imei: e.target.value.replace(/\D/g, "") || null })
+                              }
+                            />
+                            <Input
+                              className="h-8 w-36"
+                              inputMode="numeric"
+                              placeholder="IMEI 2"
+                              value={r.imei2 ?? ""}
+                              onChange={(e) =>
+                                edit(r.key, { imei2: e.target.value.replace(/\D/g, "") || null })
                               }
                             />
                             <Input
@@ -656,15 +665,37 @@ function ImportStockPdf() {
               </span>
             </label>
           )}
-          <div className="flex justify-end">
-            <Button
-              size="lg"
-              onClick={() => void confirm()}
-              disabled={saving || !preview || !sendable.length || (needsQtyConfirm && !confirmQty)}
-            >
-              {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Importar{" "}
-              {sendable.length} linha(s)
-            </Button>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {!preview && (
+              <span className="text-xs text-muted-foreground">
+                Primeiro o sistema confere as linhas com o estoque atual.
+              </span>
+            )}
+            {preview && needsQtyConfirm && !confirmQty && (
+              <span className="text-xs text-amber-800 dark:text-amber-300">
+                Marque a confirmação de saldos acima para liberar a importação.
+              </span>
+            )}
+            {preview && !sendable.length && (
+              <span className="text-xs text-amber-800 dark:text-amber-300">
+                Nenhuma linha pronta: resolva as pendências da coluna Situação.
+              </span>
+            )}
+            {!preview ? (
+              <Button size="lg" onClick={() => void check()} disabled={checking}>
+                {checking && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Conferir com o
+                estoque atual
+              </Button>
+            ) : (
+              <Button
+                size="lg"
+                onClick={() => void confirm()}
+                disabled={saving || !sendable.length || (needsQtyConfirm && !confirmQty)}
+              >
+                {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Importar{" "}
+                {sendable.length} linha(s)
+              </Button>
+            )}
           </div>
         </section>
       )}

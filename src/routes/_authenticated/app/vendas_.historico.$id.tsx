@@ -1,9 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
-import { formatBRL } from "@/lib/money";
+import { centsToDecimal, centsToInput, formatBRL, parseBRLToCents, toCents } from "@/lib/money";
+import { Input } from "@/components/ui/input";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +70,7 @@ function HistoricalSalePage() {
           <p className="flex justify-between font-semibold"><span>Total</span><span>{formatBRL(data.total)}</span></p>
         </div>
       </section>
+      <ProfitCard saleId={data.id} total={data.total} />
       {data.review_note && <p className="text-xs text-muted-foreground">{data.review_note}</p>}
       <p className="text-xs text-muted-foreground">Venda de histórico: não gerou movimentação de estoque, caixa, contas a receber ou comissão, e não tem recibo nem cancelamento no Gestão MLI.</p>
     </div>
@@ -79,5 +83,56 @@ function Info({ label, value }: { label: string; value: string }) {
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="break-words">{value}</p>
     </div>
+  );
+}
+
+/** Lucro da venda no Mercado Phone (entra no "Lucro bruto das vendas" do Dashboard). Só quem vê custos. */
+function ProfitCard({ saleId, total }: { saleId: string; total: number | string }) {
+  const { store, perms } = useStore();
+  const qc = useQueryClient();
+  const [value, setValue] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const key = ["historical-profit", saleId];
+  const { data } = useQuery({
+    queryKey: key,
+    enabled: perms.viewCosts,
+    queryFn: async () => (await supabase.from("historical_sale_profits").select("profit, source, updated_at").eq("historical_sale_id", saleId).maybeSingle()).data,
+  });
+  if (!perms.viewCosts) return null;
+  const canEdit = perms.manageTeam;
+  const shown = value ?? (data ? centsToInput(toCents(data.profit)) : "");
+  async function save(clear = false) {
+    const cents = clear ? null : parseBRLToCents(shown);
+    if (!clear && cents == null) { toast.error("Informe o lucro em reais."); return; }
+    if (cents != null && cents > toCents(total)) { toast.error("O lucro não pode ser maior que o total da venda."); return; }
+    setBusy(true);
+    const { data: r, error } = await supabase.rpc("historical_sale_set_profits", {
+      _store_id: store.id, _source: "manual", _rows: [{ historical_sale_id: saleId, profit: cents == null ? null : centsToDecimal(cents) }],
+    });
+    setBusy(false);
+    const st = (r as { results?: Array<{ status: string }> } | null)?.results?.[0]?.status;
+    if (error || (st !== "atualizada" && st !== "removido")) { toast.error(error?.message ?? "Não foi possível salvar o lucro."); return; }
+    toast.success(clear ? "Lucro removido." : "Lucro salvo. O Dashboard já considera este valor.");
+    setValue(null);
+    void qc.invalidateQueries();
+  }
+  return (
+    <section className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+      <h2 className="font-semibold">Lucro no Mercado Phone</h2>
+      <p className="text-xs text-muted-foreground">
+        {data
+          ? `Informado ${data.source === "relatorio" ? "pelo relatório importado" : "manualmente"} em ${formatDateTime(data.updated_at)}. Entra no Lucro bruto das vendas do Dashboard.`
+          : "Sem lucro informado: esta venda fica fora do Lucro bruto das vendas. Copie o valor da coluna Lucro do Mercado Phone."}
+      </p>
+      {canEdit ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="w-40" inputMode="decimal" placeholder="Lucro (R$)" value={shown} onChange={(e) => setValue(e.target.value)} />
+          <Button size="sm" disabled={busy} onClick={() => void save()}>Salvar lucro</Button>
+          {data && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void save(true)}>Remover</Button>}
+        </div>
+      ) : (
+        <p className="font-medium">{data ? formatBRL(data.profit) : "Não informado"}</p>
+      )}
+    </section>
   );
 }

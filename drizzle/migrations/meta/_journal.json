@@ -260,6 +260,20 @@
       "when": 1796400000000,
       "tag": "0036_importacao_pdf",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796410000000,
+      "tag": "0037_importacao_pdf_estoque_mp",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796420000000,
+      "tag": "0038_lucro_mercado_phone",
+      "breakpoints": true
     }
   ]
 }

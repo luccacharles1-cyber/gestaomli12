@@ -40,7 +40,7 @@ function Dashboard() {
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history] = await Promise.all([
+      const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history, historyProfit] = await Promise.all([
         supabase.from("devices").select("id, status, archived_at").eq("store_id", store.id),
         supabase.from("device_photos").select("device_id").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
@@ -58,6 +58,10 @@ function Dashboard() {
         perms.viewCosts ? supabase.from("sale_product_items").select("quantity, sale_product_costs(unit_cost), sales!inner(status,created_at)").eq("store_id",store.id).eq("sales.status","concluida").gte("sales.created_at",range.gte).lte("sales.created_at",range.lte) : Promise.resolve({data:[]}),
         // Histórico importado (Mercado Phone): entra em faturamento, quantidade e ticket; não tem custo nem movimento financeiro.
         supabase.from("historical_sales").select("id, total, sold_on, client_name, clients(name)").eq("store_id", store.id).gte("sold_on", range.gte.slice(0, 10)).lte("sold_on", range.lte.slice(0, 10)).order("sold_on", { ascending: false }),
+        // Lucro do histórico (informado do Mercado Phone ou calculado pelos custos importados), só para quem vê custos.
+        perms.viewCosts
+          ? supabase.rpc("historical_profit_summary", { _store_id: store.id, _from: range.gte.slice(0, 10), _to: range.lte.slice(0, 10) })
+          : Promise.resolve({ data: null }),
       ]);
       const costMap = new Map((costs.data ?? []).map((c) => [c.device_id, c.total_cost]));
       const accMap = new Map((accCosts.data ?? []).map((c) => [c.accessory_id, c.unit_cost]));
@@ -80,6 +84,7 @@ function Dashboard() {
         highlights: highlights.data ?? [],
         sales: sales.data ?? [],
         history: history.data ?? [],
+        historyProfit: (historyProfit.data ?? null) as { sales: number; with_profit: number; profit: number | string; revenue_with_profit: number | string } | null,
         grossProfit: perms.viewCosts
           ? (sales.data ?? []).reduce((acc, s) => acc + toCents(s.total), 0) -
             (soldItems.data ?? []).reduce((acc, i) => acc + toCents(costMap.get(i.device_id) ?? null), 0) -
@@ -98,7 +103,20 @@ function Dashboard() {
   const revenueCents = gestaoRevenueCents + historyRevenueCents;
   const salesCount = (data?.sales.length ?? 0) + historyCount;
   const historyNote = historyCount > 0 ? `Inclui ${formatCents(historyRevenueCents)} de ${historyCount} venda(s) do histórico Mercado Phone` : undefined;
-  const costNote = historyCount > 0 ? "Só vendas registradas no Gestão: o histórico importado não tem custo" : undefined;
+  const hp = data?.historyProfit ?? null;
+  const histProfitCents = hp ? toCents(hp.profit) : 0;
+  const histWithProfit = hp?.with_profit ?? 0;
+  const totalProfitCents = data?.grossProfit != null ? data.grossProfit + histProfitCents : null;
+  // Margem só sobre o faturamento que tem lucro conhecido (vendas do Gestão + histórico com lucro).
+  const marginBaseCents = gestaoRevenueCents + (hp ? toCents(hp.revenue_with_profit) : 0);
+  const costNote =
+    historyCount === 0
+      ? undefined
+      : histWithProfit === historyCount
+        ? `Inclui ${formatCents(histProfitCents)} de lucro de ${historyCount} venda(s) do Mercado Phone`
+        : histWithProfit > 0
+          ? `Inclui ${formatCents(histProfitCents)} de lucro de ${histWithProfit} venda(s) do Mercado Phone; ${historyCount - histWithProfit} ainda sem lucro informado`
+          : `${historyCount} venda(s) do Mercado Phone sem lucro informado (informe na venda ou importe o relatório com a coluna Lucro)`;
   const recent = [
     ...(data?.sales ?? []).map((s) => ({ id: s.id, name: s.clients?.name ?? "Cliente não identificado", total: s.total, at: new Date(s.created_at).getTime(), historical: false })),
     ...(data?.history ?? []).map((h) => ({ id: h.id, name: h.clients?.name ?? h.client_name, total: h.total, at: new Date(`${h.sold_on}T12:00:00-03:00`).getTime(), historical: true })),
@@ -178,9 +196,9 @@ function Dashboard() {
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Faturamento" value={formatCents(revenueCents)} note={historyNote} />
-          {perms.viewCosts && <Kpi label="Lucro bruto das vendas" value={data?.grossProfit != null ? formatCents(data.grossProfit) : "…"} note={costNote} />}
+          {perms.viewCosts && <Kpi label="Lucro bruto das vendas" value={totalProfitCents != null ? formatCents(totalProfitCents) : "…"} note={costNote} />}
           {perms.viewFinance && <Kpi label="Resultado líquido gerencial" value={fin ? formatCents(finView === "competencia" ? fin.netComp : fin.netCaixa) : "…"} note={finView === "competencia" ? "Por competência: entradas menos saídas operacionais do período" : "Fluxo de caixa: só o que entrou e saiu de fato"} />}
-          {perms.viewCosts && <Kpi label="Margem bruta" value={gestaoRevenueCents > 0 && data?.grossProfit != null ? `${((data.grossProfit / gestaoRevenueCents) * 100).toFixed(1).replace(".", ",")}%` : "—"} note={costNote} />}
+          {perms.viewCosts && <Kpi label="Margem bruta" value={marginBaseCents > 0 && totalProfitCents != null ? `${((totalProfitCents / marginBaseCents) * 100).toFixed(1).replace(".", ",")}%` : "—"} note={historyCount > histWithProfit ? "Calculada só sobre as vendas com lucro conhecido" : undefined} />}
           <Kpi label="Quantidade de vendas" value={String(salesCount)} note={historyCount > 0 ? `${historyCount} do histórico Mercado Phone` : undefined} />
           <Kpi label="Ticket médio" value={salesCount > 0 ? formatCents(Math.round(revenueCents / salesCount)) : "—"} />
         </div>

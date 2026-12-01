@@ -256,7 +256,7 @@ describe("PDF de vendas do Mercado Phone", () => {
       { method: "CARTAO DE CREDITO", amountCents: 300000, installments: 10 },
       { method: "PIX", amountCents: 50000, installments: null },
     ]);
-    expect(s!.notes.some((n) => n.includes("Custo não informado"))).toBe(true);
+    expect(s!.notes.some((n) => n.includes("Lucro e custo não informados"))).toBe(true);
   });
 
   it("lê o cupom, juntando a forma de pagamento quebrada em duas linhas", () => {
@@ -477,6 +477,7 @@ describe("PDF de estoque", () => {
         [10, ""],
         [70, "APPLE PENCIL"],
         [460, "2"],
+        [500, "50,00"],
       ],
     ],
   ]);
@@ -536,5 +537,202 @@ describe("PDF de estoque", () => {
       condition: "seminovo",
     });
     expect(parseMpProduct("Acessorios - CASE APPLE FECHADA - Id: 8362271").kind).toBe("produto");
+  });
+});
+
+describe("Relatório de Estoque do Mercado Phone", () => {
+  // Mesmo layout do PDF real: cabeçalho em duas linhas, produto e Id quebrados, valores alinhados à direita.
+  const rep = page(1, [
+    [26, [[31, "Relatório de Estoque"]]],
+    [
+      101,
+      [
+        [31, "Id"],
+        [71, "Código de"],
+        [145, "Tipo"],
+        [230, "Produto"],
+        [371, "Estado"],
+        [442, "Saúde"],
+        [496, "Disponibilidade"],
+        [584, "Quant."],
+        [641, "Fornecedor"],
+        [723, "Valor de"],
+        [791, "Custo"],
+      ],
+    ],
+    [
+      118,
+      [
+        [71, "barras"],
+        [442, "bat."],
+        [734, "venda"],
+      ],
+    ],
+    [
+      135,
+      [
+        [31, "111222"],
+        [145, "Celular"],
+        [230, "11122233 - IPHONE 15 PRO"],
+        [371, "SEMINOVO"],
+        [442, "90"],
+        [496, "Disponível para"],
+        [584, "1"],
+        [641, "JOAO"],
+        [743, "0,00"],
+        [780, "4.000,00"],
+      ],
+    ],
+    [
+      152,
+      [
+        [31, "33"],
+        [230, "MAX - TITÂNIO AZUL -"],
+        [496, "venda"],
+        [641, "SILVA"],
+      ],
+    ],
+    [169, [[230, "256GB - Estado: SEMINOVO"]]],
+    [186, [[230, "- IMEI: 351111111111111 -"]]],
+    [203, [[230, "IMEI 2: 352222222222222 -"]]],
+    [220, [[230, "SN: ABCD1234EF"]]],
+    [
+      237,
+      [
+        [31, "444555"],
+        [145, "Celular"],
+        [230, "44455566 - IPHONE 11"],
+        [496, "Disponível para"],
+        [584, "1"],
+        [743, "0,00"],
+        [789, "500,00"],
+      ],
+    ],
+    [
+      254,
+      [
+        [31, "66"],
+        [496, "venda"],
+      ],
+    ],
+    [
+      271,
+      [
+        [31, "777888"],
+        [145, "Celular"],
+        [230, "7778889 - PELICULA ULTRA"],
+        [496, "Disponível para"],
+        [584, "1"],
+        [641, "loja x"],
+        [743, "0,00"],
+        [794, "22,00"],
+      ],
+    ],
+    [
+      288,
+      [
+        [31, "9"],
+        [230, "GLASS"],
+        [496, "venda"],
+      ],
+    ],
+    [
+      305,
+      [
+        [31, "123456"],
+        [145, "Acessorios"],
+        [230, "1234567 - CAPA SPACE"],
+        [496, "Disponível para"],
+        [584, "34"],
+        [743, "0,00"],
+        [800, "6,00"],
+      ],
+    ],
+    [
+      322,
+      [
+        [31, "7"],
+        [230, "COLORIDA"],
+        [496, "venda"],
+      ],
+    ],
+  ]);
+
+  it("lê cabeçalho em duas linhas, junta o texto quebrado e acerta as colunas alinhadas à direita", () => {
+    const t = buildTable(
+      [rep],
+      STOCK_FIELDS.flatMap((f) => f.words),
+    );
+    expect(t.headers).toEqual([
+      "Id",
+      "Código de barras",
+      "Tipo",
+      "Produto",
+      "Estado",
+      "Saúde bat.",
+      "Disponibilidade",
+      "Quant.",
+      "Fornecedor",
+      "Valor de venda",
+      "Custo",
+    ]);
+    const map = guessMapping(t.headers, STOCK_FIELDS);
+    expect(map).toMatchObject({
+      mp_id: 0,
+      sku: 1,
+      type: 2,
+      description: 3,
+      condition: 4,
+      battery: 5,
+      quantity: 7,
+      supplier: 8,
+      price: 9,
+      cost: 10,
+    });
+    const rows = stockFromTable(t, map);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({
+      kind: "aparelho",
+      model: "IPHONE 15 PRO MAX",
+      storage: "256 GB",
+      color: "Titânio Azul",
+      condition: "seminovo",
+      battery: 90,
+      imei: "351111111111111",
+      imei2: "352222222222222",
+      serial: "ABCD1234EF",
+      costCents: 400000,
+      priceCents: null,
+      externalRef: "mp:11122233",
+      supplier: "JOAO SILVA",
+      reasons: [],
+    });
+    expect(rows[1]).toMatchObject({
+      kind: "aparelho",
+      model: "IPHONE 11",
+      externalRef: "mp:44455566",
+    });
+    expect(rows[1]!.reasons[0]).toContain("sem IMEI");
+    // Película marcada como "Celular" no Mercado Phone continua sendo acessório.
+    expect(rows[2]).toMatchObject({
+      kind: "acessorio",
+      description: "PELICULA ULTRA GLASS",
+      quantity: 1,
+      costCents: 2200,
+      ambiguous: false,
+    });
+    expect(rows[3]).toMatchObject({
+      kind: "acessorio",
+      description: "CAPA SPACE COLORIDA",
+      quantity: 34,
+      costCents: 600,
+      externalRef: "mp:1234567",
+    });
+    expect(stockPayload(rows[0]!)).toMatchObject({
+      imei2: "352222222222222",
+      external_ref: "mp:11122233",
+      supplier: "JOAO SILVA",
+      price: null,
+    });
   });
 });

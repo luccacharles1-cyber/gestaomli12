@@ -105,6 +105,7 @@ function ImportSalesPdf() {
     total: number;
     statuses: Map<string, string>;
     replayed: boolean;
+    profits: number;
   } | null>(null);
 
   const table = useMemo(
@@ -202,8 +203,52 @@ function ImportSalesPdf() {
     setPreview(m);
   }
 
+  // Lucro do relatório (coluna Lucro): vale para as vendas novas e também para as que já estavam no histórico.
+  const profitRows = rows.filter(
+    (r) =>
+      (r.group === "nova" || r.group === "revisao" || r.group === "duplicada") &&
+      r.s.profitCents != null,
+  );
+  async function saveProfits(): Promise<number> {
+    if (!profitRows.length || !perms.viewCosts) return 0;
+    const { data, error } = await supabase.rpc("historical_sale_set_profits", {
+      _store_id: store.id,
+      _source: "relatorio",
+      _rows: profitRows.map(({ s }) => ({
+        source_sale_id: s.sourceId,
+        sold_on: s.soldOn,
+        client_name: s.client,
+        total: (s.netCents / 100).toFixed(2),
+        profit: ((s.profitCents ?? 0) / 100).toFixed(2),
+      })),
+    });
+    if (error) {
+      toast.error(`Vendas gravadas, mas o lucro não foi salvo: ${error.message}`);
+      return 0;
+    }
+    return (data as { updated: number }).updated;
+  }
+
   async function confirm() {
-    if (!read || saving || !toSend.length) return;
+    if (!read || saving) return;
+    if (!toSend.length) {
+      if (!profitRows.length) return;
+      setSaving(true);
+      const n = await saveProfits();
+      setSaving(false);
+      setResult({
+        imported: 0,
+        duplicates: 0,
+        skipped: 0,
+        total: 0,
+        statuses: new Map(),
+        replayed: false,
+        profits: n,
+      });
+      void qc.invalidateQueries();
+      toast.success(`Lucro atualizado em ${n} venda(s).`);
+      return;
+    }
     if (missingNote.length) {
       toast.error("Escreva a nota de revisão das vendas marcadas para revisar.");
       return;
@@ -237,7 +282,9 @@ function ImportSalesPdf() {
     };
     const statuses = new Map<string, string>();
     for (const r of d.results ?? []) statuses.set(list[r.index]!.key, r.status);
+    const profits = await saveProfits();
     setResult({
+      profits,
       imported: d.imported,
       duplicates: d.duplicates,
       skipped: d.skipped,
@@ -423,6 +470,7 @@ function ImportSalesPdf() {
                             s.items.reduce((t, i) => t + (i.unitCostCents ?? 0) * i.quantity, 0),
                           )
                         : "não informado"}
+                      {s.profitCents != null ? ` · Lucro ${formatCents(s.profitCents)}` : ""}
                       {s.payments.length ? ` · ${paymentSummary(s.payments)}` : ""}
                     </p>
                     {why.length > 0 && (
@@ -470,10 +518,17 @@ function ImportSalesPdf() {
             <Button
               size="lg"
               onClick={() => void confirm()}
-              disabled={saving || !preview || !toSend.length || missingNote.length > 0}
+              disabled={
+                saving ||
+                !preview ||
+                (!toSend.length && !profitRows.length) ||
+                missingNote.length > 0
+              }
             >
-              {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Importar {toSend.length}{" "}
-              venda(s)
+              {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              {toSend.length
+                ? `Importar ${toSend.length} venda(s)`
+                : `Atualizar o lucro de ${profitRows.length} venda(s)`}
             </Button>
           </div>
         </section>
@@ -494,6 +549,8 @@ function ImportSalesPdf() {
             {result.imported} venda(s) gravada(s) no histórico (
             {formatCents(Math.round(result.total * 100))}), {result.duplicates} ignorada(s) por já
             existirem, {result.skipped} não gravada(s) por precisarem de revisão.
+            {result.profits > 0 &&
+              ` Lucro do Mercado Phone atualizado em ${result.profits} venda(s).`}
           </p>
           <p className="mt-1 text-muted-foreground">
             Reenviar o mesmo PDF não duplica: as vendas já gravadas aparecem como "Já importada".
