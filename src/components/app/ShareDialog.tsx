@@ -1,65 +1,136 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Download, Share2 } from "lucide-react";
+import { Copy, Download, MessageCircle, Share2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useStore } from "@/lib/store-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { type Device } from "@/lib/devices";
 import { deviceShareText } from "@/lib/device-share";
+import { renderProductCard } from "@/lib/product-card";
+import { centsToDecimal, centsToInput, parseBRLToCents, toCents } from "@/lib/money";
 
 type Photo = { id: string; url: string; path: string };
 
-/** Shares ONLY the real photos (plus optional commercial text). Never cost, supplier or internal notes. */
-export function ShareDialog({ device, photos }: { device: Device; photos: Photo[] }) {
+/**
+ * Compartilha o aparelho: cartão do produto (imagem com preço), fotos reais e texto comercial.
+ * Nunca envia custo, fornecedor ou observações internas.
+ */
+export function ShareDialog({ device, photos, onChanged }: { device: Device; photos: Photo[]; onChanged?: () => void }) {
+  const { store, perms } = useStore();
+  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(() => photos.map((p) => p.id));
   const [withText, setWithText] = useState(true);
   const [withPrice, setWithPrice] = useState(true);
+  const [withCard, setWithCard] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [priceInput, setPriceInput] = useState(device.sale_price != null ? centsToInput(toCents(device.sale_price)) : "");
+  const [cardUrl, setCardUrl] = useState<string | null>(null);
 
-  const { text, omitted } = deviceShareText(device, withText, withPrice);
+  useEffect(() => setSelected(photos.map((p) => p.id)), [photos]);
+  const priceCents = parseBRLToCents(priceInput);
+  const shareDevice = { ...device, sale_price: withPrice && priceCents && priceCents > 0 ? centsToDecimal(priceCents) : null } as Device;
+  const { text, omitted } = deviceShareText(shareDevice, withText, withPrice);
+  const pricePending = device.sale_price == null || toCents(device.sale_price) <= 0;
+
+  async function photoBlob(p: Photo): Promise<Blob> {
+    const res = await fetch(p.url);
+    if (!res.ok) throw new Error("Não foi possível carregar uma das fotos. Tente novamente.");
+    return res.blob();
+  }
+
+  async function makeCard(): Promise<File> {
+    const first = photos.find((p) => selected.includes(p.id));
+    return renderProductCard(shareDevice, store.name, first ? await photoBlob(first) : null);
+  }
+
+  // Prévia do cartão (atualiza quando muda o preço, a foto escolhida ou as opções).
+  useEffect(() => {
+    if (!open || !withCard) return;
+    let url: string | null = null;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      makeCard()
+        .then((f) => {
+          if (cancelled) return;
+          url = URL.createObjectURL(f);
+          setCardUrl(url);
+        })
+        .catch(() => setCardUrl(null));
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [open, withCard, withPrice, priceInput, selected.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadFiles(): Promise<File[]> {
     const chosen = photos.filter((p) => selected.includes(p.id));
-    return Promise.all(
+    const files = await Promise.all(
       chosen.map(async (p, i) => {
-        const res = await fetch(p.url);
-        if (!res.ok) throw new Error("Não foi possível carregar uma das fotos. Tente novamente.");
-        const blob = await res.blob();
+        const blob = await photoBlob(p);
         const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
         return new File([blob], `${device.model.replace(/\s+/g, "-")}-${i + 1}.${ext}`, { type: blob.type || "image/jpeg" });
       }),
     );
+    return withCard ? [await makeCard(), ...files] : files;
   }
 
   async function share() {
-    if (!selected.length) { toast.error("Selecione ao menos uma foto."); return; }
+    if (!withCard && !selected.length && !text) { toast.error("Escolha o cartão, uma foto ou a descrição."); return; }
     setBusy(true);
     try {
       const files = await loadFiles();
-      const data: ShareData = { files, ...(text ? { text } : {}) };
+      const data: ShareData = files.length ? { files, ...(text ? { text } : {}) } : { text };
       if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
         await navigator.share(data);
-      } else {
-        toast.info("Este navegador não permite compartilhar arquivos. Baixando as fotos.");
+      } else if (files.length) {
+        toast.info("Este navegador não compartilha imagens. Baixando o cartão e as fotos para você anexar.");
         download(files);
+      } else {
+        await navigator.clipboard.writeText(text);
+        toast.success("Descrição copiada. Cole no WhatsApp.");
       }
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Não foi possível compartilhar. Use Baixar fotos e Copiar descrição e preço.");
+      if (!(e instanceof DOMException && e.name === "AbortError")) toast.error("Não foi possível compartilhar. Use Baixar e Copiar descrição e preço.");
     } finally {
       setBusy(false);
     }
   }
 
   async function downloadAll() {
-    if (!selected.length) { toast.error("Selecione ao menos uma foto."); return; }
     setBusy(true);
     try {
-      download(await loadFiles());
+      const files = await loadFiles();
+      if (!files.length) { toast.error("Nada para baixar: marque o cartão ou uma foto."); return; }
+      download(files);
     } catch {
-      toast.error("Não foi possível baixar as fotos. Tente novamente.");
+      toast.error("Não foi possível baixar. Tente novamente.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function savePrice() {
+    if (!priceCents || priceCents <= 0) { toast.error("Informe o preço de venda."); return; }
+    const { error } = await supabase.from("devices").update({ sale_price: Number(centsToDecimal(priceCents)) }).eq("id", device.id).eq("store_id", store.id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Preço salvo no cadastro do aparelho.");
+    onChanged?.();
+  }
+
+  /** Abre o WhatsApp com a descrição e o preço; com número, abre a conversa do cliente. */
+  function openWhatsapp() {
+    const digits = phone.replace(/\D/g, "");
+    const to = digits ? (digits.length <= 11 ? `55${digits}` : digits) : "";
+    if (digits && (to.length < 12 || to.length > 13)) { toast.error("Número inválido. Use DDD + número, por exemplo 31 99999-0000."); return; }
+    window.open(`https://wa.me/${to}${text ? `?text=${encodeURIComponent(text)}` : ""}`, "_blank", "noopener,noreferrer");
+    if (withCard || selected.length) toast.info("O link do WhatsApp leva só o texto. Para mandar o cartão e as fotos, use Compartilhar (no celular) ou Baixar e anexe na conversa.");
   }
 
   async function copyText() {
@@ -82,33 +153,52 @@ export function ShareDialog({ device, photos }: { device: Device; photos: Photo[
   }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" disabled={!photos.length}><Share2 className="mr-1 h-4 w-4" />Compartilhar fotos</Button>
+        <Button variant="outline"><Share2 className="mr-1 h-4 w-4" />Compartilhar</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Compartilhar fotos</DialogTitle>
-          <DialogDescription>Somente as fotos selecionadas são enviadas. Custos e dados internos nunca saem.</DialogDescription>
+          <DialogTitle>Compartilhar aparelho</DialogTitle>
+          <DialogDescription>Vai o cartão com o preço, as fotos selecionadas e a descrição. Custos e dados internos nunca saem.</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-3 gap-2">
-          {photos.map((p) => {
-            const on = selected.includes(p.id);
-            return (
-              <Button
-                key={p.id}
-                type="button"
-                variant="ghost"
-                aria-label={`Foto ${photos.indexOf(p) + 1}`}
-                aria-pressed={on}
-                onClick={() => setSelected((s) => (on ? s.filter((x) => x !== p.id) : [...s, p.id]))}
-                className={`relative aspect-square h-auto w-full overflow-hidden rounded-md border-2 p-0 ${on ? "border-gold" : "border-transparent opacity-50"}`}
-              >
-                <img src={p.url} alt="" className="h-full w-full object-cover" />
-              </Button>
-            );
-          })}
+
+        <div className="space-y-1.5">
+          <Label htmlFor="share-price">Preço de venda {pricePending && <span className="text-amber-700 dark:text-amber-300">(pendente no cadastro)</span>}</Label>
+          <div className="flex gap-2">
+            <Input id="share-price" inputMode="decimal" placeholder="R$ 0,00" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} />
+            {perms.manageInventory && pricePending && (
+              <Button type="button" variant="outline" className="shrink-0" onClick={() => void savePrice()}>Salvar no cadastro</Button>
+            )}
+          </div>
         </div>
+
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir cartão do produto (imagem com o preço)</label>
+        {withCard && cardUrl && <img src={cardUrl} alt="Cartão do produto" className="mx-auto max-h-80 rounded-md border" />}
+
+        {photos.length > 0 ? (
+          <div className="grid grid-cols-3 gap-2">
+            {photos.map((p, i) => {
+              const on = selected.includes(p.id);
+              return (
+                <Button
+                  key={p.id}
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Foto ${i + 1}`}
+                  aria-pressed={on}
+                  onClick={() => setSelected((s) => (on ? s.filter((x) => x !== p.id) : [...s, p.id]))}
+                  className={`relative aspect-square h-auto w-full overflow-hidden rounded-md border-2 p-0 ${on ? "border-gold" : "border-transparent opacity-50"}`}
+                >
+                  <img src={p.url} alt="" className="h-full w-full object-cover" />
+                </Button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Este aparelho ainda não tem fotos: o cartão sai com o nome do modelo. Adicione fotos na página do aparelho para elas aparecerem no cartão.</p>
+        )}
+
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withText} onCheckedChange={(v) => setWithText(v === true)} />Incluir descrição comercial</label>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withPrice} onCheckedChange={(v) => setWithPrice(v === true)} />Incluir preço de venda</label>
         <div className="space-y-2" aria-live="polite">
@@ -116,12 +206,21 @@ export function ShareDialog({ device, photos }: { device: Device; photos: Photo[
           <p className="select-text whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm" data-testid="share-text-preview">{text || "Nenhum texto será compartilhado."}</p>
           {omitted.map((notice) => <p key={notice} className="text-xs text-muted-foreground">{notice}</p>)}
         </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="share-phone">WhatsApp do cliente (opcional)</Label>
+          <div className="flex gap-2">
+            <Input id="share-phone" inputMode="tel" placeholder="DDD + número" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <Button type="button" className="shrink-0 bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={openWhatsapp}><MessageCircle className="mr-1 h-4 w-4" />Enviar no WhatsApp</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Sem número, o WhatsApp abre para você escolher o contato.</p>
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={copyText} disabled={busy || !text}><Copy className="mr-1 h-4 w-4" />Copiar descrição e preço</Button>
-          <Button type="button" variant="outline" onClick={downloadAll} disabled={busy || !selected.length}><Download className="mr-1 h-4 w-4" />Baixar fotos</Button>
-          <Button type="button" onClick={share} disabled={busy || !selected.length}><Share2 className="mr-1 h-4 w-4" />{busy ? "Preparando…" : "Compartilhar"}</Button>
+          <Button type="button" variant="outline" onClick={downloadAll} disabled={busy}><Download className="mr-1 h-4 w-4" />Baixar</Button>
+          <Button type="button" onClick={share} disabled={busy}><Share2 className="mr-1 h-4 w-4" />{busy ? "Preparando…" : "Compartilhar"}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">O WhatsApp pode receber as fotos sem o texto. Copie o texto para colar como legenda ou mensagem.</p>
+        <p className="text-xs text-muted-foreground">No celular, "Compartilhar" abre a lista de apps (WhatsApp incluso) com o cartão, as fotos e o texto.</p>
       </DialogContent>
     </Dialog>
   );

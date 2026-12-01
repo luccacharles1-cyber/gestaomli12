@@ -182,7 +182,7 @@ function DevicePage() {
           </div>
           <p className="font-display text-3xl font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
           <div className="flex flex-wrap gap-2">
-            <ShareDialog device={d} photos={data.photos} />
+            <ShareDialog device={d} photos={data.photos} onChanged={refresh} />
             {perms.registerSales && !d.archived_at && (d.status === "disponivel" || d.status === "reservado") && (
               data.reservation
                 ? <Button asChild><Link to="/app/vendas/nova" search={{ reserva: data.reservation.id }}><ShoppingCart className="mr-1 h-4 w-4" />Finalizar venda da reserva</Link></Button>
