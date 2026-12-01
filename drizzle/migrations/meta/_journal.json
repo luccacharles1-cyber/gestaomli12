@@ -225,6 +225,13 @@
       "when": 1796227541208,
       "tag": "0031_migracao_estoque_mercado_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796227542208,
+      "tag": "0032_excluir_arquivar_estoque",
+      "breakpoints": true
     }
   ]
 }

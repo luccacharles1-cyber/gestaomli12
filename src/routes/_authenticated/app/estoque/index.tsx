@@ -53,7 +53,10 @@ function Estoque() {
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (data ?? []).filter((d) => {
-      if (status === "ativos" ? ["vendido", "devolvido_fornecedor"].includes(d.status) : status !== "todos" && d.status !== status) return false;
+      // Arquivados só aparecem no filtro "Arquivados"; em todos os outros ficam de fora.
+      if (status === "arquivados") { if (!d.archived_at) return false; }
+      else if (d.archived_at) return false;
+      else if (status === "ativos" ? ["vendido", "devolvido_fornecedor"].includes(d.status) : status !== "todos" && d.status !== status) return false;
       if (storage !== "todos" && d.storage !== storage) return false;
       if (condition !== "todas" && d.condition !== condition) return false;
       const days = daysInStock(d.acquired_at, d.created_at);
@@ -83,7 +86,7 @@ function Estoque() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input className="pl-9" placeholder="Buscar por modelo, IMEI, série ou código" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <Filter value={status} onChange={setStatus} options={[["ativos", "Em estoque"], ["todos", "Todos os status"], ...STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]] as [string, string])]} />
+            <Filter value={status} onChange={setStatus} options={[["ativos", "Em estoque"], ["todos", "Todos os status"], ...STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]] as [string, string]), ["arquivados", "Arquivados"]]} />
             <Filter value={storage} onChange={setStorage} options={[["todos", "Armazenamento"], ...STORAGE_OPTIONS.map((s) => [s, s] as [string, string])]} />
             <Filter value={condition} onChange={setCondition} options={[["todas", "Condição"], ["novo", "Novo"], ["seminovo", "Seminovo"]]} />
             <Filter value={age} onChange={setAge} options={[["todos", "Tempo em estoque"], ["30", "Até 30 dias"], ["30-60", "31 a 60 dias"], ["60", "Mais de 60 dias"]]} />

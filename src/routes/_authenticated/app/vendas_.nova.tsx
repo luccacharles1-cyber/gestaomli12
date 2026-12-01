@@ -81,7 +81,7 @@ function NovaVenda() {
     queryFn: async () => {
       const [c, d, ev, a] = await Promise.all([
         supabase.from("clients").select("id, name, whatsapp").eq("store_id", store.id).order("name"),
-        supabase.from("devices").select("*").eq("store_id", store.id).in("status", ["disponivel", "reservado"]).order("model"),
+        supabase.from("devices").select("*").eq("store_id", store.id).in("status", ["disponivel", "reservado"]).is("archived_at", null).order("model"),
         supabase.from("evaluations").select("id, model, storage, offered_value, client_id").eq("store_id", store.id).is("sale_id", null).eq("archived", false).neq("status", "utilizada").order("created_at", { ascending: false }),
         supabase.from("accessories").select("*").eq("store_id", store.id).eq("archived",false).gt("quantity", 0).order("name"),
       ]);

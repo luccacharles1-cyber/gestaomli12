@@ -41,7 +41,7 @@ function Dashboard() {
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const [devices, photos, costs, accessories, accCosts, members, highlights, sales, soldItems, finAccounts, finEntries, finInstallments, soldProducts, history] = await Promise.all([
-        supabase.from("devices").select("id, status").eq("store_id", store.id),
+        supabase.from("devices").select("id, status, archived_at").eq("store_id", store.id),
         supabase.from("device_photos").select("device_id").eq("store_id", store.id),
         perms.viewCosts ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id) : Promise.resolve({ data: [] }),
         supabase.from("accessories").select("id, quantity").eq("store_id", store.id),
@@ -72,8 +72,8 @@ function Dashboard() {
           : null,
         available: devs.filter((d) => d.status === "disponivel").length,
         inReview: devs.filter((d) => d.status === "em_conferencia").length,
-        noPhoto: devs.filter((d) => !["vendido", "devolvido_fornecedor"].includes(d.status) && !withPhoto.has(d.id)).length,
-        noCost: perms.viewCosts ? devs.filter((d) => !costMap.has(d.id)).length : 0,
+        noPhoto: devs.filter((d) => !d.archived_at && !["vendido", "devolvido_fornecedor"].includes(d.status) && !withPhoto.has(d.id)).length,
+        noCost: perms.viewCosts ? devs.filter((d) => !d.archived_at && !costMap.has(d.id)).length : 0,
         totalDevices: devs.length,
         members: members.data?.length ?? 1,
         highlights: highlights.data ?? [],

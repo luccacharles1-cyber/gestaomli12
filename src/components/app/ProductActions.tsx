@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Pencil, Archive, RotateCcw, History, Trash2, ListPlus } from "lucide-react";
+import { MoreHorizontal, Pencil, History, ListPlus } from "lucide-react";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { centsToInput, parseBRLToCents, toCents } from "@/lib/money";
-import { canDeleteProduct, stockAdjustment } from "@/lib/product-stock";
+import { stockAdjustment } from "@/lib/product-stock";
+import { StockItemDialog, StockMenuItems, useStockEligibility, type StockAction } from "@/components/app/StockItemActions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,11 +16,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 type Product = Database["public"]["Tables"]["accessories"]["Row"];
-export function ProductActions({ product, unitCost, hasHistory }: { product: Product; unitCost: number | null; hasHistory: boolean }) {
+export function ProductActions({ product, unitCost }: { product: Product; unitCost: number | null; hasHistory?: boolean }) {
   const { store, perms } = useStore();
   const qc = useQueryClient();
   const [action,setAction] = useState("");
   const [busy,setBusy] = useState(false);
+  const [menu,setMenu] = useState(false);
+  const [stockAction,setStockAction] = useState<StockAction | null>(null);
+  const eligibility = useStockEligibility("accessory", product.id, menu && perms.manageInventory);
   const [form,setForm] = useState({name:"",category:"",description:"",cost:"",price:"",quantity:"",reason:""});
   function open(value:string) {
     setForm({name:product.name,category:product.category ?? "",description:product.description ?? "",cost:unitCost == null ? "" : centsToInput(toCents(unitCost)),price:product.sale_price == null ? "" : centsToInput(toCents(product.sale_price)),quantity:String(product.quantity),reason:""});
@@ -57,18 +61,17 @@ export function ProductActions({ product, unitCost, hasHistory }: { product: Pro
   }
   const blocked=(action==="archive" || action==="delete") && product.quantity>0;
   return <>
-    <DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label={`Ações de ${product.name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+    <DropdownMenu open={menu} onOpenChange={setMenu}><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label={`Ações de ${product.name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {perms.manageInventory && <>
           <DropdownMenuItem onSelect={()=>open("edit")}><Pencil />Editar produto</DropdownMenuItem>
-          {product.archived ? <DropdownMenuItem onSelect={()=>open("reactivate")}><RotateCcw />Reativar produto</DropdownMenuItem> : <>
-            <DropdownMenuItem onSelect={()=>open("adjust")}><ListPlus />Ajustar quantidade</DropdownMenuItem>
-            {canDeleteProduct(product.quantity,hasHistory) ? <DropdownMenuItem onSelect={()=>open("delete")}><Trash2 />Excluir produto</DropdownMenuItem> : <DropdownMenuItem onSelect={()=>open("archive")}><Archive />Arquivar produto</DropdownMenuItem>}
-          </>}
+          {!product.archived && <DropdownMenuItem onSelect={()=>open("adjust")}><ListPlus />Ajustar quantidade</DropdownMenuItem>}
+          <StockMenuItems e={eligibility.data} onPick={setStockAction} />
         </>}
         <DropdownMenuItem onSelect={()=>open("history")}><History />Histórico de movimentações</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <StockItemDialog kind="accessory" id={product.id} action={stockAction} onClose={()=>setStockAction(null)} />
     <Dialog open={!!action} onOpenChange={v=>{if(!v && !busy)setAction("");}}><DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{({edit:"Editar produto",adjust:"Ajustar quantidade",delete:"Excluir produto",archive:"Arquivar produto",reactivate:"Reativar produto",history:"Histórico de movimentações"} as Record<string,string>)[action]}</DialogTitle></DialogHeader>
       {action==="history" ? <div className="space-y-3"><p className="font-medium">{product.name} · Saldo: {product.quantity}</p>{history.isPending ? <p>Carregando…</p> : history.error ? <p className="text-destructive">Não foi possível carregar o histórico.</p> : !history.data?.length ? <p className="text-muted-foreground">Nenhuma movimentação registrada.</p> : history.data.map(m=><div key={m.id} className="border-b pb-3 text-sm"><p className="font-medium">{m.delta>0 ? "Entrada" : "Saída"} de {Math.abs(m.delta)} · {m.previous_quantity} → {m.new_quantity}</p><p>{m.reason}</p><p className="break-all text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString("pt-BR")} · {m.actorLabel}</p></div>)}</div> : <form onSubmit={save} className="space-y-4">
         {action==="edit" ? <>

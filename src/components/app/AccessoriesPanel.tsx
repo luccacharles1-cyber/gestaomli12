@@ -69,12 +69,12 @@ export function AccessoriesPanel() {
           <Button disabled={busy}>Adicionar</Button>
         </form>
       )}
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)} />Mostrar arquivados</label>
-      {isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : !data?.filter(a=>showArchived || !a.archived).length ? (
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)} />Arquivados</label>
+      {isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : !data?.filter(a=>showArchived ? a.archived : !a.archived).length ? (
         <p className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">Nenhum acessório cadastrado.</p>
       ) : (
         <div className="divide-y rounded-xl border bg-card">
-          {data.filter(a=>showArchived || !a.archived).map((a) => (
+          {data.filter(a=>showArchived ? a.archived : !a.archived).map((a) => (
             <div key={a.id} className="flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="break-words font-medium">{a.name}{a.archived ? " · Arquivado" : ""}</p>

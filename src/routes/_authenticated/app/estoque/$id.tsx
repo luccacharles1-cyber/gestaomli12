@@ -11,6 +11,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { BUCKET, signedUrls } from "@/lib/storage";
 import { DeviceForm } from "@/components/app/DeviceForm";
 import { ShareDialog } from "@/components/app/ShareDialog";
+import { DeviceStockActions } from "@/components/app/StockItemActions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -168,7 +169,10 @@ function DevicePage() {
               <h1 className="text-2xl font-semibold">{d.model} {d.storage}</h1>
               <p className="text-sm text-muted-foreground">{[d.brand, d.color].filter(Boolean).join(" · ")}</p>
             </div>
-            <Badge variant="secondary" className={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>
+            <div className="flex flex-wrap gap-1">
+              <Badge variant="secondary" className={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>
+              {d.archived_at && <Badge variant="outline">Arquivado em {formatDate(d.archived_at)}</Badge>}
+            </div>
           </div>
           <p className="font-display text-3xl font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
           <div className="flex flex-wrap gap-2">
@@ -183,6 +187,7 @@ function DevicePage() {
               <Button variant="outline" onClick={() => reserve(false)}><BookmarkMinus className="mr-1 h-4 w-4" />Liberar reserva</Button>
             )}
             {perms.manageInventory && <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-1 h-4 w-4" />Editar</Button>}
+            {perms.manageInventory && <DeviceStockActions deviceId={d.id} />}
           </div>
 
           {perms.viewCosts && (

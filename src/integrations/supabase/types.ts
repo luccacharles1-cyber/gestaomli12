@@ -219,6 +219,8 @@ export type Database = {
         Row: {
           external_ref: string | null
           archived: boolean
+          archived_at: string | null
+          archived_by: string | null
           category: string | null
           created_at: string
           description: string | null
@@ -232,6 +234,8 @@ export type Database = {
         Insert: {
           external_ref?: string | null
           archived?: boolean
+          archived_at?: string | null
+          archived_by?: string | null
           category?: string | null
           created_at?: string
           description?: string | null
@@ -245,6 +249,8 @@ export type Database = {
         Update: {
           external_ref?: string | null
           archived?: boolean
+          archived_at?: string | null
+          archived_by?: string | null
           category?: string | null
           created_at?: string
           description?: string | null
@@ -1078,6 +1084,8 @@ export type Database = {
         Row: {
           external_ref: string | null
           acquired_at: string | null
+          archived_at: string | null
+          archived_by: string | null
           battery_health: number | null
           brand: string
           category: string
@@ -1108,6 +1116,8 @@ export type Database = {
         Insert: {
           external_ref?: string | null
           acquired_at?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           battery_health?: number | null
           brand?: string
           category?: string
@@ -1138,6 +1148,8 @@ export type Database = {
         Update: {
           external_ref?: string | null
           acquired_at?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           battery_health?: number | null
           brand?: string
           category?: string
@@ -3517,6 +3529,11 @@ export type Database = {
         Args: { _enabled: boolean; _store_id: string }
         Returns: undefined
       }
+      stock_item_action: {
+        Args: { _action: string; _id: string; _kind: string }
+        Returns: Json
+      }
+      stock_item_eligibility: { Args: { _id: string; _kind: string }; Returns: Json }
       store_access_ok: { Args: { _store_id: string }; Returns: boolean }
       wa_apply_statuses: { Args: { _wa_id: string }; Returns: undefined }
       wa_process_event: { Args: { _delivery_id: string }; Returns: string }
