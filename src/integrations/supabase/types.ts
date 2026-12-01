@@ -452,6 +452,8 @@ export type Database = {
           document: string | null
           email: string | null
           id: string
+          instagram_id: string | null
+          instagram_username: string | null
           name: string
           notes: string | null
           origin: string | null
@@ -465,6 +467,8 @@ export type Database = {
           document?: string | null
           email?: string | null
           id?: string
+          instagram_id?: string | null
+          instagram_username?: string | null
           name: string
           notes?: string | null
           origin?: string | null
@@ -478,6 +482,8 @@ export type Database = {
           document?: string | null
           email?: string | null
           id?: string
+          instagram_id?: string | null
+          instagram_username?: string | null
           name?: string
           notes?: string | null
           origin?: string | null
@@ -634,6 +640,7 @@ export type Database = {
           channel: string
           client_id: string | null
           contact_name: string | null
+          contact_username: string | null
           created_at: string
           id: string
           last_inbound_at: string | null
@@ -649,6 +656,7 @@ export type Database = {
           channel?: string
           client_id?: string | null
           contact_name?: string | null
+          contact_username?: string | null
           created_at?: string
           id?: string
           last_inbound_at?: string | null
@@ -664,6 +672,7 @@ export type Database = {
           channel?: string
           client_id?: string | null
           contact_name?: string | null
+          contact_username?: string | null
           created_at?: string
           id?: string
           last_inbound_at?: string | null
@@ -1631,6 +1640,65 @@ export type Database = {
           title?: string
         }
         Relationships: []
+      }
+      instagram_connections: {
+        Row: {
+          connected_at: string
+          connected_by: string | null
+          history_imported_at: string | null
+          history_note: string | null
+          ig_scoped_id: string | null
+          ig_user_id: string
+          last_webhook_at: string | null
+          name: string | null
+          status: string
+          status_reason: string | null
+          store_id: string
+          token_expires_at: string | null
+          updated_at: string
+          username: string | null
+        }
+        Insert: {
+          connected_at?: string
+          connected_by?: string | null
+          history_imported_at?: string | null
+          history_note?: string | null
+          ig_scoped_id?: string | null
+          ig_user_id: string
+          last_webhook_at?: string | null
+          name?: string | null
+          status?: string
+          status_reason?: string | null
+          store_id: string
+          token_expires_at?: string | null
+          updated_at?: string
+          username?: string | null
+        }
+        Update: {
+          connected_at?: string
+          connected_by?: string | null
+          history_imported_at?: string | null
+          history_note?: string | null
+          ig_scoped_id?: string | null
+          ig_user_id?: string
+          last_webhook_at?: string | null
+          name?: string | null
+          status?: string
+          status_reason?: string | null
+          store_id?: string
+          token_expires_at?: string | null
+          updated_at?: string
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "instagram_connections_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: true
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       messages: {
         Row: {

@@ -47,7 +47,7 @@ function Clientes() {
         supabase.from("store_members").select("user_id, email").eq("store_id", store.id),
         supabase.from("sales").select("id, client_id, receipt_number, total, status, created_at").eq("store_id", store.id).order("created_at", { ascending: false }),
         // Conversas do WhatsApp: só quem atende conversas as recebe (RLS); as demais pessoas veem lista vazia.
-        perms.attendChats ? supabase.from("conversations").select("id, client_id, phone, last_message_at").eq("store_id", store.id).order("last_message_at", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [] as { id: string; client_id: string | null; phone: string; last_message_at: string | null }[], error: null }),
+        perms.attendChats ? supabase.from("conversations").select("id, client_id, phone, last_message_at").eq("store_id", store.id).eq("channel", "whatsapp").order("last_message_at", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [] as { id: string; client_id: string | null; phone: string; last_message_at: string | null }[], error: null }),
       ]);
       for (const r of [c, o, t, m, s]) if (r.error) throw r.error;
       return { clients: c.data!, opps: o.data!, tasks: t.data!, members: m.data!, sales: s.data!, convs: cv.data ?? [] };

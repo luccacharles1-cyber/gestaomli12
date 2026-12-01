@@ -120,7 +120,7 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
   .inputValidator(sendSchema)
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "attend_chats");
-    const conv = await context.supabase.from("conversations").select("id,store_id,phone,last_inbound_at").eq("id", data.conversationId).eq("store_id", data.storeId).maybeSingle();
+    const conv = await context.supabase.from("conversations").select("id,store_id,phone,last_inbound_at").eq("id", data.conversationId).eq("store_id", data.storeId).eq("channel", "whatsapp").maybeSingle();
     if (conv.error || !conv.data) throw new Error("Conversa não encontrada nesta loja.");
     const { admin, gw, metaError } = await deps();
     const connection = await admin.from("whatsapp_connections").select("id,phone_number_id").eq("store_id", data.storeId).maybeSingle();

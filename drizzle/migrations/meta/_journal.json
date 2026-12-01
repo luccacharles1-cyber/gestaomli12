@@ -239,6 +239,13 @@
       "when": 1796227543208,
       "tag": "0033_excluir_do_estoque",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796227544208,
+      "tag": "0034_instagram_direct",
+      "breakpoints": true
     }
   ]
 }

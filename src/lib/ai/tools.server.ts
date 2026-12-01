@@ -100,7 +100,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
         const conn = await ctx.db.from("whatsapp_connections").select("display_phone, mode, last_error, updated_at").eq("store_id", ctx.storeId).maybeSingle();
         let lastInbound: string | null = null;
         if (ctx.perms.attendChats) {
-          const c = await ctx.db.from("conversations").select("last_inbound_at").eq("store_id", ctx.storeId).order("last_inbound_at", { ascending: false, nullsFirst: false }).limit(1);
+          const c = await ctx.db.from("conversations").select("last_inbound_at").eq("store_id", ctx.storeId).eq("channel", "whatsapp").order("last_inbound_at", { ascending: false, nullsFirst: false }).limit(1);
           lastInbound = c.data?.[0]?.last_inbound_at ?? null;
         }
         const sendFail = ctx.perms.attendChats

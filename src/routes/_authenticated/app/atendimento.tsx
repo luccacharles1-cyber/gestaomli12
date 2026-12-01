@@ -14,10 +14,12 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MSG_STATUS_LABEL, SUPPORTED_TYPES, phoneKey, sentFromPhone, templateVarCount, windowOpen } from "@/lib/whatsapp";
 import { listTemplates, mediaUrl, retryMessage, sendMessage } from "@/lib/whatsapp.functions";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InstagramInbox } from "@/components/app/InstagramInbox";
 
 export const Route = createFileRoute("/_authenticated/app/atendimento")({
   validateSearch: (s: Record<string, unknown>): { conversa?: string | undefined } => ({ conversa: typeof s["conversa"] === "string" ? s["conversa"] : undefined }),
-  head: () => ({ meta: [{ title: "Atendimento — MLI Gestão" }, { name: "description", content: "Conversas do WhatsApp integradas ao CRM da loja." }, { property: "og:title", content: "Atendimento — MLI Gestão" }, { property: "og:description", content: "Conversas do WhatsApp integradas ao CRM da loja." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Atendimento — MLI Gestão" }, { name: "description", content: "Conversas do WhatsApp e do Instagram integradas ao CRM da loja." }, { property: "og:title", content: "Atendimento — MLI Gestão" }, { property: "og:description", content: "Conversas do WhatsApp e do Instagram integradas ao CRM da loja." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Atendimento,
 });
 
@@ -34,7 +36,7 @@ function Atendimento() {
     queryKey: convKey, enabled: perms.attendChats,
     // Reserva: o Realtime atualiza na hora; se o canal cair, a lista se atualiza sozinha a cada 20 s.
     refetchInterval: 20_000,
-    queryFn: async () => (await supabase.from("conversations").select("*").eq("store_id", store.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(300)).data ?? [],
+    queryFn: async () => (await supabase.from("conversations").select("*").eq("store_id", store.id).eq("channel", "whatsapp").order("last_message_at", { ascending: false, nullsFirst: false }).limit(300)).data ?? [],
   });
   useEffect(() => {
     if (!perms.attendChats) return;
@@ -55,6 +57,10 @@ function Atendimento() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Atendimento" />
+      <Tabs defaultValue="whatsapp">
+      <TabsList className="mb-3"><TabsTrigger value="whatsapp">WhatsApp</TabsTrigger><TabsTrigger value="instagram">Instagram</TabsTrigger></TabsList>
+      <TabsContent value="instagram"><InstagramInbox /></TabsContent>
+      <TabsContent value="whatsapp">
       {!conn ? <p className="mb-3 rounded-lg border p-3 text-sm">WhatsApp ainda não conectado nesta loja. {perms.manageTeam && <Link to="/app/configuracoes" className="underline">Conectar em Configurações → Integrações</Link>}</p>
         : <p className="mb-3 text-xs text-muted-foreground">WhatsApp {conn.display_phone} · {conn.mode === "producao" ? "uso real" : "ambiente de teste"}{conn.last_error && <span className="text-destructive"> · {conn.last_error}</span>}</p>}
       <div className="grid gap-3 md:grid-cols-[320px_1fr]">
@@ -72,6 +78,8 @@ function Atendimento() {
         </div>
         {current ? <Chat key={current.id} conv={current} onBack={() => setSel(null)} /> : <div className="hidden place-items-center rounded-xl border p-8 text-sm text-muted-foreground md:grid">Selecione uma conversa.</div>}
       </div>
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

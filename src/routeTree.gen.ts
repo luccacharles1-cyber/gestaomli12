@@ -32,6 +32,8 @@ import { Route as AuthenticatedAppEstoqueIdRouteImport } from './routes/_authent
 import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authenticated/app/estoque/novo'
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
+import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
+import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
 import { Route as AuthenticatedAppFinanceiroCrediarioIdRouteImport } from './routes/_authenticated/app/financeiro_.crediario.$id'
 import { Route as AuthenticatedAppVendasHistoricoIdRouteImport } from './routes/_authenticated/app/vendas_.historico.$id'
@@ -163,6 +165,18 @@ const AuthenticatedAppVendasNovaRoute =
     path: '/vendas/nova',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const ApiPublicInstagramCallbackRoute =
+  ApiPublicInstagramCallbackRouteImport.update({
+    id: '/api/public/instagram/callback',
+    path: '/api/public/instagram/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicInstagramWebhookRoute =
+  ApiPublicInstagramWebhookRouteImport.update({
+    id: '/api/public/instagram/webhook',
+    path: '/api/public/instagram/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicWhatsappWebhookRoute =
   ApiPublicWhatsappWebhookRouteImport.update({
     id: '/api/public/whatsapp/webhook',
@@ -204,6 +218,8 @@ export interface FileRoutesByFullPath {
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
+  '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -230,6 +246,8 @@ export interface FileRoutesByTo {
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
+  '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -259,6 +277,8 @@ export interface FileRoutesById {
   '/_authenticated/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
+  '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/_authenticated/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/_authenticated/app/financeiro_/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -288,6 +308,8 @@ export interface FileRouteTypes {
     | '/app/estoque/novo'
     | '/app/vendas/$id'
     | '/app/vendas/nova'
+    | '/api/public/instagram/callback'
+    | '/api/public/instagram/webhook'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque/'
     | '/app/financeiro/crediario/$id'
@@ -314,6 +336,8 @@ export interface FileRouteTypes {
     | '/app/estoque/novo'
     | '/app/vendas/$id'
     | '/app/vendas/nova'
+    | '/api/public/instagram/callback'
+    | '/api/public/instagram/webhook'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque'
     | '/app/financeiro/crediario/$id'
@@ -342,6 +366,8 @@ export interface FileRouteTypes {
     | '/_authenticated/app/estoque/novo'
     | '/_authenticated/app/vendas_/$id'
     | '/_authenticated/app/vendas_/nova'
+    | '/api/public/instagram/callback'
+    | '/api/public/instagram/webhook'
     | '/api/public/whatsapp/webhook'
     | '/_authenticated/app/estoque/'
     | '/_authenticated/app/financeiro_/crediario/$id'
@@ -354,6 +380,8 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
+  ApiPublicInstagramCallbackRoute: typeof ApiPublicInstagramCallbackRoute
+  ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
 }
 
@@ -520,6 +548,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppVendasNovaRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/api/public/instagram/callback': {
+      id: '/api/public/instagram/callback'
+      path: '/api/public/instagram/callback'
+      fullPath: '/api/public/instagram/callback'
+      preLoaderRoute: typeof ApiPublicInstagramCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/instagram/webhook': {
+      id: '/api/public/instagram/webhook'
+      path: '/api/public/instagram/webhook'
+      fullPath: '/api/public/instagram/webhook'
+      preLoaderRoute: typeof ApiPublicInstagramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/whatsapp/webhook': {
       id: '/api/public/whatsapp/webhook'
       path: '/api/public/whatsapp/webhook'
@@ -612,6 +654,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ConviteTokenRoute: ConviteTokenRoute,
+  ApiPublicInstagramCallbackRoute: ApiPublicInstagramCallbackRoute,
+  ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport

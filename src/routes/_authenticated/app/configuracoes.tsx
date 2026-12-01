@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhatsappIntegration } from "@/components/app/WhatsappIntegration";
+import { InstagramIntegration } from "@/components/app/InstagramIntegration";
 import { buildInviteLink, isRestrictedPreview } from "@/lib/invite-link";
 
 export const Route = createFileRoute("/_authenticated/app/configuracoes")({
@@ -37,7 +38,7 @@ const PERMS = [
   ["can_approve_credit", "Aprovar crediário"],
   ["can_renegotiate", "Renegociar contratos"],
   ["can_view_contracts", "Consultar contratos e documentos"],
-  ["can_attend_chats", "Atender conversas do WhatsApp"],
+  ["can_attend_chats", "Atender conversas (WhatsApp e Instagram)"],
   ["can_use_ai", "Usar o MLI AI Admin"],
 ] as const;
 type PermKey = (typeof PERMS)[number][0];
@@ -47,11 +48,11 @@ function Settings() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Configurações" />
-      <Tabs defaultValue="loja">
+      <Tabs defaultValue={typeof window !== "undefined" && new URLSearchParams(window.location.search).has("instagram") ? "integracoes" : "loja"}>
         <TabsList><TabsTrigger value="loja">Loja</TabsTrigger><TabsTrigger value="equipe">Equipe</TabsTrigger><TabsTrigger value="integracoes">Integrações</TabsTrigger></TabsList>
         <TabsContent value="loja" className="mt-4">{member.role === "owner" ? <StoreForm /> : <p className="text-sm text-muted-foreground">Somente o proprietário altera os dados da loja.</p>}</TabsContent>
         <TabsContent value="equipe" className="mt-4"><Team /></TabsContent>
-        <TabsContent value="integracoes" className="mt-4"><WhatsappIntegration /></TabsContent>
+        <TabsContent value="integracoes" className="mt-4 space-y-4"><WhatsappIntegration /><InstagramIntegration /></TabsContent>
       </Tabs>
     </div>
   );
