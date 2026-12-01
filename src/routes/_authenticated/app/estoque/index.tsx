@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { AccessoriesPanel } from "@/components/app/AccessoriesPanel";
 import { MercadoPhoneStock } from "@/components/app/MercadoPhoneStock";
+import { DeviceStockActions } from "@/components/app/StockItemActions";
 import { mercadoPhoneStatus } from "@/lib/mercado-phone.functions";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -105,7 +106,8 @@ function Estoque() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {filtered.map((d) => (
-                <Link key={d.id} to="/app/estoque/$id" params={{ id: d.id }} className="group overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-md">
+                <div key={d.id} className="relative">
+                <Link to="/app/estoque/$id" params={{ id: d.id }} className="group block h-full overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-md">
                   <div className="aspect-[4/3] bg-muted">
                     {d.photoUrl ? <img src={d.photoUrl} alt={d.model} className="h-full w-full object-cover" loading="lazy" /> : (
                       <div className="grid h-full place-items-center text-muted-foreground"><ImageOff className="h-6 w-6" /></div>
@@ -125,6 +127,9 @@ function Estoque() {
                     </div>
                   </div>
                 </Link>
+                {/* Ações (Excluir cadastro / Arquivar / Desarquivar) fora do link, para não abrir a ficha ao clicar. */}
+                {perms.manageInventory && <div className="absolute right-2 top-2"><DeviceStockActions deviceId={d.id} triggerClassName="bg-background/90 shadow-sm" /></div>}
+                </div>
               ))}
             </div>
           )}

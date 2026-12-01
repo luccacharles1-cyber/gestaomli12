@@ -246,7 +246,13 @@ export function StockItemDialog({
 }
 
 /** Menu "Mais ações" da ficha do aparelho, ao lado de "Editar". */
-export function DeviceStockActions({ deviceId }: { deviceId: string }) {
+export function DeviceStockActions({
+  deviceId,
+  triggerClassName,
+}: {
+  deviceId: string;
+  triggerClassName?: string;
+}) {
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [action, setAction] = useState<StockAction | null>(null);
@@ -255,7 +261,12 @@ export function DeviceStockActions({ deviceId }: { deviceId: string }) {
     <>
       <DropdownMenu open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" aria-label="Mais ações do aparelho">
+          <Button
+            variant="outline"
+            size="icon"
+            className={triggerClassName}
+            aria-label="Mais ações do aparelho"
+          >
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
