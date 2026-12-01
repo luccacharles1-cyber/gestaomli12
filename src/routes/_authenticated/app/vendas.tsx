@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Plus, Search, ShoppingCart } from "lucide-react";
+import { FileText, Plus, Search, ShoppingCart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { PAYMENT_LABEL, SALE_STATUS_LABEL, type Sale } from "@/lib/sales";
@@ -82,7 +82,7 @@ function Vendas() {
       <PageHeader
         title="Vendas"
         subtitle="Vendas concluídas, trocas e recebimentos."
-        actions={<div className="flex flex-wrap gap-2"><SaleHistoryImport />{perms.registerSales && <Button asChild><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}</div>}
+        actions={<div className="flex flex-wrap gap-2"><SaleHistoryImport />{perms.manageTeam && <Button asChild variant="outline"><Link to="/app/vendas/importar-pdf"><FileText className="mr-1 h-4 w-4" />Importar vendas por PDF</Link></Button>}{perms.registerSales && <Button asChild><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}</div>}
       />
       <MercadoPhoneImport />
       <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto]">

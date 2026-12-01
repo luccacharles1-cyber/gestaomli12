@@ -30,9 +30,11 @@ import { Route as AuthenticatedAppReservasRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAppVendasRouteImport } from './routes/_authenticated/app/vendas'
 import { Route as AuthenticatedAppEstoqueIndexRouteImport } from './routes/_authenticated/app/estoque/index'
 import { Route as AuthenticatedAppEstoqueIdRouteImport } from './routes/_authenticated/app/estoque/$id'
+import { Route as AuthenticatedAppEstoqueImportarPdfRouteImport } from './routes/_authenticated/app/estoque/importar-pdf'
 import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authenticated/app/estoque/novo'
 import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authenticated/app/reservas_.$id'
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
+import { Route as AuthenticatedAppVendasImportarPdfRouteImport } from './routes/_authenticated/app/vendas_.importar-pdf'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
@@ -155,6 +157,12 @@ const AuthenticatedAppEstoqueIdRoute =
     path: '/estoque/$id',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppEstoqueImportarPdfRoute =
+  AuthenticatedAppEstoqueImportarPdfRouteImport.update({
+    id: '/estoque/importar-pdf',
+    path: '/estoque/importar-pdf',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppEstoqueNovoRoute =
   AuthenticatedAppEstoqueNovoRouteImport.update({
     id: '/estoque/novo',
@@ -171,6 +179,12 @@ const AuthenticatedAppVendasIdRoute =
   AuthenticatedAppVendasIdRouteImport.update({
     id: '/vendas_/$id',
     path: '/vendas/$id',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppVendasImportarPdfRoute =
+  AuthenticatedAppVendasImportarPdfRouteImport.update({
+    id: '/vendas_/importar-pdf',
+    path: '/vendas/importar-pdf',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppVendasNovaRoute =
@@ -230,9 +244,11 @@ export interface FileRoutesByFullPath {
   '/app/vendas': typeof AuthenticatedAppVendasRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
+  '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
+  '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -260,9 +276,11 @@ export interface FileRoutesByTo {
   '/app/vendas': typeof AuthenticatedAppVendasRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
+  '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
+  '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -293,9 +311,11 @@ export interface FileRoutesById {
   '/_authenticated/app/vendas': typeof AuthenticatedAppVendasRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
+  '/_authenticated/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/_authenticated/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
   '/_authenticated/app/reservas_/$id': typeof AuthenticatedAppReservasIdRoute
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
+  '/_authenticated/app/vendas_/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -326,9 +346,11 @@ export interface FileRouteTypes {
     | '/app/vendas'
     | '/app/'
     | '/app/estoque/$id'
+    | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
+    | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -356,9 +378,11 @@ export interface FileRouteTypes {
     | '/app/vendas'
     | '/app'
     | '/app/estoque/$id'
+    | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
+    | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -388,9 +412,11 @@ export interface FileRouteTypes {
     | '/_authenticated/app/vendas'
     | '/_authenticated/app/'
     | '/_authenticated/app/estoque/$id'
+    | '/_authenticated/app/estoque/importar-pdf'
     | '/_authenticated/app/estoque/novo'
     | '/_authenticated/app/reservas_/$id'
     | '/_authenticated/app/vendas_/$id'
+    | '/_authenticated/app/vendas_/importar-pdf'
     | '/_authenticated/app/vendas_/nova'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -560,6 +586,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppEstoqueIdRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/estoque/importar-pdf': {
+      id: '/_authenticated/app/estoque/importar-pdf'
+      path: '/estoque/importar-pdf'
+      fullPath: '/app/estoque/importar-pdf'
+      preLoaderRoute: typeof AuthenticatedAppEstoqueImportarPdfRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/estoque/novo': {
       id: '/_authenticated/app/estoque/novo'
       path: '/estoque/novo'
@@ -579,6 +612,13 @@ declare module '@tanstack/react-router' {
       path: '/vendas/$id'
       fullPath: '/app/vendas/$id'
       preLoaderRoute: typeof AuthenticatedAppVendasIdRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/vendas_/importar-pdf': {
+      id: '/_authenticated/app/vendas_/importar-pdf'
+      path: '/vendas/importar-pdf'
+      fullPath: '/app/vendas/importar-pdf'
+      preLoaderRoute: typeof AuthenticatedAppVendasImportarPdfRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
     '/_authenticated/app/vendas_/nova': {
@@ -640,9 +680,11 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppVendasRoute: typeof AuthenticatedAppVendasRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppEstoqueIdRoute: typeof AuthenticatedAppEstoqueIdRoute
+  AuthenticatedAppEstoqueImportarPdfRoute: typeof AuthenticatedAppEstoqueImportarPdfRoute
   AuthenticatedAppEstoqueNovoRoute: typeof AuthenticatedAppEstoqueNovoRoute
   AuthenticatedAppReservasIdRoute: typeof AuthenticatedAppReservasIdRoute
   AuthenticatedAppVendasIdRoute: typeof AuthenticatedAppVendasIdRoute
+  AuthenticatedAppVendasImportarPdfRoute: typeof AuthenticatedAppVendasImportarPdfRoute
   AuthenticatedAppVendasNovaRoute: typeof AuthenticatedAppVendasNovaRoute
   AuthenticatedAppEstoqueIndexRoute: typeof AuthenticatedAppEstoqueIndexRoute
   AuthenticatedAppFinanceiroCrediarioIdRoute: typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -663,9 +705,13 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppVendasRoute: AuthenticatedAppVendasRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppEstoqueIdRoute: AuthenticatedAppEstoqueIdRoute,
+  AuthenticatedAppEstoqueImportarPdfRoute:
+    AuthenticatedAppEstoqueImportarPdfRoute,
   AuthenticatedAppEstoqueNovoRoute: AuthenticatedAppEstoqueNovoRoute,
   AuthenticatedAppReservasIdRoute: AuthenticatedAppReservasIdRoute,
   AuthenticatedAppVendasIdRoute: AuthenticatedAppVendasIdRoute,
+  AuthenticatedAppVendasImportarPdfRoute:
+    AuthenticatedAppVendasImportarPdfRoute,
   AuthenticatedAppVendasNovaRoute: AuthenticatedAppVendasNovaRoute,
   AuthenticatedAppEstoqueIndexRoute: AuthenticatedAppEstoqueIndexRoute,
   AuthenticatedAppFinanceiroCrediarioIdRoute:

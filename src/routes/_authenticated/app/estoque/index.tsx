@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Plus, Search, Smartphone, ImageOff } from "lucide-react";
+import { Plus, Search, Smartphone, ImageOff, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { STATUS_LABEL, STATUS_ORDER, STATUS_VARIANT, STORAGE_OPTIONS, daysInStock } from "@/lib/devices";
@@ -77,7 +77,7 @@ function Estoque() {
       <PageHeader
         title="Estoque"
         subtitle="Aparelhos controlados por unidade e acessórios por quantidade."
-        actions={perms.manageInventory && <Button asChild><Link to="/app/estoque/novo"><Plus className="mr-1 h-4 w-4" />Cadastrar aparelho</Link></Button>}
+        actions={perms.manageInventory && <><Button asChild variant="outline"><Link to="/app/estoque/importar-pdf"><FileText className="mr-1 h-4 w-4" />Importar PDF</Link></Button><Button asChild><Link to="/app/estoque/novo"><Plus className="mr-1 h-4 w-4" />Cadastrar aparelho</Link></Button></>}
       />
       <Tabs defaultValue="aparelhos">
         <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>

@@ -3762,6 +3762,14 @@ export type Database = {
         Args: { _kind: string; _payment_id: string; _reason: string }
         Returns: undefined
       }
+      stock_pdf_import: {
+        Args: { _client_token: string; _file: Json; _rows: Json; _store_id: string }
+        Returns: Json
+      }
+      stock_pdf_preview: {
+        Args: { _file_sha256: string; _rows: Json; _store_id: string }
+        Returns: Json
+      }
       set_device_reservation: {
         Args: { _device_id: string; _note?: string; _reserve: boolean }
         Returns: undefined
