@@ -51,6 +51,17 @@ function Estoque() {
     },
   });
 
+  // Contagem das abas: aparelhos em estoque (sem vendidos, devolvidos ou excluídos) e acessórios ativos.
+  const inStock = (data ?? []).filter((d) => !d.archived_at && !["vendido", "devolvido_fornecedor", "devolvido_cliente"].includes(d.status)).length;
+  const { data: accCount } = useQuery({
+    queryKey: ["accessories-count", store.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("accessories").select("quantity, archived, archived_at").eq("store_id", store.id);
+      const active = (data ?? []).filter((a) => !a.archived && !a.archived_at);
+      return { items: active.length, units: active.reduce((t, a) => t + (a.quantity ?? 0), 0) };
+    },
+  });
+
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (data ?? []).filter((d) => {
@@ -80,7 +91,7 @@ function Estoque() {
         actions={perms.manageInventory && <><Button asChild variant="outline"><Link to="/app/estoque/importar-pdf"><FileText className="mr-1 h-4 w-4" />Importar PDF</Link></Button><Button asChild><Link to="/app/estoque/novo"><Plus className="mr-1 h-4 w-4" />Cadastrar aparelho</Link></Button></>}
       />
       <Tabs defaultValue="aparelhos">
-        <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
+        <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos{data ? ` (${inStock})` : ""}</TabsTrigger><TabsTrigger value="acessorios">Acessórios{accCount ? ` (${accCount.items} · ${accCount.units} un.)` : ""}</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
         <TabsContent value="aparelhos" className="mt-4">
           <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto]">
             <div className="relative">

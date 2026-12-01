@@ -56,6 +56,7 @@ export function AccessoriesPanel() {
     if (error) { toast.error(error.message); return; }
     setName(""); setQty("1"); setPrice(""); setCost("");
     qc.invalidateQueries({ queryKey: ["accessories", store.id] });
+    qc.invalidateQueries({ queryKey: ["accessories-count", store.id] });
   }
 
   return (

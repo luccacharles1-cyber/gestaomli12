@@ -274,6 +274,13 @@
       "when": 1796420000000,
       "tag": "0038_lucro_mercado_phone",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796430000000,
+      "tag": "0039_restaurar_acessorio_importacao",
+      "breakpoints": true
     }
   ]
 }

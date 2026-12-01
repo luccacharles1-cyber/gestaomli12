@@ -802,7 +802,7 @@ export const STOCK_FIELDS: Array<{ field: StockField; label: string; words: stri
     words: ["preco", "preço", "valor de venda", "venda", "valor"],
   },
   { field: "battery", label: "Saúde da bateria", words: ["bateria", "saude", "saúde", "bat"] },
-  { field: "mp_id", label: "Id do Mercado Phone", words: ["id"] },
+  { field: "mp_id", label: "Id do Mercado Phone", words: ["id", "cod."] },
   { field: "supplier", label: "Fornecedor", words: ["fornecedor"] },
 ];
 
@@ -1010,7 +1010,11 @@ export function stockFromTable(table: Table, map: Partial<Record<StockField, num
     const imeiCell = cell(row, map, "imei").replace(/\D/g, "");
     const imei = imeiCell || p.imei;
     const serial = (cell(row, map, "serial").toUpperCase() || p.serial) ?? null;
-    const qtyRaw = cell(row, map, "quantity").replace(/\./g, "").replace(",", ".");
+    // "Padrão MP" junta quantidade e data de entrada na mesma coluna ("14 25/11/2026"): vale o número inicial.
+    const qtyRaw = cell(row, map, "quantity")
+      .replace(/\s+\d{2}\/\d{2}\/\d{4}.*$/, "")
+      .replace(/\./g, "")
+      .replace(",", ".");
     const quantity = qtyRaw && /^-?\d+(\.0+)?$/.test(qtyRaw) ? Number(qtyRaw) : null;
     const U = key(`${type} ${description}`);
     const looksDevice = !!imei || !!serial || p.kind === "aparelho";
