@@ -80,7 +80,10 @@ export function AccessoriesPanel() {
               <div className="min-w-0">
                 <p className="break-words font-medium">{a.name}{a.archived ? " · Excluído" : ""}</p>
                 {a.category && <p className="text-xs text-muted-foreground">{a.category}</p>}
-                <p className="text-xs text-muted-foreground">{a.sale_price != null ? formatBRL(a.sale_price) : "Preço pendente"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {a.sale_price != null ? formatBRL(a.sale_price) : "Preço pendente"}
+                  {perms.viewCosts && ` · Custo: ${a.unitCost != null ? formatBRL(a.unitCost) : "não informado"}`}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-10 text-center font-semibold">{a.quantity}</span>

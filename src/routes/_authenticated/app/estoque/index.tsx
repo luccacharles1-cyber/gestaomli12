@@ -37,17 +37,22 @@ function Estoque() {
   const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => mpStatus({ data: { storeId: store.id } }) });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["devices", store.id],
+    queryKey: ["devices", store.id, perms.viewCosts],
     queryFn: async () => {
-      const [{ data: devices, error }, { data: photos }] = await Promise.all([
+      const [{ data: devices, error }, { data: photos }, { data: costs }] = await Promise.all([
         supabase.from("devices").select("*").eq("store_id", store.id).order("created_at", { ascending: false }),
         supabase.from("device_photos").select("device_id, path, position").eq("store_id", store.id).order("position"),
+        // Custo (mesmo valor do "Valor custo" do Mercado Phone) só para quem vê custos.
+        perms.viewCosts
+          ? supabase.from("device_costs").select("device_id, total_cost").eq("store_id", store.id)
+          : Promise.resolve({ data: [] as Array<{ device_id: string; total_cost: number | null }> }),
       ]);
+      const costOf = new Map((costs ?? []).map((c) => [c.device_id, c.total_cost]));
       if (error) throw error;
       const main = new Map<string, string>();
       for (const p of photos ?? []) if (!main.has(p.device_id)) main.set(p.device_id, p.path);
       const urls = await signedUrls([...main.values()]);
-      return (devices ?? []).map((d) => ({ ...d, photoUrl: main.has(d.id) ? urls[main.get(d.id)!] : null }));
+      return (devices ?? []).map((d) => ({ ...d, photoUrl: main.has(d.id) ? urls[main.get(d.id)!] : null, cost: costOf.get(d.id) ?? null }));
     },
   });
 
@@ -136,6 +141,9 @@ function Estoque() {
                       <p className="font-display font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
                       <p className="text-xs text-muted-foreground">{daysInStock(d.acquired_at, d.created_at)} dias</p>
                     </div>
+                    {perms.viewCosts && (
+                      <p className="text-xs text-muted-foreground">Custo: {d.cost != null ? formatBRL(d.cost) : "não informado"}</p>
+                    )}
                   </div>
                 </Link>
                 {/* Ações (Excluir cadastro / Arquivar / Desarquivar) fora do link, para não abrir a ficha ao clicar. */}
