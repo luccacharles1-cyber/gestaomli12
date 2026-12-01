@@ -171,16 +171,16 @@ function DevicePage() {
             </div>
             <div className="flex flex-wrap gap-1">
               <Badge variant="secondary" className={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>
-              {d.archived_at && <Badge variant="outline">Arquivado em {formatDate(d.archived_at)}</Badge>}
+              {d.archived_at && <Badge variant="outline">Excluído do estoque em {formatDate(d.archived_at)}</Badge>}
             </div>
           </div>
           <p className="font-display text-3xl font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
           <div className="flex flex-wrap gap-2">
             <ShareDialog device={d} photos={data.photos} />
-            {perms.registerSales && (d.status === "disponivel" || d.status === "reservado") && (
+            {perms.registerSales && !d.archived_at && (d.status === "disponivel" || d.status === "reservado") && (
               <Button asChild><Link to="/app/vendas/nova" search={{ device: d.id }}><ShoppingCart className="mr-1 h-4 w-4" />Vender</Link></Button>
             )}
-            {perms.registerSales && d.status === "disponivel" && (
+            {perms.registerSales && !d.archived_at && d.status === "disponivel" && (
               <Button variant="outline" onClick={() => reserve(true)}><BookmarkPlus className="mr-1 h-4 w-4" />Reservar</Button>
             )}
             {perms.registerSales && d.status === "reservado" && (

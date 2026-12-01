@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Archive, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { BUCKET } from "@/lib/storage";
 import { STATUS_LABEL, type DeviceStatus } from "@/lib/devices";
@@ -35,17 +35,19 @@ export type StockEligibility = {
   status: DeviceStatus | null;
   archived: boolean;
   quantity: number | null;
-  can_delete: boolean;
+  /** true: cadastro isolado, apagado de vez; false: item com histórico, sai do estoque e o histórico fica. */
+  hard_delete: boolean;
+  /** Por que o item tem histórico (quando não é apagado de vez). */
+  history: string | null;
+  /** Impede excluir agora (ex.: aparelho reservado). */
   delete_block: string | null;
-  can_archive: boolean;
-  archive_block: string | null;
   can_unarchive: boolean;
 };
 
 const TITLE: Record<StockAction, string> = {
-  delete: "Excluir cadastro",
-  archive: "Arquivar",
-  unarchive: "Desarquivar",
+  delete: "Excluir",
+  archive: "Excluir",
+  unarchive: "Restaurar",
 };
 
 export function useStockEligibility(kind: StockKind, id: string, enabled: boolean) {
@@ -61,7 +63,7 @@ export function useStockEligibility(kind: StockKind, id: string, enabled: boolea
   });
 }
 
-/** Itens do menu conforme as regras: excluir só o que é isolado; arquivar o que precisa manter o histórico. */
+/** Menu: "Excluir" (ou "Restaurar" para itens já excluídos, no filtro Excluídos). */
 export function StockMenuItems({
   e,
   onPick,
@@ -74,18 +76,13 @@ export function StockMenuItems({
     return (
       <DropdownMenuItem onSelect={() => onPick("unarchive")}>
         <RotateCcw />
-        Desarquivar
+        Restaurar
       </DropdownMenuItem>
     );
-  return e.can_delete ? (
+  return (
     <DropdownMenuItem onSelect={() => onPick("delete")}>
       <Trash2 />
-      Excluir cadastro
-    </DropdownMenuItem>
-  ) : (
-    <DropdownMenuItem onSelect={() => onPick("archive")}>
-      <Archive />
-      Arquivar
+      Excluir
     </DropdownMenuItem>
   );
 }
@@ -110,17 +107,11 @@ export function StockItemDialog({
   const block =
     !e || !action
       ? null
-      : action === "delete"
-        ? e.can_delete
+      : action === "unarchive"
+        ? e.can_unarchive
           ? null
-          : e.delete_block
-        : action === "archive"
-          ? e.can_archive
-            ? null
-            : e.archive_block
-          : e.can_unarchive
-            ? null
-            : "Este item não está arquivado.";
+          : "Este item não foi excluído."
+        : e.delete_block;
 
   async function confirm() {
     if (!action || busy) return;
@@ -167,11 +158,13 @@ export function StockItemDialog({
         <DialogHeader>
           <DialogTitle>{action ? TITLE[action] : ""}</DialogTitle>
           <DialogDescription>
-            {action === "delete"
-              ? "Remove de vez um cadastro feito por engano. Não gera venda, estorno nem caixa."
-              : action === "archive"
-                ? "Tira o item das listas e do PDV. Status, saldo, histórico e vínculos com vendas e devoluções continuam guardados."
-                : "Volta o item às listas com o mesmo status e saldo de antes. Nada volta à venda sozinho."}
+            {action === "unarchive"
+              ? "Volta o item ao estoque com o mesmo status e saldo de antes."
+              : !e
+                ? "Conferindo o item…"
+                : e.hard_delete
+                  ? "Apaga o cadastro de vez. Não gera venda, estorno nem caixa."
+                  : `${e.history ?? ""} O item sai do estoque, das listas, do PDV e do Início; as vendas ligadas a ele continuam em Vendas e nos relatórios, sem mexer no caixa. Dá para restaurar no filtro Excluídos.`}
           </DialogDescription>
         </DialogHeader>
         {isFetching && !e ? (

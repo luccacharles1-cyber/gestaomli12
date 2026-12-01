@@ -61,7 +61,8 @@ function Dashboard() {
       ]);
       const costMap = new Map((costs.data ?? []).map((c) => [c.device_id, c.total_cost]));
       const accMap = new Map((accCosts.data ?? []).map((c) => [c.accessory_id, c.unit_cost]));
-      const devs = devices.data ?? [];
+      // Aparelhos excluídos do estoque (archived_at) não contam no estoque nem nas pendências.
+      const devs = (devices.data ?? []).filter((d) => !d.archived_at);
       const withPhoto = new Set((photos.data ?? []).map((p) => p.device_id));
       return {
         capital: perms.viewCosts
