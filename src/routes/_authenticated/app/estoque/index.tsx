@@ -76,7 +76,7 @@ function Estoque() {
         actions={perms.manageInventory && <Button asChild><Link to="/app/estoque/novo"><Plus className="mr-1 h-4 w-4" />Cadastrar aparelho</Link></Button>}
       />
       <Tabs defaultValue="aparelhos">
-        <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger>{mp?.connected && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
+        <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos</TabsTrigger><TabsTrigger value="acessorios">Acessórios</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
         <TabsContent value="aparelhos" className="mt-4">
           <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto]">
             <div className="relative">
@@ -117,7 +117,7 @@ function Estoque() {
                       {[d.color, d.condition === "novo" ? "Novo" : "Seminovo", d.battery_health != null ? `Bateria ${d.battery_health}%` : null].filter(Boolean).join(" · ")}
                     </p>
                     <div className="flex items-center justify-between">
-                      <p className="font-display font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Sem preço"}</p>
+                      <p className="font-display font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
                       <p className="text-xs text-muted-foreground">{daysInStock(d.acquired_at, d.created_at)} dias</p>
                     </div>
                   </div>
@@ -127,7 +127,7 @@ function Estoque() {
           )}
         </TabsContent>
         <TabsContent value="acessorios" className="mt-4"><AccessoriesPanel /></TabsContent>
-        {mp?.connected && <TabsContent value="mercado-phone" className="mt-4"><MercadoPhoneStock /></TabsContent>}
+        {(mp?.connected || mp?.migrated) && <TabsContent value="mercado-phone" className="mt-4"><MercadoPhoneStock queryEnabled={!!mp?.stockQueryEnabled} /></TabsContent>}
       </Tabs>
     </div>
   );

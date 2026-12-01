@@ -296,12 +296,12 @@ function NovaVenda() {
           {itemSearch.trim() && (
             <ul className="mt-2 divide-y rounded-lg border">
               {available.length === 0 && availableProducts.length === 0 && <li className="p-3 text-sm text-muted-foreground">Nenhum item com saldo disponível encontrado.</li>}
-              {availableProducts.map(p => <li key={p.id}><Button type="button" variant="ghost" className="flex h-auto w-full justify-between gap-2 whitespace-normal rounded-none p-3 text-left" onClick={() => {setProducts(prev => [...prev, {product:p, quantity:"1", priceCents:toCents(p.sale_price)}]); setItemSearch("");}} disabled={p.sale_price == null || p.sale_price <= 0}><span className="min-w-0 break-words">{p.name}<span className="block text-xs text-muted-foreground">Saldo disponível: {p.quantity}</span></span><span className="shrink-0">{p.sale_price != null ? formatCents(toCents(p.sale_price)) : "Sem preço de venda"}</span></Button></li>)}
+              {availableProducts.map(p => <li key={p.id}><Button type="button" variant="ghost" className="flex h-auto w-full justify-between gap-2 whitespace-normal rounded-none p-3 text-left" onClick={() => {setProducts(prev => [...prev, {product:p, quantity:"1", priceCents:toCents(p.sale_price)}]); setItemSearch("");}} disabled={p.sale_price == null || p.sale_price <= 0}><span className="min-w-0 break-words">{p.name}<span className="block text-xs text-muted-foreground">Saldo disponível: {p.quantity}</span></span><span className="shrink-0">{p.sale_price != null ? formatCents(toCents(p.sale_price)) : "Preço pendente · defina em Estoque"}</span></Button></li>)}
               {available.map((d) => (
                 <li key={d.id}>
                   <Button variant="ghost" type="button" className="flex h-auto w-full items-center justify-between gap-2 whitespace-normal rounded-none p-3 text-left text-sm" onClick={() => { setItems((p) => [...p, { device: d, priceCents: toCents(d.sale_price) }]); setItemSearch(""); }}>
                     <span>{d.model} {d.storage} {d.color && `· ${d.color}`} <Badge variant="secondary" className="ml-1">{STATUS_LABEL[d.status]}</Badge></span>
-                    <span className="font-medium">{d.sale_price != null ? formatCents(toCents(d.sale_price)) : "Sem preço"}</span>
+                    <span className="font-medium">{d.sale_price != null ? formatCents(toCents(d.sale_price)) : "Preço pendente · informe o preço"}</span>
                   </Button>
                 </li>
               ))}

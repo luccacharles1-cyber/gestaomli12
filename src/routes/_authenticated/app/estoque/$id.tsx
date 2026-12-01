@@ -170,7 +170,7 @@ function DevicePage() {
             </div>
             <Badge variant="secondary" className={STATUS_VARIANT[d.status]}>{STATUS_LABEL[d.status]}</Badge>
           </div>
-          <p className="font-display text-3xl font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Sem preço"}</p>
+          <p className="font-display text-3xl font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
           <div className="flex flex-wrap gap-2">
             <ShareDialog device={d} photos={data.photos} />
             {perms.registerSales && (d.status === "disponivel" || d.status === "reservado") && (

@@ -2648,6 +2648,161 @@ export type Database = {
           },
         ]
       }
+      stock_migration_batches: {
+        Row: {
+          applied_at: string | null
+          applied_by: string | null
+          approved_at: string | null
+          approved_by: string | null
+          client_token: string
+          concluded_at: string | null
+          concluded_by: string | null
+          created_at: string
+          created_by: string
+          decisions: Json
+          fetched_at: string
+          id: string
+          plan: Json
+          result: Json | null
+          source: string
+          source_hash: string
+          status: string
+          store_id: string
+          summary: Json
+        }
+        Insert: {
+          applied_at?: string | null
+          applied_by?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          client_token: string
+          concluded_at?: string | null
+          concluded_by?: string | null
+          created_at?: string
+          created_by: string
+          decisions?: Json
+          fetched_at: string
+          id?: string
+          plan: Json
+          result?: Json | null
+          source?: string
+          source_hash: string
+          status?: string
+          store_id: string
+          summary: Json
+        }
+        Update: {
+          applied_at?: string | null
+          applied_by?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          client_token?: string
+          concluded_at?: string | null
+          concluded_by?: string | null
+          created_at?: string
+          created_by?: string
+          decisions?: Json
+          fetched_at?: string
+          id?: string
+          plan?: Json
+          result?: Json | null
+          source?: string
+          source_hash?: string
+          status?: string
+          store_id?: string
+          summary?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_migration_batches_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_migration_settings: {
+        Row: {
+          migrated_batch_id: string | null
+          stock_query_enabled: boolean
+          store_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          migrated_batch_id?: string | null
+          stock_query_enabled?: boolean
+          store_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          migrated_batch_id?: string | null
+          stock_query_enabled?: boolean
+          store_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_migration_settings_migrated_batch_id_fkey"
+            columns: ["migrated_batch_id"]
+            isOneToOne: false
+            referencedRelation: "stock_migration_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_migration_settings_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: true
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_migration_snapshots: {
+        Row: {
+          batch_id: string
+          created_at: string
+          id: string
+          kind: string
+          payload: Json
+          store_id: string
+        }
+        Insert: {
+          batch_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          payload: Json
+          store_id: string
+        }
+        Update: {
+          batch_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          payload?: Json
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_migration_snapshots_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "stock_migration_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_migration_snapshots_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       store_card_settings: {
         Row: {
           fee_pct: number
@@ -3335,6 +3490,31 @@ export type Database = {
           _reason: string
           _role: Database["public"]["Enums"]["store_role"]
         }
+        Returns: undefined
+      }
+      stock_migration_apply: {
+        Args: { _batch_id: string; _source: Json; _source_hash: string }
+        Returns: Json
+      }
+      stock_migration_approve: {
+        Args: { _batch_id: string; _decisions: Json }
+        Returns: undefined
+      }
+      stock_migration_conclude: { Args: { _batch_id: string }; Returns: undefined }
+      stock_migration_save_preview: {
+        Args: {
+          _client_token: string
+          _fetched_at: string
+          _plan: Json
+          _source: Json
+          _source_hash: string
+          _store_id: string
+          _summary: Json
+        }
+        Returns: string
+      }
+      stock_migration_set_stock_query: {
+        Args: { _enabled: boolean; _store_id: string }
         Returns: undefined
       }
       store_access_ok: { Args: { _store_id: string }; Returns: boolean }

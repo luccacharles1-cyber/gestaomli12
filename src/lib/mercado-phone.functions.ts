@@ -13,6 +13,12 @@ function linkedStore(storeId: string) {
   return { unitId: process.env["MERCADO_PHONE_UNIT_ID"] || undefined };
 }
 
+/** Depois da virada do estoque, o dono pode desligar a consulta de estoque ao Mercado Phone desta loja. */
+async function stockQueryEnabled(db: any, storeId: string): Promise<boolean> {
+  const r = await db.from("stock_migration_settings").select("stock_query_enabled").eq("store_id", storeId).maybeSingle();
+  return r.data?.stock_query_enabled ?? true;
+}
+
 async function requireMember(db: any, storeId: string) {
   const r = await db.rpc("is_store_member", { _store_id: storeId });
   if (r.error || !r.data) throw new Error("Sem acesso a esta loja.");
@@ -54,7 +60,10 @@ export const mercadoPhoneStatus = createServerFn({ method: "POST" }).middleware(
   .inputValidator(z.object({ storeId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
     await requireMember(context.supabase, data.storeId);
-    return { connected: Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId };
+    const connected = Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId;
+    const st = await (context.supabase as any).from("stock_migration_settings").select("stock_query_enabled, migrated_batch_id").eq("store_id", data.storeId).maybeSingle();
+    // `migrated`: a aba continua visível para o relatório da migração mesmo sem a integração ligada.
+    return { connected, stockQueryEnabled: connected && (st.data?.stock_query_enabled ?? true), migrated: Boolean(st.data?.migrated_batch_id) };
   });
 
 /** Estoque completo (todas as páginas) do Mercado Phone, somente leitura, com cache de 60 s no servidor. */
@@ -63,6 +72,7 @@ export const mercadoPhoneInventoryAll = createServerFn({ method: "POST" }).middl
   .handler(async ({ data, context }) => {
     await requireMember(context.supabase, data.storeId);
     const { unitId } = linkedStore(data.storeId);
+    if (!(await stockQueryEnabled(context.supabase, data.storeId))) throw new Error("A consulta de estoque ao Mercado Phone foi desligada nesta loja depois da migração.");
     const { inventoryAll, withoutCost } = await import("./mercado-phone.server");
     // Custo só para quem já tem a permissão de ver custos no Gestão MLI (mesma regra de device_costs).
     const perm = await context.supabase.rpc("has_store_permission", { _store_id: data.storeId, _perm: "view_costs" });
@@ -88,7 +98,8 @@ export const mercadoPhoneCheckDevices = createServerFn({ method: "POST" }).middl
   .inputValidator(z.object({ storeId: z.string().uuid(), deviceIds: z.array(z.string().uuid()).max(50) }))
   .handler(async ({ data, context }) => {
     await requireMember(context.supabase, data.storeId);
-    const connected = Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId;
+    // Depois da virada com a consulta desligada, o PDV usa só o estoque nativo.
+    const connected = Boolean(process.env["MERCADO_PHONE_API_KEY"]) && process.env["MERCADO_PHONE_STORE_ID"] === data.storeId && (await stockQueryEnabled(context.supabase, data.storeId));
     const { salesEnabled, inventoryAll } = await import("./mercado-phone.server");
     if (!connected || !data.deviceIds.length) return { connected, salesEnabled: salesEnabled(), results: [], error: null as string | null };
     const { unitId } = linkedStore(data.storeId);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { useStore } from "@/lib/store-context";
 import { mercadoPhoneInventoryAll } from "@/lib/mercado-phone.functions";
+import { StockMigration } from "@/components/app/StockMigration";
 import { formatBRL } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ const n = (v: number) => v.toLocaleString("pt-BR");
  * por 60 s; a tela não consulta de novo ao focar a janela nem ao digitar (busca e filtros são locais) e,
  * depois de um 429, espera o tempo informado pela API antes de permitir outra consulta.
  */
-export function MercadoPhoneStock() {
+export function MercadoPhoneStock({ queryEnabled = true }: { queryEnabled?: boolean }) {
   const { store } = useStore();
   const qc = useQueryClient();
   const fetchAll = useServerFn(mercadoPhoneInventoryAll);
@@ -43,8 +44,8 @@ export function MercadoPhoneStock() {
     if (r.retryAfter) setBlockedUntil(Date.now() + r.retryAfter * 1000);
     return r;
   };
-  const stock = useQuery({ queryKey: ["mercado-phone", store.id, "estoque"], queryFn: load(false), ...opts });
-  const zero = useQuery({ queryKey: ["mercado-phone", store.id, "zerados"], queryFn: load(true), enabled: zeroed, ...opts });
+  const stock = useQuery({ queryKey: ["mercado-phone", store.id, "estoque"], queryFn: load(false), enabled: queryEnabled, ...opts });
+  const zero = useQuery({ queryKey: ["mercado-phone", store.id, "zerados"], queryFn: load(true), enabled: queryEnabled && zeroed, ...opts });
 
   const wait = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
   useEffect(() => {
@@ -79,8 +80,18 @@ export function MercadoPhoneStock() {
   const showCost = results.length > 0 && results.every((r) => r.costIncluded);
   const withPrice = filtered.filter((i) => i.precoVenda != null).length;
 
+  if (!queryEnabled) {
+    return (
+      <div className="space-y-4">
+        <StockMigration />
+        <p className="text-sm text-muted-foreground">A consulta de estoque ao Mercado Phone está desligada nesta loja. O estoque oficial está em Aparelhos e Acessórios.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
+      <StockMigration />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl text-sm text-muted-foreground">
           Estoque da loja no Mercado Phone. <Badge variant="secondary">Somente leitura</Badge> Nada aqui altera o Mercado Phone nem o estoque do Gestão MLI; o custo só aparece para quem tem permissão de ver custos.

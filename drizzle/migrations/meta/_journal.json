@@ -218,6 +218,13 @@
       "when": 1796227540208,
       "tag": "0030_crm_lead_automatico",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796227541208,
+      "tag": "0031_migracao_estoque_mercado_phone",
+      "breakpoints": true
     }
   ]
 }
