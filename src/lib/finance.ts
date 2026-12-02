@@ -139,3 +139,38 @@ export function addDaysISO(iso: string, days: number): string {
   const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + days));
   return d.toISOString().slice(0, 10);
 }
+
+export type PendingInstallment = {
+  id: string; contractId: string; number: number; dueDate: string;
+  amountCents: number; paidCents: number; balanceCents: number; overdue: boolean;
+};
+
+/**
+ * Parcelas pendentes do crediário: só contratos ativos e parcelas em aberto/parcial com saldo.
+ * A parcial conta como uma pendência e entra só com o que falta; pagas e canceladas ficam fora.
+ */
+export function pendingInstallments(
+  contracts: Array<{ id: string; status: string }>,
+  installments: Array<{ id: string; contract_id: string; number: number; due_date: string; amount: number | string; paid_amount: number | string; status: string }>,
+  today: string,
+  cents: (v: number | string | null) => number,
+) {
+  const active = new Set(contracts.filter((c) => c.status === "ativo").map((c) => c.id));
+  const items: PendingInstallment[] = installments
+    .filter((i) => active.has(i.contract_id) && (i.status === "aberto" || i.status === "parcial"))
+    .map((i) => {
+      const amountCents = cents(i.amount), paidCents = cents(i.paid_amount);
+      return { id: i.id, contractId: i.contract_id, number: i.number, dueDate: i.due_date, amountCents, paidCents, balanceCents: amountCents - paidCents, overdue: i.due_date < today };
+    })
+    .filter((i) => i.balanceCents > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.number - b.number);
+  const overdue = items.filter((i) => i.overdue);
+  return {
+    items,
+    count: items.length,
+    overdueCount: overdue.length,
+    upcomingCount: items.length - overdue.length,
+    balanceCents: items.reduce((a, i) => a + i.balanceCents, 0),
+    overdueCents: overdue.reduce((a, i) => a + i.balanceCents, 0),
+  };
+}

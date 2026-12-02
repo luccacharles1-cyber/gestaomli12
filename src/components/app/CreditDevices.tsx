@@ -24,33 +24,39 @@ type Row = {
   id: string; device_id: string; op_status: CreditDeviceOp; mdm_state: MdmState; mdm_source: string | null; mdm_confirmed_at: string | null;
   contract_id: string | null; notes: string | null; created_at: string; updated_at: string;
   devices: DeviceInfo | null;
-  credit_contracts: { id: string; clients: { name: string } | null; sales: { receipt_number: number | null } | null } | null;
+  credit_contracts: { id: string; status: string; clients: { name: string } | null; sales: { receipt_number: number | null } | null } | null;
 };
 
-const FILTERS: CreditDeviceFilter[] = ["todos", "em_analise", "liberado", "vendido", "bloqueado"];
-const opClass = (s: CreditDeviceOp) => s === "liberado" ? "bg-success/15 text-success" : s === "vendido" ? "" : s === "encerrado" ? "opacity-60" : "bg-gold-soft";
-const deviceName = (d: DeviceInfo | null) => d ? [d.model, d.storage, d.color].filter(Boolean).join(" · ") : "Aparelho removido do estoque";
-
-/** Visão "Aparelhos" dentro de Financeiro → Crediário. */
-export function CreditDevices() {
+/** Aparelhos da operação de crediário da loja ativa (mesma consulta da aba Aparelhos e do painel de Contratos). */
+export function useCreditDeviceRows() {
   const { store, perms } = useStore();
-  const qc = useQueryClient();
-  const [filter, setFilter] = useState<CreditDeviceFilter>("todos");
-  const [q, setQ] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
-  const [detail, setDetail] = useState<Row | null>(null);
-  const [showMissing, setShowMissing] = useState(false);
-  const key = ["credit-devices", store.id];
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: key, enabled: perms.viewFinance,
+  return useQuery({
+    queryKey: ["credit-devices", store.id], enabled: perms.viewFinance,
     queryFn: async () => {
       const r = await supabase.from("credit_devices")
-        .select("*, devices(id, model, storage, color, imei1, serial_number, status), credit_contracts(id, clients(name), sales(receipt_number))")
+        .select("*, devices(id, model, storage, color, imei1, serial_number, status), credit_contracts(id, status, clients(name), sales(receipt_number))")
         .eq("store_id", store.id).order("updated_at", { ascending: false });
       if (r.error) throw r.error;
       return (r.data ?? []) as unknown as Row[];
     },
   });
+}
+
+const FILTERS: CreditDeviceFilter[] = ["todos", "estoque", "em_analise", "liberado", "vendido", "bloqueado"];
+const opClass = (s: CreditDeviceOp) => s === "liberado" ? "bg-success/15 text-success" : s === "vendido" ? "" : s === "encerrado" ? "opacity-60" : "bg-gold-soft";
+const deviceName = (d: DeviceInfo | null) => d ? [d.model, d.storage, d.color].filter(Boolean).join(" · ") : "Aparelho removido do estoque";
+
+/** Visão "Aparelhos" dentro de Financeiro → Crediário. */
+export function CreditDevices({ initialFilter = "todos" }: { initialFilter?: CreditDeviceFilter } = {}) {
+  const { store, perms } = useStore();
+  const qc = useQueryClient();
+  const [filter, setFilter] = useState<CreditDeviceFilter>(initialFilter);
+  const [q, setQ] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [detail, setDetail] = useState<Row | null>(null);
+  const [showMissing, setShowMissing] = useState(false);
+  const key = ["credit-devices", store.id];
+  const { data: rows = [], isLoading } = useCreditDeviceRows();
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f, rows.filter((r) => matchesFilter(r, f)).length])), [rows]);
   const list = rows.filter((r) => matchesFilter(r, filter) && matchesSearch(q, { model: r.devices?.model ?? null, imei: r.devices?.imei1 ?? null, client: r.credit_contracts?.clients?.name ?? null }));
   const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["credit-device-events"] }); };

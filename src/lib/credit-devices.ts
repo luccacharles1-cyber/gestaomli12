@@ -6,7 +6,7 @@
  */
 export type CreditDeviceOp = "em_analise" | "liberado" | "vendido" | "encerrado";
 export type MdmState = "nao_configurado" | "desconhecido" | "ativo" | "bloqueado";
-export type CreditDeviceFilter = "todos" | "em_analise" | "liberado" | "vendido" | "bloqueado";
+export type CreditDeviceFilter = "todos" | "estoque" | "em_analise" | "liberado" | "vendido" | "bloqueado";
 
 export const OP_STATUS_LABEL: Record<CreditDeviceOp, string> = {
   em_analise: "Em análise", liberado: "Liberado", vendido: "Vendido", encerrado: "Encerrado",
@@ -15,14 +15,34 @@ export const MDM_STATE_LABEL: Record<MdmState, string> = {
   nao_configurado: "MDM não configurado", desconhecido: "Sem confirmação", ativo: "Ativo (confirmado)", bloqueado: "Bloqueado (confirmado)",
 };
 export const FILTER_LABEL: Record<CreditDeviceFilter, string> = {
-  todos: "Todos", em_analise: "Em análise", liberado: "Liberados", vendido: "Vendidos", bloqueado: "Bloqueados",
+  todos: "Todos", estoque: "Parado em estoque", em_analise: "Em análise", liberado: "Liberados", vendido: "Vendidos", bloqueado: "Bloqueados",
 };
 export const EVENT_LABEL: Record<string, string> = {
   cadastrado: "Cadastrado no crediário", status: "Status alterado", vinculado_contrato: "Vinculado ao contrato",
   desvinculado_contrato: "Desvinculado do contrato", mdm_confirmacao: "Confirmação do MDM",
 };
 
-type Row = { op_status: string; mdm_state: string; mdm_source: string | null; mdm_confirmed_at: string | null };
+type Row = {
+  op_status: string; mdm_state: string; mdm_source: string | null; mdm_confirmed_at: string | null;
+  devices?: { status: string } | null; credit_contracts?: { status: string } | null;
+};
+
+/**
+ * Parado em estoque do crediário: cadastrado na operação (em análise ou liberado), aparelho ainda
+ * disponível no estoque e sem contrato ativo. Vendido, entregue ou já vinculado a contrato ativo fica fora.
+ */
+export function isParkedInStock(r: Row): boolean {
+  return (r.op_status === "em_analise" || r.op_status === "liberado")
+    && r.devices?.status === "disponivel"
+    && r.credit_contracts?.status !== "ativo";
+}
+
+/** Soma do custo de aquisição do que está parado em estoque; aparelhos sem custo ficam fora e são contados. */
+export function parkedStockValue(rows: Array<Row & { device_id: string }>, purchaseCost: Map<string, number | string | null>, cents: (v: number | string | null) => number) {
+  const parked = rows.filter(isParkedInStock);
+  const withCost = parked.filter((r) => purchaseCost.get(r.device_id) != null);
+  return { count: withCost.length, withoutCost: parked.length - withCost.length, totalCents: withCost.reduce((a, r) => a + cents(purchaseCost.get(r.device_id) ?? null), 0) };
+}
 
 /** "Bloqueado" só vale com confirmação do provedor; qualquer outra coisa não é bloqueio. */
 export function isConfirmedLocked(r: Row): boolean {
@@ -32,6 +52,7 @@ export function isConfirmedLocked(r: Row): boolean {
 export function matchesFilter(r: Row, f: CreditDeviceFilter): boolean {
   if (f === "todos") return true;
   if (f === "bloqueado") return isConfirmedLocked(r);
+  if (f === "estoque") return isParkedInStock(r);
   return r.op_status === f;
 }
 

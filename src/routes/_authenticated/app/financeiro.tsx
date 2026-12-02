@@ -8,7 +8,7 @@ import { useStore } from "@/lib/store-context";
 import { BUCKET } from "@/lib/storage";
 import {
   ACCOUNT_TYPE_LABEL, CONTRACT_STATUS_LABEL, ENTRY_STATUS_LABEL, INSTALLMENT_STATUS_LABEL,
-  CREDIT_FINANCIAL_LABEL, accountBalanceCents, addDaysISO, creditSummary, installmentStatus, type CreditContract, type CreditInstallment, type FinancialAccount, type FinancialCategory, type FinancialEntry,
+  CREDIT_FINANCIAL_LABEL, accountBalanceCents, addDaysISO, creditSummary, pendingInstallments, type CreditContract, type CreditInstallment, type FinancialAccount, type FinancialCategory, type FinancialEntry,
 } from "@/lib/finance";
 import { PAYMENT_LABEL } from "@/lib/sales";
 import { formatBRL, formatCents, parseBRLToCents, toCents } from "@/lib/money";
@@ -20,7 +20,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditDevices } from "@/components/app/CreditDevices";
+import { CreditDevices, useCreditDeviceRows } from "@/components/app/CreditDevices";
+import { parkedStockValue, type CreditDeviceFilter } from "@/lib/credit-devices";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -414,27 +415,51 @@ function ReverseDialog({ entry, onClose, onSaved }: { entry: EntryRow | null; on
 /* ---------------- Crediário ---------------- */
 
 function Crediario({ data }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]> }) {
+  const [tab, setTab] = useState("contratos");
+  const [devicesFilter, setDevicesFilter] = useState<CreditDeviceFilter>("todos");
   return (
-    <Tabs defaultValue="contratos">
+    <Tabs value={tab} onValueChange={(v) => { setTab(v); if (v === "aparelhos") setDevicesFilter("todos"); }}>
       <TabsList>
         <TabsTrigger value="contratos">Contratos</TabsTrigger>
         <TabsTrigger value="aparelhos">Aparelhos</TabsTrigger>
       </TabsList>
-      <TabsContent value="contratos" className="mt-4"><CrediarioContratos data={data} /></TabsContent>
-      <TabsContent value="aparelhos" className="mt-4"><CreditDevices /></TabsContent>
+      <TabsContent value="contratos" className="mt-4"><CrediarioContratos data={data} onOpenStock={() => { setDevicesFilter("estoque"); setTab("aparelhos"); }} /></TabsContent>
+      {/* key: ao abrir pelo card "Valor parado em estoque", a aba já vem filtrada nos itens do cálculo. */}
+      <TabsContent value="aparelhos" className="mt-4"><CreditDevices key={devicesFilter} initialFilter={devicesFilter} /></TabsContent>
     </Tabs>
   );
 }
 
-function CrediarioContratos({ data }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]> }) {
+function CrediarioContratos({ data, onOpenStock }: { data: NonNullable<ReturnType<typeof useFinanceData>["data"]>; onOpenStock: () => void }) {
+  const { store, perms } = useStore();
   const today = todayISO();
+  const [showPending, setShowPending] = useState(false);
   const [filter, setFilter] = useState<"todos" | "em_dia" | "em_atraso" | "quitado">("todos");
   const [q, setQ] = useState("");
 
   const active = data.contracts.filter((c) => c.status === "ativo");
   const instOf = (id: string) => data.installments.filter((i) => i.contract_id === id);
-  const totalReceber = active.reduce((a, c) => a + instOf(c.id).filter((i) => ["aberto", "parcial"].includes(i.status)).reduce((x, i) => x + toCents(i.amount) - toCents(i.paid_amount), 0), 0);
-  const vencido = active.reduce((a, c) => a + instOf(c.id).filter((i) => installmentStatus(i, today) === "vencido").reduce((x, i) => x + toCents(i.amount) - toCents(i.paid_amount), 0), 0);
+  // Saldo a receber e vencido: só o que falta das parcelas em aberto/parciais de contratos ativos
+  // (pagos, estornos refletidos em paid_amount/status, canceladas e quitadas ficam fora).
+  const pend = pendingInstallments(data.contracts, data.installments, today, toCents);
+  const totalReceber = pend.balanceCents;
+  const vencido = pend.overdueCents;
+  const contractOf = new Map(data.contracts.map((c) => [c.id, c]));
+
+  // Valor parado em estoque: custo de aquisição dos aparelhos do crediário ainda disponíveis (só quem vê custos).
+  const { data: creditRows = [] } = useCreditDeviceRows();
+  const parkedIds = creditRows.filter((r) => ["em_analise", "liberado"].includes(r.op_status)).map((r) => r.device_id);
+  const { data: costs } = useQuery({
+    queryKey: ["credit-parked-costs", store.id, parkedIds.join(",")],
+    enabled: perms.viewCosts,
+    queryFn: async () => {
+      if (!parkedIds.length) return new Map<string, number | null>();
+      const r = await supabase.from("device_costs").select("device_id, purchase_cost").eq("store_id", store.id).in("device_id", parkedIds);
+      if (r.error) throw r.error;
+      return new Map((r.data ?? []).map((c) => [c.device_id, c.purchase_cost as number | null]));
+    },
+  });
+  const parked = costs ? parkedStockValue(creditRows, costs, toCents) : null;
   const previstoMes = active.reduce((a, c) => a + instOf(c.id).filter((i) => ["aberto", "parcial"].includes(i.status) && i.due_date.slice(0, 7) === today.slice(0, 7)).reduce((x, i) => x + toCents(i.amount) - toCents(i.paid_amount), 0), 0);
   const recebidoMes = data.entries.filter((e) => e.contract_id && e.status === "pago" && e.paid_at?.slice(0, 7) === today.slice(0, 7)).reduce((a, e) => a + toCents(e.paid_amount), 0);
   const in7 = addDaysISO(today, 7);
@@ -448,6 +473,20 @@ function CrediarioContratos({ data }: { data: NonNullable<ReturnType<typeof useF
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ClickKpi
+          label="Parcelas pendentes" value={String(pend.count)} active={showPending} onClick={() => setShowPending((v) => !v)}
+          note={`${pend.upcomingCount} a vencer · ${pend.overdueCount} vencida(s) · toque para ${showPending ? "ocultar" : "ver"} a lista`}
+          danger={pend.overdueCount > 0}
+        />
+        {perms.viewCosts && (
+          <ClickKpi
+            label="Valor parado em estoque" value={parked ? formatCents(parked.totalCents) : "…"} onClick={onOpenStock}
+            note={parked ? `${parked.count} aparelho(s) do crediário disponíveis${parked.withoutCost ? ` · ${parked.withoutCost} sem custo informado (fora da soma)` : ""} · toque para ver` : undefined}
+          />
+        )}
+      </div>
+      {showPending && <PendingList items={pend.items} contractOf={contractOf} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Saldo total a receber" value={formatCents(totalReceber)} highlight />
         <Kpi label="Previsto neste mês" value={formatCents(previstoMes)} />
@@ -488,6 +527,47 @@ function CrediarioContratos({ data }: { data: NonNullable<ReturnType<typeof useF
         </table>
       </div>
 
+    </div>
+  );
+}
+
+function PendingList({ items, contractOf }: { items: ReturnType<typeof pendingInstallments>["items"]; contractOf: Map<string, ContractRow> }) {
+  if (!items.length) return <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Nenhuma parcela pendente nos contratos ativos.</p>;
+  const name = (id: string) => contractOf.get(id)?.clients?.name ?? "—";
+  const receipt = (id: string) => contractOf.get(id)?.sales?.receipt_number;
+  return (
+    <div className="rounded-xl border bg-card">
+      {/* Celular: um cartão por parcela. */}
+      <ul className="divide-y md:hidden">
+        {items.map((i) => (
+          <li key={i.id} className="p-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <Link to="/app/financeiro/crediario/$id" params={{ id: i.contractId }} className="truncate font-medium hover:underline">{name(i.contractId)}</Link>
+              <span className={`shrink-0 font-semibold ${i.overdue ? "text-destructive" : ""}`}>{formatCents(i.balanceCents)}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">Parcela {i.number}{receipt(i.contractId) ? ` · recibo nº ${receipt(i.contractId)}` : ""} · vence {formatDate(i.dueDate)}{i.overdue ? " · vencida" : ""}</p>
+            <p className="text-xs text-muted-foreground">Original {formatCents(i.amountCents)} · pago {formatCents(i.paidCents)}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="p-3">Cliente</th><th className="p-3">Contrato</th><th className="p-3">Parcela</th><th className="p-3">Vencimento</th><th className="p-3 text-right">Valor original</th><th className="p-3 text-right">Pago</th><th className="p-3 text-right">Saldo</th></tr></thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id} className="border-b last:border-0">
+                <td className="p-3 font-medium">{name(i.contractId)}</td>
+                <td className="p-3"><Link to="/app/financeiro/crediario/$id" params={{ id: i.contractId }} className="hover:underline">{receipt(i.contractId) ? `Recibo nº ${receipt(i.contractId)}` : "Abrir"}</Link></td>
+                <td className="p-3">{i.number}</td>
+                <td className={`p-3 ${i.overdue ? "text-destructive" : ""}`}>{formatDate(i.dueDate)}{i.overdue ? " · vencida" : ""}</td>
+                <td className="p-3 text-right">{formatCents(i.amountCents)}</td>
+                <td className="p-3 text-right">{formatCents(i.paidCents)}</td>
+                <td className="p-3 text-right font-medium">{formatCents(i.balanceCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -610,6 +690,16 @@ function Kpi({ label, value, note, highlight, danger }: { label: string; value: 
       <p className={`mt-1 font-display text-xl font-semibold ${danger ? "text-destructive" : ""}`}>{value}</p>
       {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
     </div>
+  );
+}
+
+function ClickKpi({ label, value, note, onClick, active, danger }: { label: string; value: string; note?: string | undefined; onClick: () => void; active?: boolean; danger?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-expanded={active} className={`rounded-xl border bg-card p-4 text-left transition-colors hover:border-gold/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "border-gold/60" : ""}`}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={`mt-1 font-display text-xl font-semibold ${danger ? "text-destructive" : ""}`}>{value}</p>
+      {note && <p className="mt-1 text-[11px] text-muted-foreground">{note}</p>}
+    </button>
   );
 }
 
