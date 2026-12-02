@@ -1980,6 +1980,24 @@ export type Database = {
           },
         ]
       }
+      historical_sale_item_costs: {
+        Row: {
+          item_id: string
+          store_id: string
+          unit_cost: number
+        }
+        Insert: {
+          item_id: string
+          store_id: string
+          unit_cost: number
+        }
+        Update: {
+          item_id?: string
+          store_id?: string
+          unit_cost?: number
+        }
+        Relationships: []
+      }
       historical_sale_profits: {
         Row: {
           historical_sale_id: string
