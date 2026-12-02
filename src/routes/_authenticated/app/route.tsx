@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Home, Boxes, ShoppingCart, Users, ClipboardCheck, Wallet, BarChart3, FileText, Truck, Settings, LogOut, Menu, Loader2,
-  MessageCircle, Bookmark,
+  MessageCircle, Bookmark, Store, ChevronDown, Check,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { StoreContext, permsFor, ROLE_LABEL, type StoreCtx } from "@/lib/store-context";
@@ -12,12 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
 import { accessBlocked, BILLING_LABEL } from "@/lib/platform";
 import { formatDate } from "@/lib/format";
 import { AccountMenu } from "@/components/app/AccountMenu";
+import { BrandLogo } from "@/components/app/BrandLogo";
+import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -145,14 +147,13 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
         </SheetContent>
       </Sheet>
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur lg:px-8">
-          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-card/90 px-3 backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
+          <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
             <Menu className="h-5 w-5" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-sm font-semibold">{ctx.store.name}</p>
-            <p className="truncate text-xs text-muted-foreground">{ROLE_LABEL[ctx.member.role]} · {ctx.email}</p>
-          </div>
+          <StoreSwitcher ctx={ctx} />
+          <ThemeToggle className="shrink-0" />
+          <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
           {ctx.member.role === "owner" && <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} />}
           <AccountMenu email={ctx.email} />
         </header>
@@ -175,7 +176,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link key={n.to} to={n.to} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", active ? "text-foreground" : "text-muted-foreground")}>
-              <n.icon className={cn("h-5 w-5", active && "text-gold")} />
+              <n.icon className={cn("h-5 w-5", active && "text-gold")} aria-hidden="true" />
               {n.label.split(" ")[0]}
             </Link>
           );
@@ -201,33 +202,23 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 px-5 py-5">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-sidebar-accent font-display text-sm font-bold text-gold">M</span>
-        <span className="font-display font-semibold text-sidebar-accent-foreground">MLI Gestão</span>
+      <div className="px-5 py-5">
+        <BrandLogo />
       </div>
-      {ctx.stores.length > 1 && (
-        <div className="px-4 pb-3">
-          <Select value={ctx.store.id} onValueChange={ctx.selectStore}>
-            <SelectTrigger className="border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {ctx.stores.map((s) => <SelectItem key={s.store.id} value={s.store.id}>{s.store.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu principal">
         {NAV.map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link
               key={n.to}
               to={n.to}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/60",
+                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/60",
               )}
             >
-              <n.icon className={cn("h-4 w-4", active ? "text-sidebar-primary" : "opacity-70")} />
+              <n.icon className={cn("h-[18px] w-[18px]", active ? "text-sidebar-primary" : "opacity-70")} aria-hidden="true" />
               {n.label}
             </Link>
           );
@@ -239,6 +230,43 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         </button>
       </div>
     </>
+  );
+}
+
+/** Loja ativa no cabeçalho; com mais de uma loja, abre a lista para trocar (mesmo selectStore de antes). */
+function StoreSwitcher({ ctx }: { ctx: StoreCtx }) {
+  const multi = ctx.stores.length > 1;
+  const body = (
+    <>
+      <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold sm:grid"><Store className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+      <span className="min-w-0 text-left">
+        <span className="flex items-center gap-1">
+          <span className="truncate font-display text-sm font-semibold uppercase tracking-wide">{ctx.store.name}</span>
+          {multi && <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">{ROLE_LABEL[ctx.member.role]} · {ctx.email}</span>
+      </span>
+    </>
+  );
+  if (!multi) return <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>;
+  return (
+    <div className="flex min-w-0 flex-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger className="flex min-w-0 max-w-full items-center gap-3 rounded-lg px-1 py-1 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Loja ativa: ${ctx.store.name}. Trocar de loja`}>
+          {body}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-2rem)]">
+          <DropdownMenuLabel>Trocar de loja</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {ctx.stores.map((s) => (
+            <DropdownMenuItem key={s.store.id} onSelect={() => ctx.selectStore(s.store.id)}>
+              <Check className={cn("h-4 w-4", s.store.id === ctx.store.id ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+              <span className="truncate">{s.store.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
