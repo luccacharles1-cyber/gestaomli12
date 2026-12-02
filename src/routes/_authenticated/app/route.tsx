@@ -170,7 +170,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           ) : <Outlet />}
         </main>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
         {MOBILE_NAV.map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
