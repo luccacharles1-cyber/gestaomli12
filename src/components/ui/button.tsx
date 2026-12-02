@@ -16,6 +16,10 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        /** Ação principal da tela, no dourado da marca. */
+        brand: "bg-gold text-gold-foreground font-semibold shadow-sm hover:bg-gold/90",
+        /** Ação secundária com contorno dourado. */
+        "brand-outline": "border border-gold bg-card text-foreground font-semibold shadow-sm hover:bg-gold-soft",
       },
       size: {
         default: "h-9 px-4 py-2",

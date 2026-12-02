@@ -3,7 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useMemo, useState } from "react";
 import {
-  ShoppingCart, Smartphone, UserPlus, Receipt, CheckCircle2, Circle, Info,
+  ShoppingCart, Smartphone, CheckCircle2, Circle, Info,
   TrendingUp, Coins, ClipboardList, PackageOpen, ShoppingBag, HandCoins, Percent, Sparkles,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -128,6 +128,12 @@ async function loadLatestSales(storeId: string, range: Range, viewCosts: boolean
   }));
   return latestSales(gestao, hist, viewCosts, limit);
 }
+
+const PERIODS = [
+  { value: "hoje", label: "Hoje" }, { value: "7d", label: "7 dias" }, { value: "mes", label: "Este mês" }, { value: "custom", label: "Período" },
+] as const;
+// Filtro ativo no dourado: suave no claro, cheio no escuro (como nas referências).
+const PERIOD_ITEM = "h-9 rounded-lg border bg-card px-3.5 text-sm shadow-sm hover:bg-muted hover:text-foreground data-[state=on]:border-gold/60 data-[state=on]:bg-gold-soft data-[state=on]:font-semibold data-[state=on]:text-foreground dark:data-[state=on]:bg-gold dark:data-[state=on]:text-gold-foreground";
 
 const PERIOD_TITLE: Record<string, string> = { hoje: "Dashboard diário de vendas", "7d": "Vendas dos últimos 7 dias", mes: "Vendas do mês", custom: "Vendas do período" };
 
@@ -259,67 +265,64 @@ function Dashboard() {
   ].filter(Boolean) as Array<{ text: string; to: "/app/estoque" }>;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1 className="text-2xl font-semibold">{store.name}</h1>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold sm:text-3xl">Visão geral</h1>
+          <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">
+            {new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "numeric", month: "long" })} · {PERIOD_TITLE[period]}
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup type="single" value={period} onValueChange={(v) => v && setPeriod(v)} variant="outline" size="sm">
-            <ToggleGroupItem value="hoje">Hoje</ToggleGroupItem>
-            <ToggleGroupItem value="7d">7 dias</ToggleGroupItem>
-            <ToggleGroupItem value="mes">Este mês</ToggleGroupItem>
-            <ToggleGroupItem value="custom">Período</ToggleGroupItem>
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <ToggleGroup type="single" value={period} onValueChange={(v) => v && setPeriod(v)} className="flex-wrap gap-1.5" aria-label="Período dos indicadores">
+            {PERIODS.map((p) => (
+              <ToggleGroupItem key={p.value} value={p.value} className={PERIOD_ITEM}>{p.label}</ToggleGroupItem>
+            ))}
           </ToggleGroup>
           {period === "custom" && (
-            <div className="flex gap-1">
-              <Input type="date" className="h-8 w-36" value={from} onChange={(e) => setFrom(e.target.value)} />
-              <Input type="date" className="h-8 w-36" value={to} onChange={(e) => setTo(e.target.value)} />
+            <div className="flex gap-1.5">
+              <Input type="date" aria-label="Data inicial" className="h-9 w-[9.5rem] bg-card" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <Input type="date" aria-label="Data final" className="h-9 w-[9.5rem] bg-card" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
           )}
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <QuickAction icon={ShoppingCart} label="Nova venda" to="/app/vendas/nova" disabled={!perms.registerSales} />
-        <QuickAction icon={Smartphone} label="Cadastrar aparelho" to="/app/estoque/novo" disabled={!perms.manageInventory} />
-        <QuickAction icon={UserPlus} label="Novo contato" disabled />
-        <QuickAction icon={Receipt} label="Lançar despesa" disabled />
+      <div className="grid grid-cols-2 gap-3 sm:flex">
+        <MainAction icon={ShoppingCart} label="Nova venda" to="/app/vendas/nova" disabled={!perms.registerSales} variant="brand" />
+        <MainAction icon={Smartphone} label="Cadastrar aparelho" to="/app/estoque/novo" disabled={!perms.manageInventory} variant="brand-outline" />
+      </div>
+
+      <section aria-label="Indicadores do período" className="space-y-3">
+        <div className={`grid grid-cols-2 gap-3 ${perms.viewCosts ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          <SalesCard icon={TrendingUp} label="Faturamento" value={m ? <Money cents={m.revenue} /> : "…"} projection={month ? formatCents(proj(month.revenue) ?? 0) : undefined} />
+          {perms.viewCosts && <SalesCard icon={Coins} label="Lucro" value={m?.profit != null ? <Money cents={m.profit} /> : "…"} projection={month?.profit != null ? formatCents(proj(month.profit) ?? 0) : undefined} />}
+          <SalesCard icon={ClipboardList} label="Vendas realizadas" value={m ? String(m.count) : "…"} projection={month ? String(proj(month.count) ?? 0) : undefined} />
+          <SalesCard icon={PackageOpen} label="Produtos vendidos" value={m ? String(m.units) : "…"} projection={month ? String(proj(month.units) ?? 0) : undefined} />
+        </div>
+        <MonthlyChart storeId={store.id} viewCosts={perms.viewCosts} today={today} />
+        <div className={`grid grid-cols-1 gap-3 ${perms.viewCosts ? "sm:grid-cols-3" : ""}`}>
+          <SalesCard icon={ShoppingBag} label="Ticket médio" value={ticket != null ? <Money cents={ticket} /> : "—"} />
+          {perms.viewCosts && <SalesCard icon={HandCoins} label="Lucro médio por venda" value={avgProfit != null ? <Money cents={avgProfit} /> : "—"} />}
+          {perms.viewCosts && (
+            <SalesCard icon={Percent} label="Percentual de lucro" value={pct != null ? <>{pct.toFixed(1).replace(".", ",")}<span className="ml-0.5 text-base font-normal text-muted-foreground">%</span></> : "—"}>
+              <Progress value={Math.max(0, Math.min(100, pct ?? 0))} className="mt-3 h-2 bg-muted [&>div]:bg-gold" aria-label="Percentual de lucro" />
+            </SalesCard>
+          )}
+        </div>
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />Projeção do mês pelo ritmo de {today.slice(8, 10).replace(/^0/, "")} dia(s) de vendas.
+        </p>
+        {historyNote && <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{historyNote}</p>}
       </section>
 
-      <section className="rounded-2xl border bg-card/40">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5">
-          <h2 className="font-semibold">{PERIOD_TITLE[period]}</h2>
-          <Badge variant="outline" className="text-xs">Projeção do mês pelo ritmo de {today.slice(8, 10).replace(/^0/, "")} dia(s)</Badge>
+      <section className="rounded-xl border bg-card shadow-sm">
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+          <h2 className="font-semibold">Últimas vendas realizadas</h2>
+          <Link to="/app/vendas" className="shrink-0 text-xs text-muted-foreground hover:underline">Ver todas</Link>
         </div>
-        <div className="space-y-3 p-3 sm:p-5">
-          <MonthlyChart storeId={store.id} viewCosts={perms.viewCosts} today={today} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <SalesCard icon={TrendingUp} label="Faturamento" value={m ? <Money cents={m.revenue} /> : "…"} projection={month ? formatCents(proj(month.revenue) ?? 0) : undefined} />
-            {perms.viewCosts && <SalesCard icon={Coins} label="Lucro" value={m?.profit != null ? <Money cents={m.profit} /> : "…"} projection={month?.profit != null ? formatCents(proj(month.profit) ?? 0) : undefined} />}
-            <SalesCard icon={ClipboardList} label="Vendas realizadas" value={m ? String(m.count) : "…"} projection={month ? String(proj(month.count) ?? 0) : undefined} />
-            <SalesCard icon={PackageOpen} label="Produtos vendidos" value={m ? String(m.units) : "…"} projection={month ? String(proj(month.units) ?? 0) : undefined} />
-          </div>
-          <div className={`grid grid-cols-1 gap-3 ${perms.viewCosts ? "sm:grid-cols-3" : ""}`}>
-            <SalesCard icon={ShoppingBag} label="Ticket médio" value={ticket != null ? <Money cents={ticket} /> : "—"} />
-            {perms.viewCosts && <SalesCard icon={HandCoins} label="Lucro médio por venda" value={avgProfit != null ? <Money cents={avgProfit} /> : "—"} />}
-            {perms.viewCosts && (
-              <SalesCard icon={Percent} label="Percentual de lucro" value={pct != null ? <>{pct.toFixed(1).replace(".", ",")}<span className="ml-0.5 text-sm font-normal text-muted-foreground">%</span></> : "—"}>
-                <Progress value={Math.max(0, Math.min(100, pct ?? 0))} className="mt-3 h-1.5 bg-muted [&>div]:bg-gold" aria-label="Percentual de lucro" />
-              </SalesCard>
-            )}
-          </div>
-          {historyNote && <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{historyNote}</p>}
-
-          <div className="pt-3">
-            <div className="mb-3 flex items-center gap-3">
-              <h3 className="shrink-0 text-sm font-semibold">Últimas vendas realizadas</h3>
-              <div className="h-px flex-1 bg-border" />
-              <Link to="/app/vendas" className="shrink-0 text-xs text-muted-foreground hover:underline">Ver todas</Link>
-            </div>
-            <LatestSalesTable rows={latest.data} loading={latest.isLoading} error={latest.error} showProfit={perms.viewCosts} />
-          </div>
+        <div className="p-3 sm:p-4">
+          <LatestSalesTable rows={latest.data} loading={latest.isLoading} error={latest.error} showProfit={perms.viewCosts} />
         </div>
       </section>
 
@@ -411,15 +414,16 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
   const loading = results.some((r) => r.isLoading);
   const compact = (v: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-muted-foreground">Faturamento por mês</p>
-        <span className="text-[11px] text-muted-foreground">Últimos 6 meses · mês atual até hoje</span>
+    <div className="rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b px-4 py-3 sm:px-5">
+        <h2 className="font-semibold">Faturamento por mês</h2>
+        <span className="text-xs text-muted-foreground">Últimos 6 meses · mês atual até hoje</span>
       </div>
+      <div className="px-2 pb-2 pt-4 sm:px-4">
       {loading ? (
-        <div className="h-[200px] animate-pulse rounded-lg bg-muted/50" />
+        <div className="h-[220px] animate-pulse rounded-lg bg-muted/50 sm:h-[260px]" />
       ) : (
-        <div className="h-[200px]" role="img" aria-label={`Faturamento por mês: ${rows.map((r) => `${r.label} ${formatCents(Math.round(r.revenue * 100))}`).join("; ")}`}>
+        <div className="h-[220px] sm:h-[260px]" role="img" aria-label={`Faturamento por mês: ${rows.map((r) => `${r.label} ${formatCents(Math.round(r.revenue * 100))}`).join("; ")}`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
               <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="0" />
@@ -440,11 +444,12 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
                   );
                 }}
               />
-              <Bar dataKey="revenue" name="Faturamento" fill="var(--gold)" radius={[4, 4, 0, 0]} maxBarSize={56} />
+              <Bar dataKey="revenue" name="Faturamento" fill="var(--gold)" radius={[4, 4, 0, 0]} maxBarSize={64} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -453,23 +458,26 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
 function Money({ cents }: { cents: number }) {
   const text = formatCents(cents);
   const neg = text.startsWith("-");
-  return <><span className="mr-1 text-sm font-normal text-muted-foreground">{neg ? "-R$" : "R$"}</span>{text.replace(/^-?R\$\s?/, "")}</>;
+  return <><span className="mr-1 text-[0.6em] font-semibold">{neg ? "-R$" : "R$"}</span>{text.replace(/^-?R\$\s?/, "")}</>;
 }
 
 function SalesCard({ icon: Icon, label, value, projection, children }: { icon: typeof TrendingUp; label: string; value: React.ReactNode; projection?: string | undefined; children?: React.ReactNode }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border bg-card p-4">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gold-soft text-gold"><Icon className="h-4 w-4" /></span>
+    // @container: ícone ao lado do texto quando o card é largo; em cima só nos cards estreitos (celular, 2 colunas).
+    <div className="@container min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex flex-col gap-3 @[15rem]:flex-row @[15rem]:items-start @[15rem]:gap-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold dark:bg-transparent"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted-foreground">{label}</p>
+          <p className="mt-1 break-words font-display text-xl font-bold tabular-nums sm:text-[1.75rem] sm:leading-tight">{value}</p>
+          {projection !== undefined && (
+            <span className="mt-3 inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-lg border bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">
+              <Sparkles className="h-3 w-3 shrink-0 text-gold" aria-hidden="true" />Projeção do mês <b className="font-semibold text-foreground">{projection}</b>
+            </span>
+          )}
+          {children}
+        </div>
       </div>
-      <p className="mt-1 font-display text-2xl font-semibold">{value}</p>
-      {projection !== undefined && (
-        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground">
-          <Sparkles className="h-3 w-3 text-gold" />Projeção do mês <b className="font-semibold text-foreground">{projection}</b>
-        </span>
-      )}
-      {children}
     </div>
   );
 }
@@ -491,7 +499,7 @@ function LatestSalesTable({ rows, loading, error, showProfit }: { rows: LatestSa
       <ul className="space-y-2 md:hidden">
         {rows.map((r) => (
           <li key={r.key}>
-            <SaleLink row={r} className="block rounded-xl border bg-card p-3 text-sm">
+            <SaleLink row={r} className="block rounded-xl border bg-background/60 p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{r.code} · {r.dateLabel}</span>
                 {r.historical && <Badge variant="outline" className="shrink-0 text-[10px]">Mercado Phone</Badge>}
@@ -559,15 +567,8 @@ function Kpi({ label, value, note, highlight }: { label: string; value: string; 
   );
 }
 
-function QuickAction({ icon: Icon, label, to, disabled }: { icon: typeof Smartphone; label: string; to?: "/app/estoque/novo" | "/app/vendas/nova"; disabled?: boolean }) {
-  const inner = (
-    <>
-      <Icon className={`h-5 w-5 ${disabled ? "" : "text-gold"}`} />
-      <span className="text-sm font-medium">{label}</span>
-      {disabled && !to && <span className="text-[10px] text-muted-foreground">Em desenvolvimento</span>}
-    </>
-  );
-  const cls = "flex flex-col items-start gap-2 rounded-xl border bg-card p-4 text-left";
-  if (to && !disabled) return <Link to={to} className={`${cls} hover:shadow-md`}>{inner}</Link>;
-  return <div className={`${cls} cursor-not-allowed opacity-60`} aria-disabled>{inner}</div>;
+function MainAction({ icon: Icon, label, to, disabled, variant }: { icon: typeof Smartphone; label: string; to: "/app/estoque/novo" | "/app/vendas/nova"; disabled?: boolean; variant: "brand" | "brand-outline" }) {
+  const cls = "h-12 min-w-0 justify-start gap-3 whitespace-normal rounded-xl px-4 text-left text-sm sm:min-w-[13rem] sm:px-6 sm:text-base [&_svg]:size-5";
+  if (disabled) return <Button variant={variant} className={cls} disabled title="Sem permissão para esta ação"><Icon aria-hidden="true" />{label}</Button>;
+  return <Button asChild variant={variant} className={cls}><Link to={to}><Icon aria-hidden="true" />{label}</Link></Button>;
 }
