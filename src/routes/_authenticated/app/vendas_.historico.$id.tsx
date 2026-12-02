@@ -1,8 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { centsToDecimal, centsToInput, formatBRL, parseBRLToCents, toCents } from "@/lib/money";
@@ -71,6 +72,7 @@ function HistoricalSalePage() {
         </div>
       </section>
       <ProfitCard saleId={data.id} total={data.total} />
+      <DeleteSale saleId={data.id} label={`${data.source_sale_id ? `venda ${data.source_sale_id}` : "esta venda"} de ${formatDate(data.sold_on)} (${formatBRL(data.total)})`} />
       {data.review_note && <p className="text-xs text-muted-foreground">{data.review_note}</p>}
       <p className="text-xs text-muted-foreground">Venda de histórico: não gerou movimentação de estoque, caixa, contas a receber ou comissão, e não tem recibo nem cancelamento no Gestão MLI.</p>
     </div>
@@ -134,5 +136,45 @@ function ProfitCard({ saleId, total }: { saleId: string; total: number | string 
         <p className="font-medium">{data ? formatBRL(data.profit) : "Não informado"}</p>
       )}
     </section>
+  );
+}
+
+/** Excluir venda importada (dono ou quem gerencia a equipe). Aparelhos baixados por ela voltam ao estoque. */
+function DeleteSale({ saleId, label }: { saleId: string; label: string }) {
+  const { perms } = useStore();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  if (!perms.manageTeam) return null;
+  async function remove() {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("historical_sale_delete", { _id: saleId });
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    const back = (data as { devices_back?: number } | null)?.devices_back ?? 0;
+    toast.success(back ? `Venda excluída. ${back} aparelho(s) voltaram para o estoque.` : "Venda excluída.");
+    await qc.invalidateQueries();
+    void navigate({ to: "/app/vendas" });
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="text-destructive"><Trash2 className="mr-1 h-4 w-4" />Excluir venda</Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Excluir venda importada</DialogTitle>
+          <DialogDescription>Excluir {label}?</DialogDescription>
+        </DialogHeader>
+        <ul className="list-disc space-y-1 pl-4 text-sm">
+          <li>A venda sai de Vendas, do Dashboard e dos relatórios (faturamento, quantidade e lucro).</li>
+          <li>Aparelhos que tiveram baixa por causa dela voltam para disponível.</li>
+          <li>Não mexe no Mercado Phone, no caixa nem em outras vendas. Dá para importar a venda de novo depois.</li>
+        </ul>
+        <DialogFooter>
+          <Button variant="destructive" disabled={busy} onClick={() => void remove()}>{busy ? "Excluindo…" : "Excluir venda"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

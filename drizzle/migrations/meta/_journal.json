@@ -288,6 +288,13 @@
       "when": 1796440000000,
       "tag": "0040_link_produto",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796450000000,
+      "tag": "0041_excluir_venda_importada",
+      "breakpoints": true
     }
   ]
 }

@@ -3801,6 +3801,10 @@ export type Database = {
         Args: { _from: string; _store_id: string; _to: string }
         Returns: Json
       }
+      historical_sale_delete: {
+        Args: { _id: string }
+        Returns: Json
+      }
       historical_sale_set_profits: {
         Args: { _rows: Json; _source: string; _store_id: string }
         Returns: Json
