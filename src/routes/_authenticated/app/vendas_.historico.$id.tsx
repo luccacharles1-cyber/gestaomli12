@@ -71,6 +71,7 @@ function HistoricalSalePage() {
           <p className="flex justify-between font-semibold"><span>Total</span><span>{formatBRL(data.total)}</span></p>
         </div>
       </section>
+      {!data.stock_applied_at && <ApplyStock saleId={data.id} />}
       <ProfitCard saleId={data.id} total={data.total} />
       <DeleteSale saleId={data.id} label={`${data.source_sale_id ? `venda ${data.source_sale_id}` : "esta venda"} de ${formatDate(data.sold_on)} (${formatBRL(data.total)})`} />
       {data.review_note && <p className="text-xs text-muted-foreground">{data.review_note}</p>}
@@ -176,5 +177,29 @@ function DeleteSale({ saleId, label }: { saleId: string; label: string }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Venda importada sem baixa: dá baixa no estoque e calcula o lucro pelos custos (uma vez só). */
+function ApplyStock({ saleId }: { saleId: string }) {
+  const { perms } = useStore();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  if (!perms.manageTeam) return null;
+  async function run() {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("historical_sale_apply_stock", { _id: saleId });
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    const x = data as { devices: number; accessories: number; missing: string[] };
+    toast.success(`Baixa feita: ${x.devices} aparelho(s) e ${x.accessories} unidade(s) de acessório.${x.missing.length ? ` ${x.missing.length} item(ns) não encontrados no estoque.` : ""}`);
+    void qc.invalidateQueries();
+  }
+  return (
+    <section className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+      <p className="font-medium">Esta venda ainda não deu baixa no estoque do Gestão MLI.</p>
+      <p className="text-xs text-muted-foreground">Só use se os itens dela ainda estiverem no estoque (o relatório de estoque não foi importado depois da venda).</p>
+      <Button size="sm" disabled={busy} onClick={() => void run()}>{busy ? "Dando baixa…" : "Dar baixa no estoque"}</Button>
+    </section>
   );
 }

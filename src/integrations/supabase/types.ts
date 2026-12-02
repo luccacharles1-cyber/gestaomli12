@@ -2024,6 +2024,7 @@ export type Database = {
           review_note: string | null
           seller_name: string | null
           sold_on: string
+          stock_applied_at: string | null
           source: string
           source_sale_id: string | null
           store_id: string
@@ -2045,6 +2046,7 @@ export type Database = {
           review_note?: string | null
           seller_name?: string | null
           sold_on: string
+          stock_applied_at?: string | null
           source: string
           source_sale_id?: string | null
           store_id: string
@@ -2066,6 +2068,7 @@ export type Database = {
           review_note?: string | null
           seller_name?: string | null
           sold_on?: string
+          stock_applied_at?: string | null
           source?: string
           source_sale_id?: string | null
           store_id?: string
@@ -3799,6 +3802,10 @@ export type Database = {
       }
       historical_profit_summary: {
         Args: { _from: string; _store_id: string; _to: string }
+        Returns: Json
+      }
+      historical_sale_apply_stock: {
+        Args: { _id: string }
         Returns: Json
       }
       historical_sale_delete: {

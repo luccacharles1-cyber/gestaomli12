@@ -295,6 +295,13 @@
       "when": 1796450000000,
       "tag": "0041_excluir_venda_importada",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796460000000,
+      "tag": "0042_baixa_estoque_venda_importada",
+      "breakpoints": true
     }
   ]
 }

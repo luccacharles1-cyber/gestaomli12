@@ -98,6 +98,8 @@ function ImportSalesPdf() {
   const [open, setOpen] = useState<string | null>(null);
   const [token, setToken] = useState(() => crypto.randomUUID());
   const [saving, setSaving] = useState(false);
+  // Baixa no estoque + custo/lucro pelas fichas do estoque, para as vendas gravadas nesta importação.
+  const [applyStock, setApplyStock] = useState(true);
   const [result, setResult] = useState<{
     imported: number;
     duplicates: number;
@@ -106,6 +108,7 @@ function ImportSalesPdf() {
     statuses: Map<string, string>;
     replayed: boolean;
     profits: number;
+    stock: { devices: number; accessories: number; missing: string[] } | null;
   } | null>(null);
 
   const table = useMemo(
@@ -169,10 +172,12 @@ function ImportSalesPdf() {
       );
     for (const i of p?.imeis_in_history ?? [])
       why.push(`IMEI final ${i.slice(-4)} já está em outra venda importada.`);
-    for (const d of p?.imeis_in_stock ?? [])
-      why.push(
-        `IMEI final ${d.imei.slice(-4)} está no estoque do Gestão. A importação não altera o estoque.`,
-      );
+    // Com a baixa automática ligada, aparelho no estoque é o esperado (ele sai do estoque na importação).
+    if (!applyStock)
+      for (const d of p?.imeis_in_stock ?? [])
+        why.push(
+          `IMEI final ${d.imei.slice(-4)} está no estoque do Gestão. Sem a baixa automática, a importação não altera o estoque.`,
+        );
     return { group: why.length ? "revisao" : "nova", why };
   };
   const rows = sales.map((s) => ({ s, ...groupOf(s) }));
@@ -244,6 +249,7 @@ function ImportSalesPdf() {
         statuses: new Map(),
         replayed: false,
         profits: n,
+        stock: null,
       });
       void qc.invalidateQueries();
       toast.success(`Lucro atualizado em ${n} venda(s).`);
@@ -264,7 +270,15 @@ function ImportSalesPdf() {
         sales_in_file: sales.length,
         sheet_total: (sum(rows, (s) => s.netCents) / 100).toFixed(2),
       },
-      _sales: list.map((s) => salePayload(s, (notes[s.key] ?? "").trim() || null)),
+      _sales: list.map((s) =>
+        salePayload(
+          s,
+          (notes[s.key] ?? "").trim() ||
+            (applyStock && preview?.get(s.key)?.imeis_in_stock.length
+              ? "Aparelho no estoque do Gestão MLI: baixa automática na importação"
+              : null),
+        ),
+      ),
       _client_token: token,
     });
     setSaving(false);
@@ -278,13 +292,27 @@ function ImportSalesPdf() {
       skipped: number;
       imported_total: number;
       replayed: boolean;
-      results?: Array<{ index: number; status: string }>;
+      results?: Array<{ index: number; status: string; id?: string }>;
     };
     const statuses = new Map<string, string>();
     for (const r of d.results ?? []) statuses.set(list[r.index]!.key, r.status);
+    let stock: { devices: number; accessories: number; missing: string[] } | null = null;
+    if (applyStock) {
+      stock = { devices: 0, accessories: 0, missing: [] };
+      for (const r of d.results ?? []) {
+        if (r.status !== "importada" || !r.id) continue;
+        const { data: a, error: e } = await supabase.rpc("historical_sale_apply_stock", { _id: r.id });
+        if (e) { stock.missing.push(`Venda ${list[r.index]?.sourceId ?? ""}: ${e.message}`); continue; }
+        const x = a as { devices: number; accessories: number; missing: string[] };
+        stock.devices += x.devices;
+        stock.accessories += x.accessories;
+        stock.missing.push(...x.missing);
+      }
+    }
     const profits = await saveProfits();
     setResult({
       profits,
+      stock,
       imported: d.imported,
       duplicates: d.duplicates,
       skipped: d.skipped,
@@ -509,6 +537,17 @@ function ImportSalesPdf() {
             ))}
           </ul>
 
+          <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+            <Checkbox checked={applyStock} onCheckedChange={(v) => setApplyStock(v === true)} className="mt-0.5" />
+            <span>
+              <span className="font-medium">Dar baixa no estoque e calcular o lucro</span>
+              <span className="block text-xs text-muted-foreground">
+                Os aparelhos (pelo IMEI ou código do Mercado Phone) e acessórios vendidos saem do estoque do Gestão MLI, e o
+                lucro é calculado pelos custos cadastrados. Desmarque se o relatório de estoque foi importado depois destas
+                vendas (o estoque já está sem esses itens).
+              </span>
+            </span>
+          </label>
           <div className="flex flex-wrap items-center justify-end gap-3">
             {missingNote.length > 0 && (
               <span className="text-xs text-amber-800 dark:text-amber-300">
@@ -552,6 +591,21 @@ function ImportSalesPdf() {
             {result.profits > 0 &&
               ` Lucro do Mercado Phone atualizado em ${result.profits} venda(s).`}
           </p>
+          {result.stock && (
+            <div className="mt-2 rounded-lg border p-3">
+              <p>
+                Estoque: {result.stock.devices} aparelho(s) marcados como vendidos e {result.stock.accessories} unidade(s) de
+                acessório(s) baixadas.
+              </p>
+              {result.stock.missing.length > 0 && (
+                <ul className="mt-1 list-disc pl-4 text-xs text-amber-800 dark:text-amber-300">
+                  {result.stock.missing.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <p className="mt-1 text-muted-foreground">
             Reenviar o mesmo PDF não duplica: as vendas já gravadas aparecem como "Já importada".
           </p>
