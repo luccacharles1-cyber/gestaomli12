@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { passwordLogin, safeAccountRedirect } from "@/lib/account-auth";
+import { emailReturnUrl, normalizeEmailCode, passwordLogin, safeAccountRedirect } from "@/lib/account-auth";
 import { useQuery } from "@tanstack/react-query";
 
 export const Route = createFileRoute("/auth")({
@@ -37,6 +37,8 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
 
   const dest = () => redirectTo ?? safeAccountRedirect(sessionStorage.getItem("mli.auth.redirect")) ?? "/app";
   const { data: authenticatedUser } = useQuery({
@@ -68,7 +70,7 @@ function AuthPage() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}/auth?redirect=${encodeURIComponent(dest())}` },
+      options: { emailRedirectTo: emailReturnUrl(window.location.origin, dest()) },
     });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
@@ -85,6 +87,34 @@ function AuthPage() {
     setBusy(false);
     if (error) { toast.error(error.message); return; }
     setNotice("Se houver uma conta com este e-mail, você receberá um link para criar nova senha.");
+  }
+
+  // Login por e-mail sem senha: o link volta para a mesma origem (/auth → /app); o código do e-mail
+  // entra direto aqui e não depende do endereço de retorno (útil no iPhone pela rede local).
+  async function onEmailLink(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    sessionStorage.setItem("mli.auth.redirect", dest());
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: emailReturnUrl(window.location.origin, dest()), shouldCreateUser: false },
+    });
+    setBusy(false);
+    if (error) { toast.error(error.message.includes("Signups not allowed") ? "Não há conta com este e-mail." : error.message); return; }
+    setCodeSent(true);
+    setNotice("Enviamos um e-mail de acesso. Toque no link neste mesmo aparelho ou digite abaixo o código do e-mail.");
+  }
+
+  async function onEmailCode(e: FormEvent) {
+    e.preventDefault();
+    const token = normalizeEmailCode(code);
+    if (!token) { toast.error("Digite o código numérico do e-mail."); return; }
+    setBusy(true);
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    setBusy(false);
+    if (error) { toast.error("Código inválido ou expirado. Peça um novo e-mail."); return; }
+    navigate({ to: dest() });
   }
 
   async function oauth(provider: "google") {
@@ -143,6 +173,7 @@ function AuthPage() {
                   Esqueci minha senha
                 </button>
                 <Button type="button" variant="link" className="w-full" onClick={() => setTab("forgot")}>Ainda não tenho senha</Button>
+                <Button type="button" variant="outline" className="w-full" onClick={() => { setTab("email"); setNotice(null); setCodeSent(false); setCode(""); }}>Entrar com link por e-mail</Button>
               </form>
             </TabsContent>
             <TabsContent value="signup">
@@ -151,6 +182,21 @@ function AuthPage() {
                 <Field label="Senha (mín. 8 caracteres)" id="spassword"><Input id="spassword" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
                 <Button className="w-full" disabled={busy}>{busy ? "Criando…" : "Criar conta"}</Button>
               </form>
+            </TabsContent>
+            <TabsContent value="email">
+              {!codeSent ? (
+                <form onSubmit={onEmailLink} className="mt-4 space-y-4">
+                  <Field label="E-mail da conta" id="oemail"><Input id="oemail" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                  <Button className="w-full" disabled={busy}>{busy ? "Enviando…" : "Enviar link de acesso"}</Button>
+                  <button type="button" className="w-full text-center text-sm text-muted-foreground hover:underline" onClick={() => setTab("login")}>Voltar</button>
+                </form>
+              ) : (
+                <form onSubmit={onEmailCode} className="mt-4 space-y-4">
+                  <Field label="Código do e-mail" id="ocode"><Input id="ocode" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+                  <Button className="w-full" disabled={busy}>{busy ? "Entrando…" : "Entrar com o código"}</Button>
+                  <button type="button" className="w-full text-center text-sm text-muted-foreground hover:underline" onClick={() => setCodeSent(false)}>Enviar outro e-mail</button>
+                </form>
+              )}
             </TabsContent>
             <TabsContent value="forgot">
               <form onSubmit={onForgot} className="mt-4 space-y-4">
