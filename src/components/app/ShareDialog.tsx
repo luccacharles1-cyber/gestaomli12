@@ -110,11 +110,14 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     let cancelled = false;
     const t = setTimeout(() => {
       loadFiles()
-        .then((files) => {
+        .then(async (files) => {
           if (cancelled) return;
           setPrepared({ key: filesKey, files });
-          if (withCard && files[0]) {
-            url = URL.createObjectURL(files[0]);
+          // Prévia do cartão sempre que a opção estiver marcada, mesmo sem preço (aí só não exporta).
+          const card = !withCard ? null : files[0]?.type === "image/png" ? files[0] : await makeCard();
+          if (cancelled) return;
+          if (card) {
+            url = URL.createObjectURL(card);
             setCardUrl(url);
           } else setCardUrl(null);
         })
