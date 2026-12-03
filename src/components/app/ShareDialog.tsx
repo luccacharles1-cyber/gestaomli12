@@ -15,6 +15,12 @@ import { centsToDecimal, centsToInput, parseBRLToCents, toCents } from "@/lib/mo
 
 type Photo = { id: string; url: string; path: string };
 
+/** iPhone/iPad (inclui iPad que se apresenta como Mac). */
+function isAppleMobile() {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 /**
  * Compartilha o aparelho: cartão do produto (imagem com preço), fotos reais e texto comercial.
  * Nunca envia custo, fornecedor ou observações internas.
@@ -48,26 +54,32 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     return renderProductCard(shareDevice, store.name, first ? await photoBlob(first) : null);
   }
 
-  // Prévia do cartão (atualiza quando muda o preço, a foto escolhida ou as opções).
+  // O iPhone só deixa compartilhar/salvar logo após o toque: o cartão e as fotos ficam prontos
+  // assim que a janela abre (e quando mudam as opções), para o clique não esperar nada.
+  const filesKey = [withCard, withPrice, priceInput, selected.join(",")].join("|");
+  const [prepared, setPrepared] = useState<{ key: string; files: File[] } | null>(null);
   useEffect(() => {
-    if (!open || !withCard) return;
+    if (!open) return;
     let url: string | null = null;
     let cancelled = false;
     const t = setTimeout(() => {
-      makeCard()
-        .then((f) => {
+      loadFiles()
+        .then((files) => {
           if (cancelled) return;
-          url = URL.createObjectURL(f);
-          setCardUrl(url);
+          setPrepared({ key: filesKey, files });
+          if (withCard && files[0]) {
+            url = URL.createObjectURL(files[0]);
+            setCardUrl(url);
+          } else setCardUrl(null);
         })
-        .catch(() => setCardUrl(null));
+        .catch(() => { if (!cancelled) { setPrepared(null); setCardUrl(null); } });
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(t);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [open, withCard, withPrice, priceInput, selected.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, filesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadFiles(): Promise<File[]> {
     const chosen = photos.filter((p) => selected.includes(p.id));
@@ -81,11 +93,16 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     return withCard ? [await makeCard(), ...files] : files;
   }
 
+  /** Arquivos já prontos para as opções atuais; senão monta agora. */
+  async function currentFiles(): Promise<File[]> {
+    return prepared && prepared.key === filesKey ? prepared.files : loadFiles();
+  }
+
   async function share() {
     if (!withCard && !selected.length && !text) { toast.error("Escolha o cartão, uma foto ou a descrição."); return; }
     setBusy(true);
     try {
-      const files = await loadFiles();
+      const files = await currentFiles();
       const data: ShareData = files.length ? { files, ...(text ? { text } : {}) } : { text };
       if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
         await navigator.share(data);
@@ -106,8 +123,18 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
   async function downloadAll() {
     setBusy(true);
     try {
-      const files = await loadFiles();
+      const files = await currentFiles();
       if (!files.length) { toast.error("Nada para baixar: marque o cartão ou uma foto."); return; }
+      // iPhone/iPad não baixam arquivo por link: abre a folha do sistema com "Salvar imagem".
+      if (isAppleMobile() && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files }))) {
+        try {
+          await navigator.share({ files });
+        } catch (e) {
+          if (e instanceof DOMException && e.name === "AbortError") return;
+          toast.info("Toque e segure a imagem do cartão e escolha \"Salvar na Fotos\".");
+        }
+        return;
+      }
       download(files);
     } catch {
       toast.error("Não foi possível baixar. Tente novamente.");
@@ -204,6 +231,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
 
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir cartão do produto (imagem com o preço)</label>
         {withCard && cardUrl && <img src={cardUrl} alt="Cartão do produto" className="mx-auto max-h-80 rounded-md border" />}
+        {withCard && cardUrl && isAppleMobile() && <p className="text-center text-xs text-muted-foreground">No iPhone, você também pode tocar e segurar o cartão e escolher "Salvar na Fotos".</p>}
 
         {photos.length > 0 ? (
           <div className="grid grid-cols-3 gap-2">
