@@ -33,7 +33,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
   const [selected, setSelected] = useState<string[]>(() => photos.map((p) => p.id));
   const [withText, setWithText] = useState(true);
   const [withPrice, setWithPrice] = useState(true);
-  const [withCard, setWithCard] = useState(true);
+  const [withCard, setWithCard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState("");
   const [priceInput, setPriceInput] = useState(device.sale_price != null ? centsToInput(toCents(device.sale_price)) : "");
@@ -88,12 +88,11 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
   async function makeCard(): Promise<File> {
     const first = photos.find((p) => selected.includes(p.id));
     const [img, photo] = await Promise.all([storeLogo(), first ? cardPhoto(first) : Promise.resolve(null)]);
-    setHiddenCount(photo?.hidden ?? 0);
     return renderProductCard(shareDevice, { name: store.name, logo: img }, photo?.canvas ?? null);
   }
 
   /** O cartão leva o preço: sem preço válido, pede para informar antes de exportar. */
-  const needsPrice = withPrice && !(priceCents && priceCents > 0);
+  const needsPrice = withCard && withPrice && !(priceCents && priceCents > 0);
   function askPrice(): boolean {
     if (!needsPrice) return false;
     toast.error("Informe o preço de venda para gerar o cartão.");
@@ -128,16 +127,19 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     };
   }, [open, filesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Fotos reais selecionadas (cópias com IMEI/serial/código de barras ocultos) e, se marcado, o cartão. */
   async function loadFiles(): Promise<File[]> {
     const chosen = photos.filter((p) => selected.includes(p.id));
+    const name = device.model.trim().replace(/\s+/g, "-") || "aparelho";
+    const treatedPhotos = await Promise.all(chosen.map((p) => cardPhoto(p)));
+    setHiddenCount(treatedPhotos.reduce((n, t) => n + t.hidden, 0));
     const files = await Promise.all(
-      chosen.map(async (p, i) => {
-        const blob = await photoBlob(p);
-        const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
-        return new File([blob], `${device.model.replace(/\s+/g, "-")}-${i + 1}.${ext}`, { type: blob.type || "image/jpeg" });
+      treatedPhotos.map(async (t, i) => {
+        const blob: Blob = await new Promise((res, rej) => t.canvas.toBlob((b) => (b ? res(b) : rej(new Error("Falha ao preparar a foto."))), "image/jpeg", 0.92));
+        return new File([blob], `${name}-${i + 1}.jpg`, { type: "image/jpeg" });
       }),
     );
-    return withCard ? [await makeCard(), ...files] : files;
+    return withCard && !needsPrice ? [await makeCard(), ...files] : files;
   }
 
   /** Arquivos já prontos para as opções atuais; senão monta agora. */
@@ -146,8 +148,8 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
   }
 
   async function share() {
-    if (!withCard && !selected.length && !text) { toast.error("Escolha o cartão, uma foto ou a descrição."); return; }
-    if (withCard && askPrice()) return;
+    if (!withCard && !selected.length && !text) { toast.error("Escolha uma foto, o cartão ou a descrição."); return; }
+    if (askPrice()) return;
     setBusy(true);
     try {
       const files = await currentFiles();
@@ -155,7 +157,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
       if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
         await navigator.share(data);
       } else if (files.length) {
-        toast.info("Este navegador não compartilha imagens. Baixando o cartão e as fotos para você anexar.");
+        toast.info("Este navegador não compartilha imagens. Baixando as fotos para você anexar.");
         download(files);
       } else {
         await navigator.clipboard.writeText(text);
@@ -168,26 +170,26 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     }
   }
 
-  /** "Baixar" salva só a imagem do orçamento (o cartão), direto, sem pedir pasta. */
-  async function downloadCard() {
+  /** "Baixar" salva as fotos selecionadas (e o cartão, se marcado), direto, sem pedir pasta. */
+  async function downloadAll() {
     if (askPrice()) return;
+    if (!withCard && !selected.length) { toast.error("Marque ao menos uma foto para baixar."); return; }
     setBusy(true);
     try {
-      const ready = prepared && prepared.key === filesKey && withCard ? prepared.files[0] : null;
-      const card = ready ?? (await makeCard());
+      const files = await currentFiles();
       // iPhone/iPad não baixam arquivo por link: abre a folha do sistema com "Salvar imagem".
-      if (isAppleMobile() && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files: [card] }))) {
+      if (isAppleMobile() && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files }))) {
         try {
-          await navigator.share({ files: [card] });
+          await navigator.share({ files });
         } catch (e) {
           if (e instanceof DOMException && e.name === "AbortError") return;
-          toast.info("Toque e segure a imagem do orçamento e escolha \"Salvar na Fotos\".");
+          toast.info("Toque e segure a foto e escolha \"Salvar na Fotos\".");
         }
         return;
       }
-      download([card]);
+      download(files);
     } catch {
-      toast.error("Não foi possível baixar. Clique com o botão direito na imagem e escolha \"Salvar imagem como\".");
+      toast.error("Não foi possível baixar. Clique com o botão direito na foto e escolha \"Salvar imagem como\".");
     } finally {
       setBusy(false);
     }
@@ -210,12 +212,14 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     const digits = phone.replace(/\D/g, "");
     const to = digits ? (digits.length <= 11 ? `55${digits}` : digits) : "";
     if (digits && (to.length < 12 || to.length > 13)) { toast.error("Número inválido. Use DDD + número, por exemplo 31 99999-0000."); return; }
-    if (askPrice()) return;
+    // A prévia do link usa o cartão, que precisa de preço; sem preço vai só o texto.
+    const noLinkCard = withPrice && !(priceCents && priceCents > 0);
     // Abre a aba já no clique (senão o navegador bloqueia) e preenche quando o link estiver pronto.
     const win = window.open("about:blank", "_blank");
     setBusy(true);
     let link = "";
     try {
+      if (noLinkCard) throw new Error("sem preço para a imagem do link");
       const card = await makeCard();
       const path = `${store.id}/${crypto.randomUUID()}.png`;
       const up = await supabase.storage.from("share-cards").upload(path, card, { contentType: "image/png", upsert: false });
@@ -271,7 +275,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Compartilhar aparelho</DialogTitle>
-          <DialogDescription>Vai o cartão com o preço, as fotos selecionadas e a descrição. Custos e dados internos nunca saem.</DialogDescription>
+          <DialogDescription>Vão as fotos selecionadas e a descrição com o preço. Custos e dados internos nunca saem.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">
@@ -285,10 +289,9 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
           {needsPrice && <p className="text-xs text-destructive">Informe o preço de venda para exportar o cartão.</p>}
         </div>
 
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir cartão do produto (imagem com o preço)</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir também o cartão do produto (imagem com o preço)</label>
         {withCard && cardUrl && <img src={cardUrl} alt="Cartão do produto" className="mx-auto max-h-80 rounded-md border" />}
-        {withCard && cardUrl && hiddenCount > 0 && <p className="text-center text-xs text-muted-foreground">IMEI, serial ou código de barras visível na foto foi ocultado no cartão ({hiddenCount} {hiddenCount === 1 ? "trecho" : "trechos"}). A foto cadastrada não muda.</p>}
-        {withCard && cardUrl && <p className="text-center text-xs text-muted-foreground">{isAppleMobile() ? "Você também pode tocar e segurar o cartão e escolher \"Salvar na Fotos\"." : "\"Baixar imagem\" salva só esta imagem do orçamento."}</p>}
+        {hiddenCount > 0 && <p className="text-center text-xs text-muted-foreground">IMEI, serial ou código de barras visível nas fotos foi ocultado no envio ({hiddenCount} {hiddenCount === 1 ? "trecho" : "trechos"}). As fotos cadastradas não mudam.</p>}
 
         {photos.length > 0 ? (
           <div className="grid grid-cols-3 gap-2">
@@ -331,10 +334,10 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={copyText} disabled={busy || !text}><Copy className="mr-1 h-4 w-4" />Copiar descrição e preço</Button>
-          <Button type="button" variant="outline" onClick={() => void downloadCard()} disabled={busy}><Download className="mr-1 h-4 w-4" />Baixar imagem</Button>
+          <Button type="button" variant="outline" onClick={() => void downloadAll()} disabled={busy}><Download className="mr-1 h-4 w-4" />Baixar fotos</Button>
           <Button type="button" onClick={share} disabled={busy}><Share2 className="mr-1 h-4 w-4" />{busy ? "Preparando…" : "Compartilhar"}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">No celular, "Compartilhar" abre a lista de apps (WhatsApp incluso) com o cartão, as fotos e o texto.</p>
+        <p className="text-xs text-muted-foreground">No celular, "Compartilhar" abre a lista de apps (WhatsApp incluso) com as fotos e o texto.</p>
       </DialogContent>
     </Dialog>
   );
