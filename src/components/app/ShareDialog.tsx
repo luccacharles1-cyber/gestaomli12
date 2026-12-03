@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Download, MessageCircle, Share2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { type Device } from "@/lib/devices";
 import { deviceShareText } from "@/lib/device-share";
-import { renderProductCard } from "@/lib/product-card";
+import { renderProductCard, type CardImage } from "@/lib/product-card";
+import { preparePhoto, type PreparedPhoto } from "@/lib/photo-redact";
+import { signedUrls } from "@/lib/storage";
 import { centsToDecimal, centsToInput, parseBRLToCents, toCents } from "@/lib/money";
 
 type Photo = { id: string; url: string; path: string };
@@ -49,9 +51,54 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     return res.blob();
   }
 
+  // Foto do cartão tratada (IMEI/serial/código de barras ocultos) e logo da loja, preparadas uma vez.
+  const treated = useRef(new Map<string, Promise<PreparedPhoto>>());
+  const [hiddenCount, setHiddenCount] = useState(0);
+  const logo = useRef<{ path: string | null; img: Promise<CardImage | null> } | null>(null);
+  const priceRef = useRef<HTMLInputElement>(null);
+
+  function storeLogo(): Promise<CardImage | null> {
+    const path = store.logo_path ?? null;
+    if (logo.current?.path === path) return logo.current.img;
+    const img = (async () => {
+      if (!path) return null;
+      try {
+        const url = (await signedUrls([path]))[path];
+        if (!url) return null;
+        const res = await fetch(url);
+        return res.ok ? await createImageBitmap(await res.blob()) : null;
+      } catch {
+        return null;
+      }
+    })();
+    logo.current = { path, img };
+    return img;
+  }
+
+  function cardPhoto(p: Photo): Promise<PreparedPhoto> {
+    let job = treated.current.get(p.path);
+    if (!job) {
+      job = photoBlob(p).then((b) => preparePhoto(b));
+      job.catch(() => treated.current.delete(p.path));
+      treated.current.set(p.path, job);
+    }
+    return job;
+  }
+
   async function makeCard(): Promise<File> {
     const first = photos.find((p) => selected.includes(p.id));
-    return renderProductCard(shareDevice, store.name, first ? await photoBlob(first) : null);
+    const [img, photo] = await Promise.all([storeLogo(), first ? cardPhoto(first) : Promise.resolve(null)]);
+    setHiddenCount(photo?.hidden ?? 0);
+    return renderProductCard(shareDevice, { name: store.name, logo: img }, photo?.canvas ?? null);
+  }
+
+  /** O cartão leva o preço: sem preço válido, pede para informar antes de exportar. */
+  const needsPrice = withPrice && !(priceCents && priceCents > 0);
+  function askPrice(): boolean {
+    if (!needsPrice) return false;
+    toast.error("Informe o preço de venda para gerar o cartão.");
+    priceRef.current?.focus();
+    return true;
   }
 
   // O iPhone só deixa compartilhar/salvar logo após o toque: o cartão e as fotos ficam prontos
@@ -100,6 +147,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
 
   async function share() {
     if (!withCard && !selected.length && !text) { toast.error("Escolha o cartão, uma foto ou a descrição."); return; }
+    if (withCard && askPrice()) return;
     setBusy(true);
     try {
       const files = await currentFiles();
@@ -122,6 +170,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
 
   /** "Baixar" salva só a imagem do orçamento (o cartão), direto, sem pedir pasta. */
   async function downloadCard() {
+    if (askPrice()) return;
     setBusy(true);
     try {
       const ready = prepared && prepared.key === filesKey && withCard ? prepared.files[0] : null;
@@ -161,6 +210,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     const digits = phone.replace(/\D/g, "");
     const to = digits ? (digits.length <= 11 ? `55${digits}` : digits) : "";
     if (digits && (to.length < 12 || to.length > 13)) { toast.error("Número inválido. Use DDD + número, por exemplo 31 99999-0000."); return; }
+    if (askPrice()) return;
     // Abre a aba já no clique (senão o navegador bloqueia) e preenche quando o link estiver pronto.
     const win = window.open("about:blank", "_blank");
     setBusy(true);
@@ -227,15 +277,17 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
         <div className="space-y-1.5">
           <Label htmlFor="share-price">Preço de venda {pricePending && <span className="text-amber-700 dark:text-amber-300">(pendente no cadastro)</span>}</Label>
           <div className="flex gap-2">
-            <Input id="share-price" inputMode="decimal" placeholder="R$ 0,00" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} />
+            <Input ref={priceRef} id="share-price" inputMode="decimal" aria-invalid={needsPrice || undefined} placeholder="R$ 0,00" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} />
             {perms.manageInventory && pricePending && (
               <Button type="button" variant="outline" className="shrink-0" onClick={() => void savePrice()}>Salvar no cadastro</Button>
             )}
           </div>
+          {needsPrice && <p className="text-xs text-destructive">Informe o preço de venda para exportar o cartão.</p>}
         </div>
 
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir cartão do produto (imagem com o preço)</label>
         {withCard && cardUrl && <img src={cardUrl} alt="Cartão do produto" className="mx-auto max-h-80 rounded-md border" />}
+        {withCard && cardUrl && hiddenCount > 0 && <p className="text-center text-xs text-muted-foreground">IMEI, serial ou código de barras visível na foto foi ocultado no cartão ({hiddenCount} {hiddenCount === 1 ? "trecho" : "trechos"}). A foto cadastrada não muda.</p>}
         {withCard && cardUrl && <p className="text-center text-xs text-muted-foreground">{isAppleMobile() ? "Você também pode tocar e segurar o cartão e escolher \"Salvar na Fotos\"." : "\"Baixar imagem\" salva só esta imagem do orçamento."}</p>}
 
         {photos.length > 0 ? (
