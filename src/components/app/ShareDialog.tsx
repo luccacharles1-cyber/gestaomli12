@@ -135,9 +135,13 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
         }
         return;
       }
+      // No computador (Chrome/Edge), grava pela janela "Salvar" do sistema: não depende do
+      // gerenciador de downloads do navegador, que pode bloquear vários arquivos de uma vez.
+      if (await saveWithPicker(files)) return;
       download(files);
-    } catch {
-      toast.error("Não foi possível baixar. Tente novamente.");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      toast.error("Não foi possível baixar. Clique com o botão direito no cartão e escolha \"Salvar imagem como\".");
     } finally {
       setBusy(false);
     }
@@ -198,15 +202,48 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
     }
   }
 
+  /** Salva pela janela do sistema quando o navegador permite. Devolve false se não houver suporte. */
+  async function saveWithPicker(files: File[]): Promise<boolean> {
+    const w = window as unknown as {
+      showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle>;
+      showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle>;
+    };
+    if (files.length === 1 && w.showSaveFilePicker) {
+      const f = files[0]!;
+      const handle = await w.showSaveFilePicker({ suggestedName: f.name, id: "mli-compartilhar", startIn: "downloads", types: [{ description: "Imagem", accept: { [f.type || "image/png"]: [`.${f.name.split(".").pop()}`] } }] });
+      const out = await handle.createWritable();
+      await out.write(f);
+      await out.close();
+      toast.success("Imagem salva.");
+      return true;
+    }
+    if (files.length > 1 && w.showDirectoryPicker) {
+      const dir = await w.showDirectoryPicker({ id: "mli-compartilhar", mode: "readwrite", startIn: "downloads" });
+      for (const f of files) {
+        const handle = await dir.getFileHandle(f.name, { create: true });
+        const out = await handle.createWritable();
+        await out.write(f);
+        await out.close();
+      }
+      toast.success(`${files.length} imagens salvas na pasta escolhida.`);
+      return true;
+    }
+    return false;
+  }
+
   function download(files: File[]) {
     for (const f of files) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(f);
       a.download = f.name;
+      a.rel = "noopener";
+      document.body.appendChild(a);
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     }
   }
+
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -231,7 +268,7 @@ export function ShareDialog({ device, photos, onChanged }: { device: Device; pho
 
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withCard} onCheckedChange={(v) => setWithCard(v === true)} />Incluir cartão do produto (imagem com o preço)</label>
         {withCard && cardUrl && <img src={cardUrl} alt="Cartão do produto" className="mx-auto max-h-80 rounded-md border" />}
-        {withCard && cardUrl && isAppleMobile() && <p className="text-center text-xs text-muted-foreground">No iPhone, você também pode tocar e segurar o cartão e escolher "Salvar na Fotos".</p>}
+        {withCard && cardUrl && <p className="text-center text-xs text-muted-foreground">{isAppleMobile() ? "Você também pode tocar e segurar o cartão e escolher \"Salvar na Fotos\"." : "Você também pode clicar com o botão direito no cartão e escolher \"Salvar imagem como\"."}</p>}
 
         {photos.length > 0 ? (
           <div className="grid grid-cols-3 gap-2">
