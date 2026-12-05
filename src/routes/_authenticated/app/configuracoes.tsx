@@ -247,7 +247,7 @@ function Team() {
                   }}><Trash2 className="mr-1 h-4 w-4" />Remover</Button>
                 )}
               </div>
-              {m.role === "seller" && <p className="mt-3 text-sm text-muted-foreground">Acesso: Atendimento e CRM dos próprios leads e dos leads sem responsável. Sem financeiro, custos, estoque, vendas, equipe ou configurações.</p>}
+              {m.role === "seller" && <p className="mt-3 text-sm text-muted-foreground">Acesso: Atendimento e Clientes e CRM, com os próprios leads e os sem responsável. Sem financeiro, custos, estoque, vendas, equipe ou configurações.</p>}
               {m.role === "manager" && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {PERMS.map(([k, l]) => (
@@ -273,7 +273,7 @@ function Team() {
             </Select>
           </div>
           {role === "owner" ? <p className="text-sm text-muted-foreground">Sócio tem acesso completo à loja, com login próprio. Ele entra ao aceitar o convite com o e-mail convidado. Ser sócio não dá acesso à administração da plataforma.</p>
-          : role === "seller" ? <p className="text-sm text-muted-foreground">Vendedor entra direto no Atendimento: vê os próprios leads e os sem responsável, assume conversas, responde, anota, muda a etapa e agenda retornos. Não acessa financeiro, custos, margens, estoque, vendas, equipe nem configurações.</p> : <div className="grid gap-2 sm:grid-cols-2">
+          : role === "seller" ? <p className="text-sm text-muted-foreground">Vendedor entra direto no Atendimento e também usa Clientes e CRM (funil, retornos e lembretes): vê os próprios leads e os sem responsável, assume conversas, responde, anota, muda a etapa e agenda retornos. Não acessa financeiro, custos, margens, estoque, vendas, equipe nem configurações.</p> : <div className="grid gap-2 sm:grid-cols-2">
             {PERMS.map(([k, l]) => (
               <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={newPerms[k]} onCheckedChange={(v) => setNewPerms({ ...newPerms, [k]: v === true })} />{l}</label>
             ))}

@@ -45,7 +45,9 @@ function Clientes() {
         supabase.from("opportunities").select("*").eq("store_id", store.id).order("updated_at", { ascending: false }),
         supabase.from("crm_tasks").select("*").eq("store_id", store.id).order("due_at"),
         supabase.from("store_members").select("user_id, email").eq("store_id", store.id),
-        supabase.from("sales").select("id, client_id, receipt_number, total, status, created_at").eq("store_id", store.id).order("created_at", { ascending: false }),
+        // Vendedor não acessa vendas (o banco também bloqueia): o CRM dele fica sem compras e vínculos de venda.
+        perms.attendanceOnly ? Promise.resolve({ data: [] as { id: string; client_id: string | null; receipt_number: number; total: number; status: string; created_at: string }[], error: null })
+          : supabase.from("sales").select("id, client_id, receipt_number, total, status, created_at").eq("store_id", store.id).order("created_at", { ascending: false }),
         // Conversas do WhatsApp: só quem atende conversas as recebe (RLS); as demais pessoas veem lista vazia.
         perms.attendChats ? supabase.from("conversations").select("id, client_id, phone, last_message_at").eq("store_id", store.id).eq("channel", "whatsapp").order("last_message_at", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [] as { id: string; client_id: string | null; phone: string; last_message_at: string | null }[], error: null }),
       ]);
@@ -138,15 +140,15 @@ function Clientes() {
                             <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                             <SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABEL[s]}</SelectItem>)}</SelectContent>
                           </Select>
-                          <Select value={o.sale_id ?? "none"} onValueChange={(v) => run(supabase.from("opportunities").update({ sale_id: v === "none" ? null : v }).eq("id", o.id), "Vínculo atualizado.")}>
+                          {!perms.attendanceOnly && <Select value={o.sale_id ?? "none"} onValueChange={(v) => run(supabase.from("opportunities").update({ sale_id: v === "none" ? null : v }).eq("id", o.id), "Vínculo atualizado.")}>
                             <SelectTrigger className="h-8"><SelectValue placeholder="Vincular venda" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="none">Sem venda vinculada</SelectItem>
                               {sales.map((s) => <SelectItem key={s.id} value={s.id}>Venda nº {s.receipt_number} — {formatBRL(s.total)}</SelectItem>)}
                             </SelectContent>
-                          </Select>
+                          </Select>}
                         </>) : o.sale_id && <p className="text-xs">Venda vinculada</p>}
-                        {o.sale_id && <Link to="/app/vendas/$id" params={{ id: o.sale_id }} className="text-xs underline">Ver venda</Link>}
+                        {o.sale_id && !perms.attendanceOnly && <Link to="/app/vendas/$id" params={{ id: o.sale_id }} className="text-xs underline">Ver venda</Link>}
                         <WhatsButton phone={c?.whatsapp ?? null} />
                       </li>
                     );
@@ -192,7 +194,7 @@ function Clientes() {
             {clients.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
                 <div className="flex-1"><p className="font-medium">{c.name}</p><p className="text-xs text-muted-foreground">{c.whatsapp ?? "Sem WhatsApp"}</p></div>
-                <Button size="sm" variant="ghost" onClick={() => setHistoryFor(c.id)}>Compras</Button>
+                {!perms.attendanceOnly && <Button size="sm" variant="ghost" onClick={() => setHistoryFor(c.id)}>Compras</Button>}
                 {(() => { const conv = conversationOf(c); return conv ? <Button asChild size="sm" variant="ghost"><Link to="/app/atendimento" search={{ conversa: conv.id }}><MessageSquare className="mr-1 h-4 w-4" />Conversa</Link></Button> : null; })()}
                 <WhatsButton phone={c.whatsapp} />
               </li>
@@ -225,7 +227,7 @@ function Clientes() {
             <p className="text-muted-foreground">{dupCheck?.whatsapp}{dupCheck?.email ? ` • ${dupCheck.email}` : ""}</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => { const id = dupCheck?.id ?? null; setDupCheck(null); setHistoryFor(id); }}>Ver compras</Button>
+            {!perms.attendanceOnly && <Button variant="outline" onClick={() => { const id = dupCheck?.id ?? null; setDupCheck(null); setHistoryFor(id); }}>Ver compras</Button>}
             <Button onClick={() => { setDupCheck(null); setNewClient({ name: "", whatsapp: "" }); }}>Usar cadastro existente</Button>
           </div>
         </DialogContent>

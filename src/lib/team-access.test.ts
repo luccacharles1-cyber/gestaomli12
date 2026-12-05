@@ -22,9 +22,10 @@ describe("Painel do Vendedor — acesso", () => {
     expect(permsFor(member("manager", { can_attend_chats: true })).redistributeLeads).toBe(true);
     expect(permsFor(member("manager", { can_attend_chats: true, can_manage_team: false })).redistributeLeads).toBe(false);
   });
-  it("Vendedor que abre outra página por URL volta ao Atendimento", () => {
-    for (const p of ["/app", "/app/financeiro", "/app/estoque", "/app/configuracoes", "/app/clientes", "/app/atendimentox"]) expect(redirectForRole("seller", p)).toBe("/app/atendimento");
+  it("Vendedor fica no Atendimento e no CRM; outras páginas por URL voltam ao Atendimento", () => {
+    for (const p of ["/app", "/app/financeiro", "/app/estoque", "/app/configuracoes", "/app/vendas", "/app/atendimentox", "/app/clientesx"]) expect(redirectForRole("seller", p)).toBe("/app/atendimento");
     expect(redirectForRole("seller", "/app/atendimento")).toBeNull();
+    expect(redirectForRole("seller", "/app/clientes")).toBeNull();
     expect(redirectForRole("manager", "/app/financeiro")).toBeNull();
     expect(redirectForRole("owner", "/app")).toBeNull();
   });

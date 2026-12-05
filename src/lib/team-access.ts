@@ -2,10 +2,13 @@
 // encaminhamos o usuário para onde ele pode trabalhar, inclusive em acessos por URL direta.
 
 export const ATTENDANCE_PATH = "/app/atendimento";
+export const CRM_PATH = "/app/clientes";
 
-/** O Vendedor só usa o Atendimento (o CRM do atendimento fica dentro dele). */
+/** Páginas do Vendedor: Atendimento e Clientes e CRM (só com os dados que o banco libera para ele). */
+export const SELLER_PATHS = [ATTENDANCE_PATH, CRM_PATH] as const;
+
 export function allowedPathForSeller(path: string): boolean {
-  return path === ATTENDANCE_PATH || path.startsWith(`${ATTENDANCE_PATH}/`) || path.startsWith(`${ATTENDANCE_PATH}?`);
+  return SELLER_PATHS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
 }
 
 /** Para onde mandar o usuário que abriu `path`: null = pode ficar. */

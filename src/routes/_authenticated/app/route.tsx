@@ -21,7 +21,7 @@ import { AccountMenu } from "@/components/app/AccountMenu";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
-import { ATTENDANCE_PATH, redirectForRole } from "@/lib/team-access";
+import { SELLER_PATHS, redirectForRole } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -179,7 +179,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
         </main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {(ctx.perms.attendanceOnly ? NAV.filter((n) => n.to === ATTENDANCE_PATH) : MOBILE_NAV).map((n) => {
+        {(ctx.perms.attendanceOnly ? NAV.filter((n) => (SELLER_PATHS as readonly string[]).includes(n.to)) : MOBILE_NAV).map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link key={n.to} to={n.to} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", active ? "text-foreground" : "text-muted-foreground")}>
@@ -213,7 +213,7 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         <BrandLogo />
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu principal">
-        {NAV.filter((n) => !ctx.perms.attendanceOnly || n.to === ATTENDANCE_PATH).map((n) => {
+        {NAV.filter((n) => !ctx.perms.attendanceOnly || (SELLER_PATHS as readonly string[]).includes(n.to)).map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link
