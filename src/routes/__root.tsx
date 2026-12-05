@@ -123,14 +123,26 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Chegou por um link de redefinição de senha e ainda não definiu a nova senha. */
+function recoveryPending(): boolean {
+  return sessionStorage.getItem("mli.auth.recovery") === "true";
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
   useEffect(() => {
+    // Link de redefinição de senha: o Supabase pode devolver a pessoa para qualquer página (ex.: a inicial,
+    // quando o endereço de retorno não é aceito). Onde quer que ela chegue, segue para "Criar nova senha".
+    const toReset = () => {
+      // Fora do ciclo de montagem (o roteador ainda pode estar hidratando a página atual).
+      if (window.location.pathname !== "/reset-password") window.setTimeout(() => void router.navigate({ to: "/reset-password", search: { redirect: undefined }, replace: true }), 0);
+    };
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         sessionStorage.setItem("mli.auth.recovery", "true");
+        toReset();
         return;
       }
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
@@ -142,6 +154,8 @@ function RootComponent() {
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
+    // Depois de criar o cliente (que marca o aviso a partir do endereço do link).
+    if (recoveryPending()) toReset();
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
 

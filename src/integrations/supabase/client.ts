@@ -60,6 +60,11 @@ function createSupabaseClient() {
     throw new Error(message);
   }
 
+  // O link de redefinição de senha chega com "#...type=recovery". O supabase-js lê e apaga esse trecho
+  // logo ao iniciar; guardamos o aviso antes, para o app levar a pessoa a "Criar nova senha".
+  if (typeof window !== 'undefined' && /(^|[#&])type=recovery(&|$)/.test(window.location.hash)) {
+    try { sessionStorage.setItem('mli.auth.recovery', 'true'); } catch { /* navegação privada sem storage */ }
+  }
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
       fetch: createSupabaseFetch(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY),
