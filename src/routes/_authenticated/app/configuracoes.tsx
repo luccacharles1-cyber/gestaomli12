@@ -202,6 +202,19 @@ function Team() {
     qc.invalidateQueries({ queryKey: ["session-bootstrap"] });
   }
 
+  // Gerente <-> Vendedor (só proprietário; set_member_role registra no histórico).
+  async function changeRole(m: { id: string; email: string | null }, to: "manager" | "seller") {
+    const msg = to === "seller"
+      ? `Mudar ${m.email ?? "este membro"} para Vendedor? Ele passa a usar só Atendimento, Clientes e CRM e Minhas vendas — sem estoque, vendas, financeiro, custos, equipe ou configurações.`
+      : `Mudar ${m.email ?? "este membro"} para Gerente? Ele volta a usar os módulos conforme as permissões marcadas no cartão.`;
+    if (!window.confirm(msg)) return;
+    const { error } = await supabase.rpc("set_member_role", { _member_id: m.id, _role: to, _reason: to === "seller" ? "Perfil alterado para Vendedor" : "Perfil alterado para Gerente" });
+    if (error) { toast.error(error.message); return; }
+    toast.success(to === "seller" ? "Agora é Vendedor. Na próxima vez que ele abrir o app, entra direto no Atendimento." : "Agora é Gerente.");
+    qc.invalidateQueries({ queryKey: key });
+    qc.invalidateQueries({ queryKey: ["team-lite", store.id] });
+  }
+
   async function setActive(m: { id: string; email: string | null }, active: boolean) {
     if (!active && !window.confirm(`Desativar o acesso de ${m.email ?? "este usuário"}? A pessoa deixa de entrar na loja; o histórico fica guardado e as conversas dela voltam para "Sem responsável".`)) return;
     const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>)("set_member_active", { _member_id: m.id, _active: active });
@@ -247,6 +260,8 @@ function Team() {
                 </div>
                 {isOwner && (
                   <div className="flex flex-wrap gap-1">
+                    {m.role === "manager" && <Button size="sm" variant="outline" onClick={() => changeRole(m, "seller")}>Mudar para Vendedor</Button>}
+                    {m.role === "seller" && <Button size="sm" variant="outline" onClick={() => changeRole(m, "manager")}>Mudar para Gerente</Button>}
                     {m.role !== "owner" && <Button size="sm" variant="outline" onClick={() => ownerAction("grant", m)}>Tornar sócio</Button>}
                     {m.role === "owner" && <Button size="sm" variant="outline" onClick={() => ownerAction("revoke", m)}>Retirar perfil de proprietário</Button>}
                     {m.role === "owner" && m.user_id !== userId && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => ownerAction("remove", m)}><Trash2 className="mr-1 h-4 w-4" />Remover sócio</Button>}

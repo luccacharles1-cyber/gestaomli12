@@ -344,6 +344,13 @@
       "when": 1796978400000,
       "tag": "0048_minhas_vendas_itens",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797064800000,
+      "tag": "0049_troca_perfil_membro",
+      "breakpoints": true
     }
   ]
 }
