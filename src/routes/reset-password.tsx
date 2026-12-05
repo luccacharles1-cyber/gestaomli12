@@ -46,7 +46,7 @@ function ResetPassword() {
     if (error) { toast.error("Link inválido ou expirado. Solicite um novo."); return; }
     toast.success("Senha atualizada.");
     sessionStorage.removeItem("mli.auth.recovery");
-    navigate({ to: redirect ?? "/app" });
+    navigate({ href: redirect ?? "/app" });
   }
 
   return (

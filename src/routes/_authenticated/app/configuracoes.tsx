@@ -161,7 +161,9 @@ function Team() {
   async function invite(e: FormEvent) {
     e.preventDefault();
     const { data: created, error } = await supabase.rpc("create_store_invite", {
-      _store_id: store.id, _email: email.trim().toLowerCase(), _role: role, _perms: newPerms,
+      _store_id: store.id, _email: email.trim().toLowerCase(), _role: role,
+      // Vendedor: o banco só libera Atendimento + CRM do atendimento, independentemente das marcações.
+      _perms: role === "seller" ? Object.fromEntries(PERMS.map(([k]) => [k, k === "can_attend_chats"])) : newPerms,
     });
     if (error) { toast.error(error.message); return; }
     const token = (created as { token?: string } | null)?.token;
@@ -200,6 +202,15 @@ function Team() {
     qc.invalidateQueries({ queryKey: ["session-bootstrap"] });
   }
 
+  async function setActive(m: { id: string; email: string | null }, active: boolean) {
+    if (!active && !window.confirm(`Desativar o acesso de ${m.email ?? "este usuário"}? A pessoa deixa de entrar na loja; o histórico fica guardado e as conversas dela voltam para "Sem responsável".`)) return;
+    const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>)("set_member_active", { _member_id: m.id, _active: active });
+    if (error) { toast.error(error.message); return; }
+    toast.success(active ? "Acesso reativado." : "Acesso desativado.");
+    qc.invalidateQueries({ queryKey: key });
+    qc.invalidateQueries({ queryKey: ["team-lite", store.id] });
+  }
+
   async function togglePerm(memberId: string, k: PermKey, v: boolean) {
     const { error } = await supabase.from("store_members").update({ [k]: v } as Partial<Record<PermKey, boolean>>).eq("id", memberId);
     if (error) { toast.error("Sem permissão para alterar."); return; }
@@ -217,6 +228,7 @@ function Team() {
                 <div>
                   <p className="font-medium">{m.email ?? "Usuário"}{m.user_id === userId && " (você)"}</p>
                   <Badge variant="secondary">{ROLE_LABEL[m.role]}</Badge>
+                  {m.deactivated_at && <Badge variant="outline" className="ml-1 text-destructive">Desativado desde {new Date(m.deactivated_at).toLocaleDateString("pt-BR")}</Badge>}
                 </div>
                 {isOwner && (
                   <div className="flex flex-wrap gap-1">
@@ -226,13 +238,17 @@ function Team() {
                   </div>
                 )}
                 {editable && (
+                  <Button size="sm" variant="outline" onClick={() => setActive(m, !!m.deactivated_at)}>{m.deactivated_at ? "Reativar acesso" : "Desativar acesso"}</Button>
+                )}
+                {editable && (
                   <Button size="sm" variant="ghost" className="text-destructive" onClick={async () => {
                     const { error } = await supabase.from("store_members").delete().eq("id", m.id);
                     if (error) toast.error(error.message); else qc.invalidateQueries({ queryKey: key });
                   }}><Trash2 className="mr-1 h-4 w-4" />Remover</Button>
                 )}
               </div>
-              {m.role !== "owner" && (
+              {m.role === "seller" && <p className="mt-3 text-sm text-muted-foreground">Acesso: Atendimento e CRM dos próprios leads e dos leads sem responsável. Sem financeiro, custos, estoque, vendas, equipe ou configurações.</p>}
+              {m.role === "manager" && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {PERMS.map(([k, l]) => (
                     <label key={k} className="flex items-center gap-2 text-sm">
@@ -256,7 +272,8 @@ function Team() {
               <SelectContent>{isOwner && <SelectItem value="owner">Sócio (proprietário)</SelectItem>}<SelectItem value="manager">Gerente</SelectItem><SelectItem value="seller">Vendedor</SelectItem></SelectContent>
             </Select>
           </div>
-          {role === "owner" ? <p className="text-sm text-muted-foreground">Sócio tem acesso completo à loja, com login próprio. Ele entra ao aceitar o convite com o e-mail convidado. Ser sócio não dá acesso à administração da plataforma.</p> : <div className="grid gap-2 sm:grid-cols-2">
+          {role === "owner" ? <p className="text-sm text-muted-foreground">Sócio tem acesso completo à loja, com login próprio. Ele entra ao aceitar o convite com o e-mail convidado. Ser sócio não dá acesso à administração da plataforma.</p>
+          : role === "seller" ? <p className="text-sm text-muted-foreground">Vendedor entra direto no Atendimento: vê os próprios leads e os sem responsável, assume conversas, responde, anota, muda a etapa e agenda retornos. Não acessa financeiro, custos, margens, estoque, vendas, equipe nem configurações.</p> : <div className="grid gap-2 sm:grid-cols-2">
             {PERMS.map(([k, l]) => (
               <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={newPerms[k]} onCheckedChange={(v) => setNewPerms({ ...newPerms, [k]: v === true })} />{l}</label>
             ))}

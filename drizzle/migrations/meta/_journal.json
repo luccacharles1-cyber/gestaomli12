@@ -302,6 +302,34 @@
       "when": 1796460000000,
       "tag": "0042_baixa_estoque_venda_importada",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796546400000,
+      "tag": "0043_alerta_lead_sem_resposta",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796632800000,
+      "tag": "0044_atendimento_sem_resposta",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796719200000,
+      "tag": "0045_sem_resposta_atuais",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796805600000,
+      "tag": "0046_painel_vendedor",
+      "breakpoints": true
     }
   ]
 }

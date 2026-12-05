@@ -163,6 +163,9 @@ export const retryMessage = createServerFn({ method: "POST" }).middleware([requi
   .inputValidator(z.object({ storeId: z.string().uuid(), messageId: z.string().uuid(), confirmUncertain: z.boolean().default(false) }))
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "attend_chats");
+    // A mensagem precisa ser visível ao usuário (RLS: Vendedor só nas conversas dele ou sem responsável).
+    const visible = await context.supabase.from("messages").select("id").eq("id", data.messageId).eq("store_id", data.storeId).maybeSingle();
+    if (!visible.data) throw new Error("Mensagem não encontrada.");
     const { admin, gw, metaError } = await deps();
     const { target } = await storeTarget(admin, data.storeId);
     const allowed = data.confirmUncertain ? ["failed", "unknown"] : ["failed"];

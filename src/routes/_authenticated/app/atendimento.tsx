@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Check, CheckCheck, Clock, AlertTriangle, ImagePlus, RotateCw, Send, Search } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,26 +12,51 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MSG_STATUS_LABEL, SUPPORTED_TYPES, phoneKey, sentFromPhone, templateVarCount, windowOpen } from "@/lib/whatsapp";
+import { MSG_STATUS_LABEL, SUPPORTED_TYPES, sentFromPhone, templateVarCount, windowOpen } from "@/lib/whatsapp";
 import { listTemplates, mediaUrl, retryMessage, sendMessage } from "@/lib/whatsapp.functions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InstagramInbox } from "@/components/app/InstagramInbox";
+import { matchesSearch, queueItems, type PendingRow } from "@/lib/lead-queue";
+import { inQueue, queuesFor, type QueueKey } from "@/lib/team-access";
+import { STAGE_LABEL, type Stage } from "@/lib/crm";
+import { LeadActions, ResponsibleControl, memberLabel, useTeam } from "@/components/app/AttendanceLead";
 
 export const Route = createFileRoute("/_authenticated/app/atendimento")({
-  validateSearch: (s: Record<string, unknown>): { conversa?: string | undefined } => ({ conversa: typeof s["conversa"] === "string" ? s["conversa"] : undefined }),
+  // conversa = abrir esta conversa; loja = trocar para a loja dela (links do alerta de lead), se o usuário for membro.
+  validateSearch: (s: Record<string, unknown>): { conversa?: string | undefined; loja?: string | undefined } => ({
+    conversa: typeof s["conversa"] === "string" ? s["conversa"] : undefined,
+    loja: typeof s["loja"] === "string" ? s["loja"] : undefined,
+  }),
   head: () => ({ meta: [{ title: "Atendimento — MLI Gestão" }, { name: "description", content: "Conversas do WhatsApp e do Instagram integradas ao CRM da loja." }, { property: "og:title", content: "Atendimento — MLI Gestão" }, { property: "og:description", content: "Conversas do WhatsApp e do Instagram integradas ao CRM da loja." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Atendimento,
 });
 
 function Atendimento() {
-  const { store, perms } = useStore();
+  const { store, perms, stores, selectStore, userId } = useStore();
   const qc = useQueryClient();
+  const { data: team } = useTeam();
   const [q, setQ] = useState("");
-  const { conversa } = Route.useSearch();
+  const { conversa, loja } = Route.useSearch();
+  useEffect(() => { if (loja && loja !== store.id && stores.some((s) => s.store.id === loja)) selectStore(loja); }, [loja]);
   const [sel, setSel] = useState<string | null>(conversa ?? null);
   useEffect(() => { if (conversa) setSel(conversa); }, [conversa]);
   const convKey = ["conversations", store.id];
   const { data: conn } = useQuery({ queryKey: ["wa-conn", store.id], queryFn: async () => (await supabase.from("whatsapp_connections").select("display_phone,mode,last_error").eq("store_id", store.id).maybeSingle()).data });
+  // Vendedor começa em "Meus leads"; a gestão, em "Todas". Abrindo pelo alerta, a conversa aparece mesmo fora da fila.
+  const [filtro, setFiltro] = useState<QueueKey>(perms.attendanceOnly ? "meus" : "todas");
+  // Fila "Sem resposta": mesma regra do alerta do Pushcut (lead_pending_conversations). Fica sob convKey,
+  // então tudo que atualiza a lista de conversas (Realtime, envio pelo CRM) também atualiza a fila e o contador.
+  const pendKey = [...convKey, "sem-resposta"];
+  const { data: pending = [] } = useQuery({
+    queryKey: pendKey, enabled: perms.attendChats, refetchInterval: 30_000,
+    queryFn: async () => {
+      const r = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ data: PendingRow[] | null; error: { message: string } | null }>)("lead_pending_conversations", { _store: store.id });
+      if (r.error) throw new Error(r.error.message);
+      return r.data ?? [];
+    },
+  });
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   const { data: convs = [] } = useQuery({
     queryKey: convKey, enabled: perms.attendChats,
     // Reserva: o Realtime atualiza na hora; se o canal cair, a lista se atualiza sozinha a cada 20 s.
@@ -42,17 +67,25 @@ function Atendimento() {
     if (!perms.attendChats) return;
     const ch = supabase.channel(`wa-${store.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversations", filter: `store_id=eq.${store.id}` }, () => qc.invalidateQueries({ queryKey: convKey }))
-      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `store_id=eq.${store.id}` }, () => qc.invalidateQueries({ queryKey: ["messages"] }))
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `store_id=eq.${store.id}` }, () => { void qc.invalidateQueries({ queryKey: ["messages"] }); void qc.invalidateQueries({ queryKey: pendKey }); })
       // Ao (re)conectar, busca o que pode ter chegado enquanto o canal estava fora.
       .subscribe((status) => { if (status === "SUBSCRIBED") { void qc.invalidateQueries({ queryKey: convKey }); void qc.invalidateQueries({ queryKey: ["messages"] }); } });
     return () => { void supabase.removeChannel(ch); };
   }, [store.id, perms.attendChats]);
 
+  const { data: extra = null, isFetched: extraFetched } = useQuery({
+    queryKey: [...convKey, "uma", sel], enabled: perms.attendChats && !!sel && !convs.some((c) => c.id === sel),
+    queryFn: async () => (await supabase.from("conversations").select("*").eq("id", sel!).eq("store_id", store.id).eq("channel", "whatsapp").maybeSingle()).data,
+  });
+
   if (!perms.attendChats) return <div className="mx-auto max-w-3xl"><PageHeader title="Atendimento" /><p className="text-sm text-muted-foreground">Você não tem permissão para atender conversas. Peça ao proprietário em Configurações → Equipe.</p></div>;
 
   const term = q.trim().toLowerCase();
-  const list = convs.filter((c) => !term || (c.contact_name ?? "").toLowerCase().includes(term) || c.phone.includes(term.replace(/\D/g, "") || "§"));
-  const current = convs.find((c) => c.id === sel) ?? null;
+  const QUEUE_LABEL: Record<QueueKey, string> = { todas: "Todas", meus: "Meus leads", "sem-responsavel": "Sem responsável", "sem-resposta": "Sem resposta" };
+  const count = (k: QueueKey) => k === "sem-resposta" ? pending.length : convs.filter((c) => inQueue(k, c, userId)).length;
+  const list = convs.filter((c) => inQueue(filtro, c, userId)).filter((c) => !term || (c.contact_name ?? "").toLowerCase().includes(term) || c.phone.includes(term.replace(/\D/g, "") || "§"));
+  const queue = queueItems(pending, now).filter((i) => matchesSearch(i, term));
+  const current = convs.find((c) => c.id === sel) ?? (extra?.id === sel ? extra : null);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -66,17 +99,38 @@ function Atendimento() {
       <div className="grid gap-3 md:grid-cols-[320px_1fr]">
         <div className={`rounded-xl border bg-card ${current ? "hidden md:block" : ""}`}>
           <div className="relative border-b p-2"><Search className="absolute left-4 top-4 h-4 w-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar nome ou número" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="flex flex-wrap gap-1 border-b p-2" role="group" aria-label="Filas de conversas">
+            {queuesFor(perms.attendanceOnly).map((k) => (
+              <Button key={k} size="sm" variant={filtro === k ? "default" : "outline"} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{QUEUE_LABEL[k]} ({count(k)})</Button>
+            ))}
+          </div>
+          {filtro === "sem-resposta" ? (
+          <ul className="max-h-[70vh] divide-y overflow-y-auto">
+            {queue.map((i) => (
+              <li key={i.id}><button className={`w-full p-3 text-left hover:bg-muted ${sel === i.id ? "bg-muted" : ""}`} onClick={() => setSel(i.id)}>
+                <div className="flex items-center justify-between gap-2"><span className="truncate font-medium">{i.name}</span><span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={`Esperando desde ${new Date(i.waitingSince).toLocaleString("pt-BR")}`}><Clock className="h-3 w-3" />há {i.wait}</span></div>
+                <p className="truncate text-xs text-muted-foreground">{i.preview}</p>
+                {perms.redistributeLeads && <p className="truncate text-[11px] text-muted-foreground">{memberLabel(team, pending.find((p) => p.conv_id === i.id)?.assigned_to ?? null, userId)}</p>}
+              </button></li>
+            ))}
+            {!queue.length && <li className="p-4 text-sm text-muted-foreground">{term ? "Nenhuma conversa sem resposta com essa busca." : "Nenhum cliente aguardando resposta."}</li>}
+          </ul>
+          ) : (
           <ul className="max-h-[70vh] divide-y overflow-y-auto">
             {list.map((c) => (
               <li key={c.id}><button className={`w-full p-3 text-left hover:bg-muted ${sel === c.id ? "bg-muted" : ""}`} onClick={() => setSel(c.id)}>
                 <div className="flex items-center justify-between gap-2"><span className="truncate font-medium">{c.contact_name ?? `+${c.phone}`}</span>{c.unread_count > 0 && <Badge>{c.unread_count}</Badge>}</div>
                 <p className="truncate text-xs text-muted-foreground">{c.last_message_preview ?? "—"}</p>
+                {perms.redistributeLeads && filtro === "todas" && <p className="truncate text-[11px] text-muted-foreground">{memberLabel(team, c.assigned_to, userId)}</p>}
               </button></li>
             ))}
-            {!list.length && <li className="p-4 text-sm text-muted-foreground">Nenhuma conversa ainda. Elas aparecem quando um cliente envia mensagem ao número conectado.</li>}
+            {!list.length && <li className="p-4 text-sm text-muted-foreground">{filtro === "meus" ? "Nenhum lead seu. Assuma uma conversa em Sem responsável." : filtro === "sem-responsavel" ? "Nenhuma conversa sem responsável." : "Nenhuma conversa ainda. Elas aparecem quando um cliente envia mensagem ao número conectado."}</li>}
           </ul>
+          )}
         </div>
-        {current ? <Chat key={current.id} conv={current} onBack={() => setSel(null)} /> : <div className="hidden place-items-center rounded-xl border p-8 text-sm text-muted-foreground md:grid">Selecione uma conversa.</div>}
+        {current ? <Chat key={current.id} conv={current} onBack={() => setSel(null)} />
+          : sel && extraFetched && !convs.some((c) => c.id === sel) ? <div className="rounded-xl border p-8 text-sm text-muted-foreground">Você não tem acesso a esta conversa: ela foi assumida por outra pessoa da equipe ou não existe nesta loja.</div>
+          : <div className="hidden place-items-center rounded-xl border p-8 text-sm text-muted-foreground md:grid">Selecione uma conversa.</div>}
       </div>
       </TabsContent>
       </Tabs>
@@ -87,7 +141,8 @@ function Atendimento() {
 type Conv = { id: string; phone: string; contact_name: string | null; client_id: string | null; opportunity_id: string | null; assigned_to: string | null; unread_count: number; last_inbound_at: string | null };
 
 function Chat({ conv, onBack }: { conv: Conv; onBack: () => void }) {
-  const { store } = useStore();
+  const { store, userId } = useStore();
+  const { data: team } = useTeam();
   const qc = useQueryClient();
   const send = useServerFn(sendMessage), retry = useServerFn(retryMessage), getTemplates = useServerFn(listTemplates);
   const [text, setText] = useState("");
@@ -135,6 +190,7 @@ function Chat({ conv, onBack }: { conv: Conv; onBack: () => void }) {
               {new Date(m.created_at).toLocaleString("pt-BR")}
               {m.direction === "out" && <><StatusIcon s={m.status} /> {MSG_STATUS_LABEL[m.status]}</>}
               {sentFromPhone(m) && <> · pelo celular/WhatsApp Web</>}
+              {m.direction === "out" && m.sent_by && <> · por {memberLabel(team, m.sent_by, userId)}</>}
               {m.edited_at && !m.revoked_at && <> · editada</>}
             </p>
             {m.direction === "out" && (m.status === "failed" || m.status === "unknown") && (
@@ -199,24 +255,21 @@ function TemplateComposer({ busy, getTemplates, onSend }: { busy: boolean; getTe
 function CrmLinks({ conv }: { conv: Conv }) {
   const { store, userId } = useStore();
   const qc = useQueryClient();
-  const phone = phoneKey(conv.phone);
+  // Cadastros com o mesmo WhatsApp vêm do banco (conversation_client_matches): só nome e id, e só
+  // para quem vê a conversa — o Vendedor não recebe a base inteira de clientes.
   const { data } = useQuery({
     queryKey: ["conv-crm", conv.id, conv.client_id],
     queryFn: async () => {
-      const [clients, team, opps] = await Promise.all([
-        supabase.from("clients").select("id,name,whatsapp").eq("store_id", store.id).not("whatsapp", "is", null).limit(2000),
-        supabase.from("store_members").select("user_id,email,role,can_attend_chats").eq("store_id", store.id),
+      const rpc = supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ data: { id: string; name: string }[] | null }>;
+      const [matches, client, opps] = await Promise.all([
+        conv.client_id ? Promise.resolve({ data: [] as { id: string; name: string }[] }) : rpc("conversation_client_matches", { _conv: conv.id }),
+        conv.client_id ? supabase.from("clients").select("id,name").eq("id", conv.client_id).maybeSingle() : Promise.resolve({ data: null }),
         conv.client_id ? supabase.from("opportunities").select("id,desired_model,stage").eq("store_id", store.id).eq("client_id", conv.client_id).order("created_at", { ascending: false }) : Promise.resolve({ data: [] as { id: string; desired_model: string | null; stage: string }[] }),
       ]);
-      return {
-        matches: (clients.data ?? []).filter((c) => phoneKey(c.whatsapp) === phone),
-        team: (team.data ?? []).filter((m) => m.role === "owner" || m.can_attend_chats),
-        opps: opps.data ?? [],
-      };
+      return { matches: matches.data ?? [], client: client.data, opps: opps.data ?? [] };
     },
   });
-  const linked = useMemo(() => data?.matches.find((c) => c.id === conv.client_id), [data, conv.client_id]);
-  async function update(patch: Partial<Pick<Conv, "client_id" | "opportunity_id" | "assigned_to">>) {
+  async function update(patch: Partial<Pick<Conv, "client_id" | "opportunity_id">>) {
     const { error } = await supabase.from("conversations").update(patch).eq("id", conv.id);
     if (error) toast.error(error.message); else { qc.invalidateQueries({ queryKey: ["conversations", store.id] }); qc.invalidateQueries({ queryKey: ["conv-crm", conv.id] }); }
   }
@@ -232,12 +285,10 @@ function CrmLinks({ conv }: { conv: Conv }) {
     await update({ opportunity_id: o.id }); toast.success("Oportunidade criada no funil.");
   }
   return (
+    <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <Select value={conv.assigned_to ?? "none"} onValueChange={(v) => update({ assigned_to: v === "none" ? null : v })}>
-        <SelectTrigger className="h-8 w-48"><SelectValue placeholder="Responsável" /></SelectTrigger>
-        <SelectContent><SelectItem value="none">Sem responsável</SelectItem>{data?.team.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.email ?? "Membro"}</SelectItem>)}</SelectContent>
-      </Select>
-      {conv.client_id ? <Badge variant="secondary">Cliente: {linked?.name ?? "vinculado"}</Badge> : data?.matches.length ? (
+      <ResponsibleControl conv={conv} />
+      {conv.client_id ? <Badge variant="secondary">Cliente: {data?.client?.name ?? "vinculado"}</Badge> : data?.matches.length ? (
         <>
           <span>Cadastro com este WhatsApp — confira:</span>
           {data.matches.map((c) => <Button key={c.id} size="sm" variant="outline" onClick={() => update({ client_id: c.id })}>Vincular {c.name}</Button>)}
@@ -247,9 +298,11 @@ function CrmLinks({ conv }: { conv: Conv }) {
       {conv.client_id && (
         <Select value={conv.opportunity_id ?? "none"} onValueChange={(v) => v === "new" ? void createOpp() : update({ opportunity_id: v === "none" ? null : v })}>
           <SelectTrigger className="h-8 w-56"><SelectValue placeholder="Oportunidade" /></SelectTrigger>
-          <SelectContent><SelectItem value="none">Sem oportunidade</SelectItem>{data?.opps.map((o) => <SelectItem key={o.id} value={o.id}>{o.desired_model ?? "Oportunidade"} · {o.stage}</SelectItem>)}<SelectItem value="new">+ Criar oportunidade</SelectItem></SelectContent>
+          <SelectContent><SelectItem value="none">Sem oportunidade</SelectItem>{data?.opps.map((o) => <SelectItem key={o.id} value={o.id}>{o.desired_model ?? "Oportunidade"} · {STAGE_LABEL[o.stage as Stage] ?? o.stage}</SelectItem>)}<SelectItem value="new">+ Criar oportunidade</SelectItem></SelectContent>
         </Select>
       )}
+    </div>
+    <LeadActions conv={conv} />
     </div>
   );
 }

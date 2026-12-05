@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { AccountMenu } from "@/components/app/AccountMenu";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
+import { ATTENDANCE_PATH, redirectForRole } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -66,9 +67,12 @@ function useSession() {
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
       ]);
       if (error) throw error;
+      // Filiação desativada continua legível só pelo próprio usuário (para o aviso), sem dados da loja.
+      const rows = members ?? [];
       return {
         user: u.user,
-        memberships: (members ?? []).flatMap((m) => m.stores ? [{ member: m, store: m.stores }] : []),
+        memberships: rows.flatMap((m) => m.stores && !m.deactivated_at ? [{ member: m, store: m.stores }] : []),
+        deactivated: rows.filter((m) => !!m.deactivated_at).length,
         isAdmin: (roles ?? []).some((r) => r.role === "admin"),
       };
     },
@@ -116,6 +120,7 @@ function AppLayout() {
         </div>
       </div>
     );
+  if (!ctx && data && data.deactivated > 0) return <AccessDeactivated email={data.user.email ?? ""} />;
   if (!ctx) return <Onboarding email={data?.user.email ?? ""} />;
 
   return (
@@ -134,6 +139,8 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
     queryFn: async () => (await supabase.from("store_subscriptions").select("access_status, billing_status, access_until, access_reason").eq("store_id", ctx.store.id).maybeSingle()).data,
   });
   const blocked = accessBlocked(sub);
+  // Vendedor: só o Atendimento. Outras URLs (inclusive digitadas ou de notificações) voltam para lá.
+  const redirect = redirectForRole(ctx.member.role, path);
 
   return (
     <div className="min-h-screen bg-background">
@@ -168,11 +175,11 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
               <p className="mt-3 text-sm">Situação da cobrança: {BILLING_LABEL[sub?.billing_status ?? "none"]}</p>
               <p className="mt-3 text-sm text-muted-foreground">Pagamento online: integração pendente. Para regularizar, fale com o suporte da plataforma.</p>
             </div>
-          ) : <Outlet />}
+          ) : redirect ? <Navigate to={redirect} replace /> : <Outlet />}
         </main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {MOBILE_NAV.map((n) => {
+        {(ctx.perms.attendanceOnly ? NAV.filter((n) => n.to === ATTENDANCE_PATH) : MOBILE_NAV).map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link key={n.to} to={n.to} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", active ? "text-foreground" : "text-muted-foreground")}>
@@ -206,7 +213,7 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         <BrandLogo />
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu principal">
-        {NAV.map((n) => {
+        {NAV.filter((n) => !ctx.perms.attendanceOnly || n.to === ATTENDANCE_PATH).map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link
@@ -266,6 +273,35 @@ function StoreSwitcher({ ctx }: { ctx: StoreCtx }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+    </div>
+  );
+}
+
+function AccessDeactivated({ email }: { email: string }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return (
+    <div className="relative flex min-h-screen items-center justify-center bg-background p-6">
+      <div className="w-full max-w-md rounded-2xl border bg-card p-8">
+        <h1 className="text-2xl font-semibold">Acesso desativado</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          O acesso de <strong>{email}</strong> à loja foi desativado pelo responsável. O histórico de atendimentos continua guardado.
+          Se precisar voltar a usar o sistema, peça ao proprietário para reativar seu acesso em Configurações → Equipe.
+        </p>
+        <Button
+          className="mt-6 w-full"
+          onClick={async () => {
+            try {
+              await endAccountSession(qc, () => supabase.auth.signOut({ scope: "local" }), () => {
+                localStorage.removeItem("mli.store");
+                sessionStorage.removeItem("mli.auth.redirect");
+              }, () => navigate({ to: "/auth", replace: true }));
+            } catch { toast.error("Não foi possível sair da conta. Tente novamente."); }
+          }}
+        >
+          Sair
+        </Button>
+      </div>
     </div>
   );
 }

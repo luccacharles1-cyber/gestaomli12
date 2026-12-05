@@ -636,6 +636,8 @@ export type Database = {
       }
       conversations: {
         Row: {
+          assigned_at: string | null
+          assigned_by: string | null
           assigned_to: string | null
           channel: string
           client_id: string | null
@@ -652,6 +654,8 @@ export type Database = {
           unread_count: number
         }
         Insert: {
+          assigned_at?: string | null
+          assigned_by?: string | null
           assigned_to?: string | null
           channel?: string
           client_id?: string | null
@@ -668,6 +672,8 @@ export type Database = {
           unread_count?: number
         }
         Update: {
+          assigned_at?: string | null
+          assigned_by?: string | null
           assigned_to?: string | null
           channel?: string
           client_id?: string | null
@@ -3229,6 +3235,8 @@ export type Database = {
           can_view_costs: boolean
           can_view_finance: boolean
           created_at: string
+          deactivated_at: string | null
+          deactivated_by: string | null
           email: string | null
           id: string
           role: Database["public"]["Enums"]["store_role"]
@@ -3252,6 +3260,8 @@ export type Database = {
           can_view_costs?: boolean
           can_view_finance?: boolean
           created_at?: string
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           email?: string | null
           id?: string
           role?: Database["public"]["Enums"]["store_role"]
@@ -3275,6 +3285,8 @@ export type Database = {
           can_view_costs?: boolean
           can_view_finance?: boolean
           created_at?: string
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           email?: string | null
           id?: string
           role?: Database["public"]["Enums"]["store_role"]

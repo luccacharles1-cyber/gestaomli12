@@ -48,7 +48,7 @@ function AuthPage() {
 
   useEffect(() => {
     if (redirectTo) sessionStorage.setItem("mli.auth.redirect", redirectTo);
-    if (authenticatedUser) navigate({ to: dest(), replace: true });
+    if (authenticatedUser) navigate({ href: dest(), replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, redirectTo, authenticatedUser]);
 
@@ -59,7 +59,7 @@ function AuthPage() {
     const { error } = await passwordLogin(email, password, (credentials) => supabase.auth.signInWithPassword(credentials));
     setBusy(false);
     if (error) { toast.error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message); return; }
-    navigate({ to: dest() });
+    navigate({ href: dest() });
   }
 
   async function onSignup(e: FormEvent) {
@@ -74,7 +74,7 @@ function AuthPage() {
     });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
-    if (data.session) navigate({ to: dest() });
+    if (data.session) navigate({ href: dest() });
     else setNotice("Enviamos um link de confirmação para o seu e-mail. Confirme para entrar.");
   }
 
@@ -114,7 +114,7 @@ function AuthPage() {
     const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: "email" });
     setBusy(false);
     if (error) { toast.error("Código inválido ou expirado. Peça um novo e-mail."); return; }
-    navigate({ to: dest() });
+    navigate({ href: dest() });
   }
 
   async function oauth(provider: "google") {
