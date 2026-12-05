@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatCents, toCents } from "@/lib/money";
 import { formatDate, todayISO } from "@/lib/format";
 import { useTeam } from "@/components/app/AttendanceLead";
-import { PERIOD_LABEL, dailySeries, periodRange, shortDescription, summary, type PeriodKey, type SellerSalesResult } from "@/lib/seller-dashboard";
+import { PERIOD_LABEL, cleanLine, dailySeries, periodRange, shortDescription, soldItems, summary, type PeriodKey, type SellerSalesResult, type SoldItem } from "@/lib/seller-dashboard";
 
 export const Route = createFileRoute("/_authenticated/app/minhas-vendas")({ component: MinhasVendas });
 
@@ -35,6 +35,7 @@ function MinhasVendas() {
   });
   const s = data ? summary(data) : null;
   const rows = data ? dailySeries(data, range.from, range.to) : [];
+  const sold = data ? soldItems(data.sales) : { devices: [], accessories: [] };
   const mine = who === userId;
   const compact = (v: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
 
@@ -99,6 +100,11 @@ function MinhasVendas() {
         </div>
       </div>
 
+      <div className="grid gap-3 lg:grid-cols-2">
+        <SoldList title="Aparelhos vendidos" items={sold.devices} empty="Nenhum aparelho vendido neste período." />
+        <SoldList title="Acessórios vendidos" items={sold.accessories} empty="Nenhum acessório vendido neste período." />
+      </div>
+
       <div className="rounded-xl border bg-card">
         <div className="border-b px-4 py-3 text-sm font-semibold sm:px-5">Vendas do período</div>
         <ul className="divide-y">
@@ -106,7 +112,22 @@ function MinhasVendas() {
             <li key={`${v.origin}-${v.id}`} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm sm:px-5">
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{v.client || "Cliente não informado"}</p>
-                <p className="text-xs text-muted-foreground">{shortDescription(v.description)}</p>
+                {v.lines?.length ? (
+                  <ul className="mt-1 space-y-0.5 text-xs">
+                    {v.lines.map((l, i) => {
+                      const c = cleanLine(l);
+                      const price = Number(l.price ?? 0);
+                      return (
+                        <li key={i} className="flex flex-wrap items-baseline gap-x-1.5">
+                          <Badge variant={l.kind === "aparelho" ? "secondary" : "outline"} className="px-1.5 py-0 text-[10px]">{l.kind === "aparelho" ? "Aparelho" : "Acessório"}</Badge>
+                          <span>{Number(l.qty) > 1 ? `${l.qty}x ` : ""}{c.name}</span>
+                          {c.detail && <span className="text-muted-foreground">· {c.detail}</span>}
+                          <span className="text-muted-foreground">· {price > 0 ? formatCents(toCents(l.price)) : "brinde"}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : <p className="text-xs text-muted-foreground">{shortDescription(v.description)}</p>}
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                   {formatDate(`${v.day}T12:00:00`)} · Nº {v.number ?? "—"}
                   <Badge variant="outline" className="text-[10px]">{v.origin === "gestao" ? "Gestão" : "Mercado Phone"}</Badge>
@@ -121,6 +142,25 @@ function MinhasVendas() {
           {data && !data.sales.length && <li className="p-4 text-sm text-muted-foreground">Nenhuma venda neste período.</li>}
         </ul>
       </div>
+    </div>
+  );
+}
+
+function SoldList({ title, items, empty }: { title: string; items: SoldItem[]; empty: string }) {
+  const total = items.reduce((s, i) => s + i.qty, 0);
+  return (
+    <div className="rounded-xl border bg-card">
+      <div className="flex items-center justify-between border-b px-4 py-3 text-sm font-semibold sm:px-5"><span>{title}</span><span className="text-xs font-normal text-muted-foreground">{total} {total === 1 ? "unidade" : "unidades"}</span></div>
+      <ul className="max-h-80 divide-y overflow-y-auto">
+        {items.map((i) => (
+          <li key={i.name} className="flex items-center justify-between gap-3 px-4 py-2 text-sm sm:px-5">
+            <span className="min-w-0 flex-1 truncate" title={i.name}>{i.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{i.gifts > 0 ? `${i.gifts} brinde${i.gifts > 1 ? "s" : ""} · ` : ""}{i.revenueCents > 0 ? formatCents(i.revenueCents) : ""}</span>
+            <span className="w-10 shrink-0 text-right font-semibold">{i.qty}x</span>
+          </li>
+        ))}
+        {!items.length && <li className="p-4 text-sm text-muted-foreground">{empty}</li>}
+      </ul>
     </div>
   );
 }

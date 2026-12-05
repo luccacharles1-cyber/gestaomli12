@@ -2,6 +2,8 @@
 // do PDV do Gestão e do histórico do Mercado Phone, sem custo, lucro ou caixa.
 import { toCents } from "./money";
 
+export type SaleLine = { kind: "aparelho" | "acessorio"; name: string | null; detail: string | null; qty: number; price: number | string | null };
+
 export type SellerSale = {
   origin: "gestao" | "mercado_phone";
   id: string;
@@ -11,6 +13,7 @@ export type SellerSale = {
   total: number | string;
   items: number;
   description: string | null;
+  lines?: SaleLine[];
 };
 
 export type SellerSalesResult = {
@@ -74,4 +77,53 @@ export function shortDescription(desc: string | null): string {
     .replace(/(^|,\s*)(\d+x\s+)?(Celular|Acess[óo]rio|Produto)\s*-\s*/gi, "$1$2")
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+// Prefixos de categoria que o Mercado Phone põe antes do nome ("Acessorios - CAPA…", "CARREGADOR - CABO…").
+const CATEGORY_PREFIX = /^(Celular|Acess[óo]rios?|Carregador(es)?|Fones?|iPad|IP Recondicionado|Produtos?|Rel[óo]gios?|Notebooks?|Caixa de som)\s*-\s*/i;
+const CONDITION = /^(novo|seminovo|semi-novo|usado|vitrine|recondicionado|lacrado)$/i;
+const STORAGE = /^\d+\s?(GB|TB)$/i;
+
+/** Nome e detalhe legíveis de um item vendido: sem categoria, código interno do Mercado Phone, IMEI ou marca. */
+export function cleanLine(line: SaleLine): { name: string; detail: string | null } {
+  let raw = (line.name ?? "").trim().replace(/\s*-\s*Id:\s*\d+\s*$/i, "").replace(CATEGORY_PREFIX, "");
+  if (line.kind === "aparelho" && /\s-\s/.test(raw)) {
+    // Descrição longa do Mercado Phone: "IPHONE 18 PRO MAX - IMEI: … - IMEI 2: … - NOVO - 256GB - AZUL - APPLE".
+    const parts = raw.split(/\s+-\s+/).map((p) => p.trim()).filter(Boolean);
+    const model = parts.shift() ?? "";
+    const rest = parts.filter((p) => !/^IMEI/i.test(p) && !/^S[ée]rie/i.test(p) && !/^apple$/i.test(p));
+    const storage = rest.find((p) => STORAGE.test(p));
+    const condition = rest.find((p) => CONDITION.test(p));
+    const color = rest.filter((p) => p !== storage && p !== condition);
+    raw = [model, storage].filter(Boolean).join(" ");
+    const detail = [...color, condition?.toLowerCase()].filter(Boolean).join(" · ");
+    return { name: raw, detail: tidyDetail(line.detail) ?? (detail || null) };
+  }
+  return { name: raw.replace(/\s{2,}/g, " ") || "Item sem nome", detail: tidyDetail(line.detail) };
+}
+
+/** Condição em minúsculas, como no resto do app ("SEMINOVO · bateria 91%" → "seminovo · bateria 91%"). */
+function tidyDetail(detail: string | null): string | null {
+  return detail ? detail.replace(/\b(NOVO|SEMINOVO|SEMI-NOVO|USADO|VITRINE|RECONDICIONADO|LACRADO)\b/g, (m) => m.toLowerCase()) : null;
+}
+
+export type SoldItem = { name: string; qty: number; revenueCents: number; gifts: number };
+
+/** Aparelhos e acessórios vendidos no período, agrupados pelo nome, do mais vendido para o menos. */
+export function soldItems(sales: SellerSale[]): { devices: SoldItem[]; accessories: SoldItem[] } {
+  const groups = { aparelho: new Map<string, SoldItem>(), acessorio: new Map<string, SoldItem>() };
+  for (const sale of sales) for (const line of sale.lines ?? []) {
+    const { name } = cleanLine(line);
+    const key = name.toUpperCase();
+    const map = groups[line.kind === "aparelho" ? "aparelho" : "acessorio"];
+    const cur = map.get(key) ?? { name, qty: 0, revenueCents: 0, gifts: 0 };
+    const qty = Number(line.qty) || 1;
+    const price = toCents(line.price ?? 0);
+    cur.qty += qty;
+    cur.revenueCents += price * qty;
+    if (price === 0) cur.gifts += qty;
+    map.set(key, cur);
+  }
+  const sort = (m: Map<string, SoldItem>) => [...m.values()].sort((a, b) => b.qty - a.qty || b.revenueCents - a.revenueCents || a.name.localeCompare(b.name));
+  return { devices: sort(groups.aparelho), accessories: sort(groups.acessorio) };
 }
