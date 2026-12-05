@@ -26,6 +26,7 @@ import { Route as AuthenticatedAppConfiguracoesRouteImport } from './routes/_aut
 import { Route as AuthenticatedAppDocumentosRouteImport } from './routes/_authenticated/app/documentos'
 import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authenticated/app/financeiro'
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
+import { Route as AuthenticatedAppMinhasVendasRouteImport } from './routes/_authenticated/app/minhas-vendas'
 import { Route as AuthenticatedAppRelatoriosRouteImport } from './routes/_authenticated/app/relatorios'
 import { Route as AuthenticatedAppReservasRouteImport } from './routes/_authenticated/app/reservas'
 import { Route as AuthenticatedAppVendasRouteImport } from './routes/_authenticated/app/vendas'
@@ -132,6 +133,12 @@ const AuthenticatedAppFornecedoresRoute =
   AuthenticatedAppFornecedoresRouteImport.update({
     id: '/fornecedores',
     path: '/fornecedores',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppMinhasVendasRoute =
+  AuthenticatedAppMinhasVendasRouteImport.update({
+    id: '/minhas-vendas',
+    path: '/minhas-vendas',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppRelatoriosRoute =
@@ -246,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -279,6 +287,7 @@ export interface FileRoutesByTo {
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -315,6 +324,7 @@ export interface FileRoutesById {
   '/_authenticated/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/_authenticated/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/_authenticated/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/_authenticated/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/_authenticated/app/reservas': typeof AuthenticatedAppReservasRoute
   '/_authenticated/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -351,6 +361,7 @@ export interface FileRouteTypes {
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
+    | '/app/minhas-vendas'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -384,6 +395,7 @@ export interface FileRouteTypes {
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
+    | '/app/minhas-vendas'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -419,6 +431,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/documentos'
     | '/_authenticated/app/financeiro'
     | '/_authenticated/app/fornecedores'
+    | '/_authenticated/app/minhas-vendas'
     | '/_authenticated/app/relatorios'
     | '/_authenticated/app/reservas'
     | '/_authenticated/app/vendas'
@@ -571,6 +584,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppFornecedoresRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/minhas-vendas': {
+      id: '/_authenticated/app/minhas-vendas'
+      path: '/minhas-vendas'
+      fullPath: '/app/minhas-vendas'
+      preLoaderRoute: typeof AuthenticatedAppMinhasVendasRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/relatorios': {
       id: '/_authenticated/app/relatorios'
       path: '/relatorios'
@@ -695,6 +715,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppDocumentosRoute: typeof AuthenticatedAppDocumentosRoute
   AuthenticatedAppFinanceiroRoute: typeof AuthenticatedAppFinanceiroRoute
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
+  AuthenticatedAppMinhasVendasRoute: typeof AuthenticatedAppMinhasVendasRoute
   AuthenticatedAppRelatoriosRoute: typeof AuthenticatedAppRelatoriosRoute
   AuthenticatedAppReservasRoute: typeof AuthenticatedAppReservasRoute
   AuthenticatedAppVendasRoute: typeof AuthenticatedAppVendasRoute
@@ -720,6 +741,7 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppDocumentosRoute: AuthenticatedAppDocumentosRoute,
   AuthenticatedAppFinanceiroRoute: AuthenticatedAppFinanceiroRoute,
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
+  AuthenticatedAppMinhasVendasRoute: AuthenticatedAppMinhasVendasRoute,
   AuthenticatedAppRelatoriosRoute: AuthenticatedAppRelatoriosRoute,
   AuthenticatedAppReservasRoute: AuthenticatedAppReservasRoute,
   AuthenticatedAppVendasRoute: AuthenticatedAppVendasRoute,

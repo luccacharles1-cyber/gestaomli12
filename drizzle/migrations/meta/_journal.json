@@ -330,6 +330,13 @@
       "when": 1796805600000,
       "tag": "0046_painel_vendedor",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796892000000,
+      "tag": "0047_minhas_vendas",
+      "breakpoints": true
     }
   ]
 }

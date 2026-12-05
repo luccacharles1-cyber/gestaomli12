@@ -3239,6 +3239,7 @@ export type Database = {
           deactivated_by: string | null
           email: string | null
           id: string
+          mp_seller_name: string | null
           role: Database["public"]["Enums"]["store_role"]
           store_id: string
           user_id: string
@@ -3264,6 +3265,7 @@ export type Database = {
           deactivated_by?: string | null
           email?: string | null
           id?: string
+          mp_seller_name?: string | null
           role?: Database["public"]["Enums"]["store_role"]
           store_id: string
           user_id: string
@@ -3289,6 +3291,7 @@ export type Database = {
           deactivated_by?: string | null
           email?: string | null
           id?: string
+          mp_seller_name?: string | null
           role?: Database["public"]["Enums"]["store_role"]
           store_id?: string
           user_id?: string

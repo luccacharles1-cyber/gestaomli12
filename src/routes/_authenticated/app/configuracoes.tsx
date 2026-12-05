@@ -211,6 +211,21 @@ function Team() {
     qc.invalidateQueries({ queryKey: ["team-lite", store.id] });
   }
 
+  // Nome do vendedor no Mercado Phone: liga o histórico importado ao membro (Minhas vendas).
+  const { data: mpNames = [] } = useQuery({
+    queryKey: ["mp-seller-names", store.id], enabled: perms.manageTeam,
+    queryFn: async () => {
+      const r = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ data: { name: string; sales: number }[] | null; error: { message: string } | null }>)("mp_seller_names", { _store: store.id });
+      return r.data ?? [];
+    },
+  });
+  async function setMpName(memberId: string, name: string | null) {
+    const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>)("set_member_mp_seller", { _member_id: memberId, _name: name });
+    if (error) { toast.error(error.message); return; }
+    toast.success(name ? `Vendas do Mercado Phone de ${name} ligadas a este membro.` : "Nome do Mercado Phone removido.");
+    qc.invalidateQueries({ queryKey: key });
+  }
+
   async function togglePerm(memberId: string, k: PermKey, v: boolean) {
     const { error } = await supabase.from("store_members").update({ [k]: v } as Partial<Record<PermKey, boolean>>).eq("id", memberId);
     if (error) { toast.error("Sem permissão para alterar."); return; }
@@ -247,7 +262,20 @@ function Team() {
                   }}><Trash2 className="mr-1 h-4 w-4" />Remover</Button>
                 )}
               </div>
-              {m.role === "seller" && <p className="mt-3 text-sm text-muted-foreground">Acesso: Atendimento e Clientes e CRM, com os próprios leads e os sem responsável. Sem financeiro, custos, estoque, vendas, equipe ou configurações.</p>}
+              {perms.manageTeam && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Nome no Mercado Phone (Minhas vendas):</span>
+                  <Select value={m.mp_seller_name ?? "none"} onValueChange={(v) => void setMpName(m.id, v === "none" ? null : v)}>
+                    <SelectTrigger className="h-8 w-56" aria-label="Nome no Mercado Phone"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Não ligado</SelectItem>
+                      {m.mp_seller_name && !mpNames.some((n) => n.name === m.mp_seller_name) && <SelectItem value={m.mp_seller_name}>{m.mp_seller_name}</SelectItem>}
+                      {mpNames.map((n) => <SelectItem key={n.name} value={n.name}>{n.name} ({n.sales} vendas)</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {m.role === "seller" && <p className="mt-3 text-sm text-muted-foreground">Acesso: Atendimento, Clientes e CRM e Minhas vendas, com os próprios leads e os sem responsável. Sem financeiro, custos, estoque, vendas, equipe ou configurações.</p>}
               {m.role === "manager" && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {PERMS.map(([k, l]) => (
