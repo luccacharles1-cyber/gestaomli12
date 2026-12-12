@@ -22,6 +22,7 @@ import { BrandLogo } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
 import { SELLER_PATHS, redirectForRole } from "@/lib/team-access";
+import { LegalGate } from "@/components/legal/LegalGate";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -122,12 +123,17 @@ function AppLayout() {
       </div>
     );
   if (!ctx && data && data.deactivated > 0) return <AccessDeactivated email={data.user.email ?? ""} />;
-  if (!ctx) return <Onboarding email={data?.user.email ?? ""} />;
+  if (!data) return null;
 
+  // Documentos jurídicos publicados que exigem aceite ou ciência vêm antes de qualquer tela da loja.
   return (
-    <StoreContext.Provider value={ctx}>
-      <Shell ctx={ctx} />
-    </StoreContext.Provider>
+    <LegalGate userId={data.user.id} userMeta={data.user.user_metadata} email={data.user.email ?? ""}>
+      {!ctx ? <Onboarding email={data.user.email ?? ""} /> : (
+        <StoreContext.Provider value={ctx}>
+          <Shell ctx={ctx} />
+        </StoreContext.Provider>
+      )}
+    </LegalGate>
   );
 }
 
@@ -322,6 +328,8 @@ function Onboarding({ email }: { email: string }) {
     if (error) { toast.error(error.message); return; }
     localStorage.setItem("mli.store", data);
     toast.success("Loja criada.");
+    // Proprietário de nova loja: contrato, pagamento e DPA (quando publicados) passam a ser exigidos.
+    await qc.invalidateQueries({ queryKey: ["legal-pending"] });
     await qc.invalidateQueries({ queryKey: ["session-bootstrap"] });
   }
 

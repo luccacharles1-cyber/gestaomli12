@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AccountMenu } from "@/components/app/AccountMenu";
+import { AdminLegal } from "@/components/legal/AdminLegal";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -87,10 +88,11 @@ function AdminPage() {
         <div className="ml-auto flex items-center gap-3"><Link to="/app" className="text-sm underline">Ir para a gestão da loja</Link><AccountMenu email={user.email ?? null} /></div>
       </div>
       <Tabs defaultValue="geral">
-        <TabsList><TabsTrigger value="geral">Visão geral</TabsTrigger><TabsTrigger value="lojas">Lojas</TabsTrigger><TabsTrigger value="planos">Planos</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="geral">Visão geral</TabsTrigger><TabsTrigger value="lojas">Lojas</TabsTrigger><TabsTrigger value="planos">Planos</TabsTrigger><TabsTrigger value="juridico">Jurídico e LGPD</TabsTrigger></TabsList>
         <TabsContent value="geral" className="mt-4"><Overview /></TabsContent>
         <TabsContent value="lojas" className="mt-4"><Stores /></TabsContent>
         <TabsContent value="planos" className="mt-4"><Plans /></TabsContent>
+        <TabsContent value="juridico" className="mt-4"><AdminLegal /></TabsContent>
       </Tabs>
     </div>
   );

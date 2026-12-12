@@ -4,9 +4,13 @@
 export const ATTENDANCE_PATH = "/app/atendimento";
 export const CRM_PATH = "/app/clientes";
 export const MY_SALES_PATH = "/app/minhas-vendas";
+export const PRIVACY_PATH = "/app/privacidade";
 
-/** Páginas do Vendedor: Atendimento, Clientes e CRM e Minhas vendas (só com os dados que o banco libera para ele). */
-export const SELLER_PATHS = [ATTENDANCE_PATH, CRM_PATH, MY_SALES_PATH] as const;
+/**
+ * Páginas do Vendedor: Atendimento, Clientes e CRM e Minhas vendas (só com os dados que o banco libera para ele),
+ * e a Central de Privacidade da própria conta (direitos do titular valem para todo usuário).
+ */
+export const SELLER_PATHS = [ATTENDANCE_PATH, CRM_PATH, MY_SALES_PATH, PRIVACY_PATH] as const;
 
 export function allowedPathForSeller(path: string): boolean {
   return SELLER_PATHS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));

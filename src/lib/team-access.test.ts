@@ -27,6 +27,7 @@ describe("Painel do Vendedor — acesso", () => {
     expect(redirectForRole("seller", "/app/atendimento")).toBeNull();
     expect(redirectForRole("seller", "/app/clientes")).toBeNull();
     expect(redirectForRole("seller", "/app/minhas-vendas")).toBeNull();
+    expect(redirectForRole("seller", "/app/privacidade")).toBeNull();
     expect(redirectForRole("manager", "/app/financeiro")).toBeNull();
     expect(redirectForRole("owner", "/app")).toBeNull();
   });

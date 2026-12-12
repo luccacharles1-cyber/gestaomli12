@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { endAccountSession } from "@/lib/account-auth";
@@ -34,6 +34,7 @@ export function AccountMenu({ email }: { email?: string | null }) {
     <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)]">
       <DropdownMenuLabel className="max-w-64 break-all">{email ?? "Minha conta"}</DropdownMenuLabel>
       <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => navigate({ to: "/app/privacidade" })}><ShieldCheck />Central de Privacidade</DropdownMenuItem>
       <DropdownMenuItem disabled={busy} onSelect={() => void logout()}><LogOut />Sair da conta</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;

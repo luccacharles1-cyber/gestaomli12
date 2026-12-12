@@ -12,10 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as JuridicoRouteImport } from './routes/juridico'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedAppRouteRouteImport } from './routes/_authenticated/app/route'
 import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
+import { Route as JuridicoIndexRouteImport } from './routes/juridico.index'
+import { Route as JuridicoSlugRouteImport } from './routes/juridico.$slug'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app/index'
 import { Route as AuthenticatedAppAdminRouteImport } from './routes/_authenticated/app/admin'
@@ -27,6 +30,7 @@ import { Route as AuthenticatedAppDocumentosRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authenticated/app/financeiro'
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
 import { Route as AuthenticatedAppMinhasVendasRouteImport } from './routes/_authenticated/app/minhas-vendas'
+import { Route as AuthenticatedAppPrivacidadeRouteImport } from './routes/_authenticated/app/privacidade'
 import { Route as AuthenticatedAppRelatoriosRouteImport } from './routes/_authenticated/app/relatorios'
 import { Route as AuthenticatedAppReservasRouteImport } from './routes/_authenticated/app/reservas'
 import { Route as AuthenticatedAppVendasRouteImport } from './routes/_authenticated/app/vendas'
@@ -58,6 +62,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JuridicoRoute = JuridicoRouteImport.update({
+  id: '/juridico',
+  path: '/juridico',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -77,6 +86,16 @@ const ConviteTokenRoute = ConviteTokenRouteImport.update({
   id: '/convite/$token',
   path: '/convite/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const JuridicoIndexRoute = JuridicoIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => JuridicoRoute,
+} as any)
+const JuridicoSlugRoute = JuridicoSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => JuridicoRoute,
 } as any)
 const PTokenRoute = PTokenRouteImport.update({
   id: '/p/$token',
@@ -139,6 +158,12 @@ const AuthenticatedAppMinhasVendasRoute =
   AuthenticatedAppMinhasVendasRouteImport.update({
     id: '/minhas-vendas',
     path: '/minhas-vendas',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppPrivacidadeRoute =
+  AuthenticatedAppPrivacidadeRouteImport.update({
+    id: '/privacidade',
+    path: '/privacidade',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppRelatoriosRoute =
@@ -240,11 +265,14 @@ const AuthenticatedAppVendasHistoricoIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/juridico': typeof JuridicoRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/juridico/$slug': typeof JuridicoSlugRoute
   '/p/$token': typeof PTokenRoute
+  '/juridico/': typeof JuridicoIndexRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -254,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/app/privacidade': typeof AuthenticatedAppPrivacidadeRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -278,7 +307,9 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/juridico/$slug': typeof JuridicoSlugRoute
   '/p/$token': typeof PTokenRoute
+  '/juridico': typeof JuridicoIndexRoute
   '/app/admin': typeof AuthenticatedAppAdminRoute
   '/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -288,6 +319,7 @@ export interface FileRoutesByTo {
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/app/privacidade': typeof AuthenticatedAppPrivacidadeRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -311,11 +343,14 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/juridico': typeof JuridicoRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/juridico/$slug': typeof JuridicoSlugRoute
   '/p/$token': typeof PTokenRoute
+  '/juridico/': typeof JuridicoIndexRoute
   '/_authenticated/app/admin': typeof AuthenticatedAppAdminRoute
   '/_authenticated/app/atendimento': typeof AuthenticatedAppAtendimentoRoute
   '/_authenticated/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
@@ -325,6 +360,7 @@ export interface FileRoutesById {
   '/_authenticated/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/_authenticated/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/_authenticated/app/privacidade': typeof AuthenticatedAppPrivacidadeRoute
   '/_authenticated/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/_authenticated/app/reservas': typeof AuthenticatedAppReservasRoute
   '/_authenticated/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -348,11 +384,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/juridico'
     | '/reset-password'
     | '/app'
     | '/admin'
     | '/convite/$token'
+    | '/juridico/$slug'
     | '/p/$token'
+    | '/juridico/'
     | '/app/admin'
     | '/app/atendimento'
     | '/app/avaliacao'
@@ -362,6 +401,7 @@ export interface FileRouteTypes {
     | '/app/financeiro'
     | '/app/fornecedores'
     | '/app/minhas-vendas'
+    | '/app/privacidade'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -386,7 +426,9 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/convite/$token'
+    | '/juridico/$slug'
     | '/p/$token'
+    | '/juridico'
     | '/app/admin'
     | '/app/atendimento'
     | '/app/avaliacao'
@@ -396,6 +438,7 @@ export interface FileRouteTypes {
     | '/app/financeiro'
     | '/app/fornecedores'
     | '/app/minhas-vendas'
+    | '/app/privacidade'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -418,11 +461,14 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/juridico'
     | '/reset-password'
     | '/_authenticated/app'
     | '/_authenticated/admin'
     | '/convite/$token'
+    | '/juridico/$slug'
     | '/p/$token'
+    | '/juridico/'
     | '/_authenticated/app/admin'
     | '/_authenticated/app/atendimento'
     | '/_authenticated/app/avaliacao'
@@ -432,6 +478,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/financeiro'
     | '/_authenticated/app/fornecedores'
     | '/_authenticated/app/minhas-vendas'
+    | '/_authenticated/app/privacidade'
     | '/_authenticated/app/relatorios'
     | '/_authenticated/app/reservas'
     | '/_authenticated/app/vendas'
@@ -455,6 +502,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  JuridicoRoute: typeof JuridicoRouteWithChildren
   ResetPasswordRoute: typeof ResetPasswordRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
   PTokenRoute: typeof PTokenRoute
@@ -486,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/juridico': {
+      id: '/juridico'
+      path: '/juridico'
+      fullPath: '/juridico'
+      preLoaderRoute: typeof JuridicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -513,6 +568,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/convite/$token'
       preLoaderRoute: typeof ConviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/juridico/': {
+      id: '/juridico/'
+      path: '/'
+      fullPath: '/juridico/'
+      preLoaderRoute: typeof JuridicoIndexRouteImport
+      parentRoute: typeof JuridicoRoute
+    }
+    '/juridico/$slug': {
+      id: '/juridico/$slug'
+      path: '/$slug'
+      fullPath: '/juridico/$slug'
+      preLoaderRoute: typeof JuridicoSlugRouteImport
+      parentRoute: typeof JuridicoRoute
     }
     '/p/$token': {
       id: '/p/$token'
@@ -589,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/minhas-vendas'
       fullPath: '/app/minhas-vendas'
       preLoaderRoute: typeof AuthenticatedAppMinhasVendasRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/privacidade': {
+      id: '/_authenticated/app/privacidade'
+      path: '/privacidade'
+      fullPath: '/app/privacidade'
+      preLoaderRoute: typeof AuthenticatedAppPrivacidadeRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
     '/_authenticated/app/relatorios': {
@@ -716,6 +792,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppFinanceiroRoute: typeof AuthenticatedAppFinanceiroRoute
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
   AuthenticatedAppMinhasVendasRoute: typeof AuthenticatedAppMinhasVendasRoute
+  AuthenticatedAppPrivacidadeRoute: typeof AuthenticatedAppPrivacidadeRoute
   AuthenticatedAppRelatoriosRoute: typeof AuthenticatedAppRelatoriosRoute
   AuthenticatedAppReservasRoute: typeof AuthenticatedAppReservasRoute
   AuthenticatedAppVendasRoute: typeof AuthenticatedAppVendasRoute
@@ -742,6 +819,7 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppFinanceiroRoute: AuthenticatedAppFinanceiroRoute,
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
   AuthenticatedAppMinhasVendasRoute: AuthenticatedAppMinhasVendasRoute,
+  AuthenticatedAppPrivacidadeRoute: AuthenticatedAppPrivacidadeRoute,
   AuthenticatedAppRelatoriosRoute: AuthenticatedAppRelatoriosRoute,
   AuthenticatedAppReservasRoute: AuthenticatedAppReservasRoute,
   AuthenticatedAppVendasRoute: AuthenticatedAppVendasRoute,
@@ -780,10 +858,25 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface JuridicoRouteChildren {
+  JuridicoSlugRoute: typeof JuridicoSlugRoute
+  JuridicoIndexRoute: typeof JuridicoIndexRoute
+}
+
+const JuridicoRouteChildren: JuridicoRouteChildren = {
+  JuridicoSlugRoute: JuridicoSlugRoute,
+  JuridicoIndexRoute: JuridicoIndexRoute,
+}
+
+const JuridicoRouteWithChildren = JuridicoRoute._addFileChildren(
+  JuridicoRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  JuridicoRoute: JuridicoRouteWithChildren,
   ResetPasswordRoute: ResetPasswordRoute,
   ConviteTokenRoute: ConviteTokenRoute,
   PTokenRoute: PTokenRoute,
