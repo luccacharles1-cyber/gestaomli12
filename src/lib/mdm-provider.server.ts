@@ -24,23 +24,40 @@ export type NormalizedPaymentEvent = {
 };
 
 const enc = new TextEncoder();
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const hex = (b: ArrayBuffer) =>
+  [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 export function paymentConfig(env: Record<string, string | undefined>) {
   const provider = env["MDM_PAYMENT_PROVIDER"]?.trim() || null;
   const secret = env["MDM_PAYMENT_WEBHOOK_SECRET"]?.trim() || null;
   // Checkout: precisa de um adaptador do provedor escolhido. Até lá, só atendimento manual.
-  return { provider, secret, webhookReady: !!provider && !!secret, checkoutReady: false as boolean };
+  return {
+    provider,
+    secret,
+    webhookReady: !!provider && !!secret,
+    checkoutReady: false as boolean,
+  };
 }
 
-export async function verifySignature(raw: string, header: string | null, secret: string): Promise<boolean> {
+export async function verifySignature(
+  raw: string,
+  header: string | null,
+  secret: string,
+): Promise<boolean> {
   const m = header ? /^sha256=([0-9a-f]{64})$/i.exec(header.trim()) : null;
   if (!m || !secret) return false;
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
   const expected = hex(await crypto.subtle.sign("HMAC", key, enc.encode(raw)));
   const got = (m[1] ?? "").toLowerCase();
   let diff = expected.length ^ got.length;
-  for (let i = 0; i < Math.min(expected.length, got.length); i++) diff |= expected.charCodeAt(i) ^ got.charCodeAt(i);
+  for (let i = 0; i < Math.min(expected.length, got.length); i++)
+    diff |= expected.charCodeAt(i) ^ got.charCodeAt(i);
   return diff === 0;
 }
 
@@ -50,19 +67,43 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export function parseEvent(body: unknown): NormalizedPaymentEvent | null {
   const e = body as Record<string, unknown> | null;
   if (!e || typeof e !== "object") return null;
-  const str = (k: string) => (typeof e[k] === "string" && (e[k] as string).trim() ? (e[k] as string).trim() : undefined);
-  const event_id = str("event_id"), payment_id = str("payment_id"), occurred_at = str("occurred_at"), status = str("status");
-  if (!event_id || !payment_id || !occurred_at || !status || !STATUSES.has(status) || Number.isNaN(Date.parse(occurred_at))) return null;
-  const subscription_ref = str("subscription_ref"), provider_subscription_id = str("provider_subscription_id");
+  const str = (k: string) =>
+    typeof e[k] === "string" && (e[k] as string).trim() ? (e[k] as string).trim() : undefined;
+  const event_id = str("event_id"),
+    payment_id = str("payment_id"),
+    occurred_at = str("occurred_at"),
+    status = str("status");
+  if (
+    !event_id ||
+    !payment_id ||
+    !occurred_at ||
+    !status ||
+    !STATUSES.has(status) ||
+    Number.isNaN(Date.parse(occurred_at))
+  )
+    return null;
+  const subscription_ref = str("subscription_ref"),
+    provider_subscription_id = str("provider_subscription_id");
   if (!subscription_ref && !provider_subscription_id) return null;
-  const period_end = str("period_end"), next_charge_date = str("next_charge_date");
-  if ((period_end && !DATE.test(period_end)) || (next_charge_date && !DATE.test(next_charge_date))) return null;
-  const amount = typeof e["amount"] === "number" || typeof e["amount"] === "string" ? (e["amount"] as number | string) : undefined;
+  const period_end = str("period_end"),
+    next_charge_date = str("next_charge_date");
+  if ((period_end && !DATE.test(period_end)) || (next_charge_date && !DATE.test(next_charge_date)))
+    return null;
+  const amount =
+    typeof e["amount"] === "number" || typeof e["amount"] === "string"
+      ? (e["amount"] as number | string)
+      : undefined;
   return {
-    event_id, payment_id, occurred_at, status: status as NormalizedPaymentEvent["status"],
+    event_id,
+    payment_id,
+    occurred_at,
+    status: status as NormalizedPaymentEvent["status"],
     ...(str("type") ? { type: str("type")! } : {}),
-    ...(subscription_ref ? { subscription_ref } : {}), ...(provider_subscription_id ? { provider_subscription_id } : {}),
-    ...(amount !== undefined ? { amount } : {}), ...(period_end ? { period_end } : {}), ...(next_charge_date ? { next_charge_date } : {}),
+    ...(subscription_ref ? { subscription_ref } : {}),
+    ...(provider_subscription_id ? { provider_subscription_id } : {}),
+    ...(amount !== undefined ? { amount } : {}),
+    ...(period_end ? { period_end } : {}),
+    ...(next_charge_date ? { next_charge_date } : {}),
   };
 }
 
