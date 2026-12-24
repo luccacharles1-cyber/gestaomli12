@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,6 +9,11 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emailReturnUrl, normalizeEmailCode, passwordLogin, safeAccountRedirect } from "@/lib/account-auth";
 import { useQuery } from "@tanstack/react-query";
+import { HCaptchaField, type HCaptchaHandle } from "@/components/app/HCaptchaField";
+import { captchaErrorMessage, hcaptchaSiteKey, withCaptcha } from "@/lib/hcaptcha";
+
+// Site Key pública do hCaptcha (VITE_HCAPTCHA_SITE_KEY). Sem ela, o login funciona como antes, sem captcha.
+const CAPTCHA_SITE_KEY = hcaptchaSiteKey();
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string | undefined } => {
@@ -39,6 +44,22 @@ function AuthPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
+  // Token do hCaptcha: vale para uma única chamada ao Supabase Auth; é renovado depois de cada tentativa.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const captchaRef = useRef<HCaptchaHandle>(null);
+
+  /** Sem a caixa "Sou humano" marcada, nem chama o Supabase (ele recusaria). */
+  function captchaMissing() {
+    if (!CAPTCHA_SITE_KEY || captchaToken) return false;
+    toast.error("Marque a caixa “Sou humano” para continuar.");
+    return true;
+  }
+  /** Depois de cada tentativa: novo desafio e mensagem clara se o captcha foi recusado. */
+  function afterAuthCall(error: { message: string } | null) {
+    if (CAPTCHA_SITE_KEY) captchaRef.current?.reset();
+    return error ? captchaErrorMessage(error.message) ?? error.message : "";
+  }
+  const captcha = CAPTCHA_SITE_KEY ? <HCaptchaField ref={captchaRef} siteKey={CAPTCHA_SITE_KEY} onToken={setCaptchaToken} /> : null;
 
   const dest = () => redirectTo ?? safeAccountRedirect(sessionStorage.getItem("mli.auth.redirect")) ?? "/app";
   const { data: authenticatedUser } = useQuery({
@@ -54,38 +75,44 @@ function AuthPage() {
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || captchaMissing()) return;
     setBusy(true);
-    const { error } = await passwordLogin(email, password, (credentials) => supabase.auth.signInWithPassword(credentials));
+    const { error } = await passwordLogin(email, password, (credentials) =>
+      supabase.auth.signInWithPassword({ ...credentials, options: withCaptcha({}, captchaToken) }));
     setBusy(false);
-    if (error) { toast.error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message); return; }
+    const message = afterAuthCall(error);
+    if (error) { toast.error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : message); return; }
     navigate({ href: dest() });
   }
 
   async function onSignup(e: FormEvent) {
     e.preventDefault();
     if (password.length < 8) { toast.error("A senha deve ter pelo menos 8 caracteres."); return; }
+    if (busy || captchaMissing()) return;
     sessionStorage.setItem("mli.auth.redirect", dest());
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: emailReturnUrl(window.location.origin, dest()) },
+      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()) }, captchaToken),
     });
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
+    const message = afterAuthCall(error);
+    if (error) { toast.error(message); return; }
     if (data.session) navigate({ href: dest() });
     else setNotice("Enviamos um link de confirmação para o seu e-mail. Confirme para entrar.");
   }
 
   async function onForgot(e: FormEvent) {
     e.preventDefault();
+    if (busy || captchaMissing()) return;
     setBusy(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, withCaptcha({
       redirectTo: `${window.location.origin}/reset-password?redirect=${encodeURIComponent(dest())}`,
-    });
+    }, captchaToken));
     setBusy(false);
-    if (error) { toast.error(error.message); return; }
+    const message = afterAuthCall(error);
+    if (error) { toast.error(message); return; }
     setNotice("Se houver uma conta com este e-mail, você receberá um link para criar nova senha.");
   }
 
@@ -93,15 +120,16 @@ function AuthPage() {
   // entra direto aqui e não depende do endereço de retorno (útil no iPhone pela rede local).
   async function onEmailLink(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || captchaMissing()) return;
     sessionStorage.setItem("mli.auth.redirect", dest());
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: { emailRedirectTo: emailReturnUrl(window.location.origin, dest()), shouldCreateUser: false },
+      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()), shouldCreateUser: false }, captchaToken),
     });
     setBusy(false);
-    if (error) { toast.error(error.message.includes("Signups not allowed") ? "Não há conta com este e-mail." : error.message); return; }
+    const message = afterAuthCall(error);
+    if (error) { toast.error(error.message.includes("Signups not allowed") ? "Não há conta com este e-mail." : message); return; }
     setCodeSent(true);
     setNotice("Enviamos um e-mail de acesso. Toque no link neste mesmo aparelho ou digite abaixo o código do e-mail.");
   }
@@ -110,10 +138,12 @@ function AuthPage() {
     e.preventDefault();
     const token = normalizeEmailCode(code);
     if (!token) { toast.error("Digite o código numérico do e-mail."); return; }
+    if (busy || captchaMissing()) return;
     setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: "email", options: withCaptcha({}, captchaToken) });
     setBusy(false);
-    if (error) { toast.error("Código inválido ou expirado. Peça um novo e-mail."); return; }
+    const message = afterAuthCall(error);
+    if (error) { toast.error(captchaErrorMessage(error.message) ? message : "Código inválido ou expirado. Peça um novo e-mail."); return; }
     navigate({ href: dest() });
   }
 
@@ -168,6 +198,7 @@ function AuthPage() {
                     </button>
                   </div>
                 </Field>
+                {captcha}
                 <Button className="w-full" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</Button>
                 <button type="button" className="w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline" onClick={() => setTab("forgot")}>
                   Esqueci minha senha
@@ -180,6 +211,7 @@ function AuthPage() {
               <form onSubmit={onSignup} className="mt-4 space-y-4">
                 <Field label="E-mail" id="semail"><Input id="semail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
                 <Field label="Senha (mín. 8 caracteres)" id="spassword"><Input id="spassword" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+                {captcha}
                 <Button className="w-full" disabled={busy}>{busy ? "Criando…" : "Criar conta"}</Button>
               </form>
             </TabsContent>
@@ -187,12 +219,14 @@ function AuthPage() {
               {!codeSent ? (
                 <form onSubmit={onEmailLink} className="mt-4 space-y-4">
                   <Field label="E-mail da conta" id="oemail"><Input id="oemail" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                  {captcha}
                   <Button className="w-full" disabled={busy}>{busy ? "Enviando…" : "Enviar link de acesso"}</Button>
                   <button type="button" className="w-full text-center text-sm text-muted-foreground hover:underline" onClick={() => setTab("login")}>Voltar</button>
                 </form>
               ) : (
                 <form onSubmit={onEmailCode} className="mt-4 space-y-4">
                   <Field label="Código do e-mail" id="ocode"><Input id="ocode" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+                  {captcha}
                   <Button className="w-full" disabled={busy}>{busy ? "Entrando…" : "Entrar com o código"}</Button>
                   <button type="button" className="w-full text-center text-sm text-muted-foreground hover:underline" onClick={() => setCodeSent(false)}>Enviar outro e-mail</button>
                 </form>
@@ -201,6 +235,7 @@ function AuthPage() {
             <TabsContent value="forgot">
               <form onSubmit={onForgot} className="mt-4 space-y-4">
                 <Field label="E-mail da conta" id="femail"><Input id="femail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                {captcha}
                 <Button className="w-full" disabled={busy}>Enviar link</Button>
                 <button type="button" className="w-full text-center text-sm text-muted-foreground hover:underline" onClick={() => setTab("login")}>Voltar</button>
               </form>
