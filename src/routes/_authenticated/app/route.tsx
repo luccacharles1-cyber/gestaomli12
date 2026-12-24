@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Home, Boxes, ShoppingCart, Users, ClipboardCheck, Wallet, BarChart3, FileText, Truck, Settings, LogOut, Menu, Loader2,
-  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp,
+  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp, ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { StoreContext, permsFor, ROLE_LABEL, type StoreCtx } from "@/lib/store-context";
@@ -51,6 +51,7 @@ const NAV = [
   { to: "/app/relatorios", label: "Relatórios", icon: BarChart3 },
   { to: "/app/documentos", label: "Documentos", icon: FileText },
   { to: "/app/fornecedores", label: "Fornecedores", icon: Truck },
+  { to: "/app/mdm", label: "MDM", icon: ShieldCheck },
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 

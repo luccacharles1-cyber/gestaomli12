@@ -365,6 +365,20 @@
       "when": 1798046800000,
       "tag": "0052_mercado_phone_auto",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798133200000,
+      "tag": "0053_mdm",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798134000000,
+      "tag": "0054_mdm_cancelar_so_ativa",
+      "breakpoints": true
     }
   ]
 }

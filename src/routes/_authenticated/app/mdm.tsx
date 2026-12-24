@@ -1,0 +1,481 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useMemo, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { AlertCircle, CheckCircle2, Clock, Loader2, MessageCircle, ShieldCheck, Star } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useStore } from "@/lib/store-context";
+import { PageHeader } from "@/components/app/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatBRL, formatCents } from "@/lib/money";
+import { formatDate, formatDateTime, todayISO } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { mdmServerStatus, mdmSubscribe } from "@/lib/mdm.functions";
+import {
+  PAYMENT_LABEL, REQUEST_LABEL, REQUEST_STATUS_LABEL, STATUS_LABEL, cancelDate, capacity, changePreview, isOpen, missingContact,
+  isContractable, nextStepText, pricePerDeviceCents, termsReady, validDocument, visiblePlans,
+  type ContactField, type MdmPayment, type MdmPlan, type MdmRequest, type MdmSettings, type MdmSubscription,
+} from "@/lib/mdm";
+
+export const Route = createFileRoute("/_authenticated/app/mdm")({ component: MdmPage });
+
+// Tabelas novas (0053) ainda fora dos tipos gerados: leitura pelo cliente com RLS, escrita só por RPC.
+type Db = { from: (t: string) => any; rpc: (fn: string, a: Record<string, unknown>) => Promise<{ data: any; error: { message: string } | null }> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as Db;
+const date = (d: string | null | undefined) => (d ? formatDate(d.length === 10 ? `${d}T12:00:00` : d) : "—");
+
+function useMdm(storeId: string) {
+  return useQuery({
+    queryKey: ["mdm", storeId],
+    queryFn: async () => {
+      const [s, p, subs, reqs, pays] = await Promise.all([
+        db.from("mdm_settings").select("*").eq("id", 1).maybeSingle(),
+        db.from("mdm_plans").select("*").eq("active", true),
+        db.from("mdm_subscriptions").select("*").eq("store_id", storeId).order("created_at", { ascending: false }).limit(5),
+        db.from("mdm_requests").select("*").eq("store_id", storeId).order("created_at", { ascending: false }).limit(30),
+        db.from("mdm_payments").select("*").eq("store_id", storeId).order("created_at", { ascending: false }).limit(24),
+      ]);
+      const err = [s, p, subs, reqs, pays].find((r) => r.error)?.error;
+      if (err) throw new Error(err.message);
+      const all = (subs.data ?? []) as MdmSubscription[];
+      return {
+        settings: s.data as MdmSettings | null,
+        plans: visiblePlans((p.data ?? []) as MdmPlan[]),
+        open: all.find(isOpen) ?? null,
+        last: all[0] ?? null,
+        requests: (reqs.data ?? []) as MdmRequest[],
+        payments: (pays.data ?? []) as MdmPayment[],
+      };
+    },
+  });
+}
+
+function MdmPage() {
+  const { store, perms } = useStore();
+  const { data, isLoading, error, refetch } = useMdm(store.id);
+  const status = useServerFn(mdmServerStatus);
+  const { data: server } = useQuery({ queryKey: ["mdm-server"], queryFn: () => status(), staleTime: 300_000 });
+
+  if (isLoading) return <div className="grid min-h-[40vh] place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (error || !data)
+    return (
+      <div className="mx-auto max-w-lg rounded-xl border bg-card p-6 text-center">
+        <AlertCircle className="mx-auto h-6 w-6 text-destructive" />
+        <p className="mt-2 font-semibold">Não foi possível carregar o MDM.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{(error as Error | null)?.message}</p>
+        <Button className="mt-4" onClick={() => refetch()}>Tentar novamente</Button>
+      </div>
+    );
+  const canManage = perms.manageTeam;
+  return data.open
+    ? <Panel sub={data.open} data={data} canManage={canManage} />
+    : <Offer data={data} canManage={canManage} checkout={!!server?.checkout} />;
+}
+
+type Data = NonNullable<ReturnType<typeof useMdm>["data"]>;
+
+// ---------------------------------------------------------------------------------------------------------
+// Página comercial
+function Offer({ data, canManage, checkout }: { data: Data; canManage: boolean; checkout: boolean }) {
+  const s = data.settings;
+  const [plan, setPlan] = useState<MdmPlan | null>(null);
+  const [proposal, setProposal] = useState(false);
+  const priced = data.plans.filter(isContractable);
+  const custom = data.plans.find((p) => p.is_custom);
+  const ready = termsReady(s);
+  const openProposal = data.requests.find((r) => r.kind === "proposta" && r.status === "aberta");
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-8">
+      <section className="rounded-2xl border bg-card p-6 sm:p-10">
+        <span className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-xs font-semibold text-gold"><ShieldCheck className="h-3.5 w-3.5" />MDM</span>
+        <h1 className="mt-4 max-w-2xl font-display text-2xl font-bold sm:text-3xl">{s?.headline || "Gerencie os aparelhos da sua loja em um só lugar"}</h1>
+        <p className="mt-3 max-w-2xl text-muted-foreground">{s?.intro || "Contrate seu plano de MDM conforme a quantidade de aparelhos que você precisa gerenciar."}</p>
+        {s && s.benefits.length > 0 && (
+          <ul className="mt-6 grid gap-2 sm:grid-cols-2">
+            {s.benefits.map((b) => <li key={b} className="flex gap-2 text-sm"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />{b}</li>)}
+          </ul>
+        )}
+        <Button className="mt-6" size="lg" onClick={() => document.getElementById("mdm-planos")?.scrollIntoView({ behavior: "smooth" })}>Contratar MDM</Button>
+        {data.last?.status === "recusada" && <p className="mt-4 text-sm text-muted-foreground">Sua última solicitação não foi aprovada{data.last.status_note ? `: ${data.last.status_note}` : "."}</p>}
+        {data.last?.status === "cancelada" && <p className="mt-4 text-sm text-muted-foreground">Sua assinatura anterior foi encerrada em {date(data.last.cancel_effective_date)}.</p>}
+      </section>
+
+      <section id="mdm-planos" className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold">Planos por quantidade de aparelhos</h2>
+          <p className="text-sm text-muted-foreground">Cobrança mensal. O limite é a quantidade máxima de aparelhos gerenciados ao mesmo tempo.</p>
+        </div>
+        {!canManage && <p className="rounded-lg border bg-muted/40 p-3 text-sm">Só o proprietário ou quem gerencia a equipe pode contratar ou alterar o MDM.</p>}
+        {!checkout && priced.length > 0 && (
+          <p className="rounded-lg border border-gold/40 bg-gold-soft/40 p-3 text-sm">
+            O pagamento online ainda não está disponível. Ao contratar, sua solicitação vai para a equipe, que entra em contato para combinar o pagamento. Nada é cobrado pelo sistema.
+          </p>
+        )}
+        {data.plans.length === 0 ? (
+          <div className="rounded-xl border bg-card p-6">
+            <p className="font-semibold">Os planos ainda estão sendo definidos</p>
+            <p className="mt-1 text-sm text-muted-foreground">Solicite uma proposta e a equipe entra em contato com os valores para a quantidade de aparelhos da sua loja.</p>
+            <ProposalButton canManage={canManage} open={!!openProposal} onClick={() => setProposal(true)} />
+          </div>
+        ) : (
+          <PriceTable plans={data.plans} canContract={canManage && ready} canPropose={canManage && !openProposal}
+            proposalOpen={!!openProposal} onContract={setPlan} onPropose={() => setProposal(true)} />
+        )}
+        <p className="text-xs text-muted-foreground">Aparelhos = telefones gerenciados pelo MDM ao mesmo tempo. Não se refere a linhas nem chips.</p>
+        {priced.length > 0 && !ready && <p className="text-sm text-muted-foreground">A contratação abre assim que os termos do serviço forem publicados. Enquanto isso, você pode pedir uma proposta.</p>}
+        {priced.length > 0 && !custom && <button className="text-sm underline" disabled={!canManage || !!openProposal} onClick={() => setProposal(true)}>{openProposal ? "Pedido de proposta em análise" : "Precisa de outra quantidade? Fale com a equipe"}</button>}
+      </section>
+
+      {plan && <ContractDialog plan={plan} settings={s!} onClose={() => setPlan(null)} />}
+      {proposal && <ProposalDialog onClose={() => setProposal(false)} />}
+    </div>
+  );
+}
+
+// Tabela de preços: no computador, colunas lado a lado com as mesmas linhas alinhadas (subgrid) e os botões
+// na mesma altura; no celular, um card abaixo do outro.
+const COLS: Record<number, string> = { 1: "lg:grid-cols-1 lg:max-w-sm", 2: "lg:grid-cols-2 lg:max-w-3xl", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
+function PriceTable({ plans, canContract, canPropose, proposalOpen, onContract, onPropose }: {
+  plans: MdmPlan[]; canContract: boolean; canPropose: boolean; proposalOpen: boolean; onContract: (p: MdmPlan) => void; onPropose: () => void;
+}) {
+  return (
+    <div className={cn("grid gap-4 pt-3 md:grid-cols-2", COLS[Math.min(plans.length, 4)])}>
+      {plans.map((p) => {
+        const buy = isContractable(p);
+        const per = pricePerDeviceCents(p);
+        return (
+          <div key={p.id} className={cn("relative flex flex-col gap-4 rounded-xl border bg-card p-5 md:row-span-6 md:grid md:grid-rows-subgrid",
+            p.recommended && "border-gold shadow-md ring-1 ring-gold/40")}>
+            {p.recommended && <span className="absolute -top-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-gold px-3 py-0.5 text-xs font-semibold text-gold-foreground"><Star className="h-3 w-3" />Recomendado</span>}
+            <p className="text-center font-semibold">{p.name}</p>
+            <div className="rounded-lg bg-muted/40 py-3 text-center">
+              {p.device_limit
+                ? <><p className="font-display text-3xl font-bold tabular-nums">{p.device_limit}</p><p className="text-sm text-muted-foreground">aparelhos incluídos</p></>
+                : <p className="py-2 text-sm text-muted-foreground">Quantidade sob medida</p>}
+            </div>
+            <p className="text-center">
+              {buy ? <><span className="font-display text-2xl font-bold tabular-nums">{formatBRL(p.monthly_price)}</span><span className="text-sm text-muted-foreground">/mês</span></>
+                : <span className="font-display text-xl font-semibold">Consultar valor</span>}
+            </p>
+            <p className="text-center text-sm text-muted-foreground">{per != null ? <><b className="tabular-nums text-foreground">{formatCents(per)}</b> por aparelho/mês</> : "—"}</p>
+            <div className="text-sm">
+              {p.description && <p className="mb-2 text-muted-foreground">{p.description}</p>}
+              {p.benefits.length > 0 && <ul className="space-y-1">{p.benefits.slice(0, 6).map((b) => <li key={b} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />{b}</li>)}</ul>}
+            </div>
+            {buy
+              ? <Button className="w-full self-end" variant={p.recommended ? "default" : "outline"} disabled={!canContract} onClick={() => onContract(p)}>Contratar plano</Button>
+              : <Button className="w-full self-end" variant="outline" disabled={!canPropose} onClick={onPropose}>{proposalOpen ? "Proposta em análise" : "Falar com a equipe"}</Button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProposalButton({ canManage, open, onClick }: { canManage: boolean; open: boolean; onClick: () => void }) {
+  return <Button variant="outline" className="mt-4" disabled={!canManage || open} onClick={onClick}>{open ? "Proposta em análise" : "Falar com a equipe"}</Button>;
+}
+
+const FIELD_LABEL: Record<ContactField, string> = {
+  responsavel: "Nome do responsável", razao_social: "Razão social ou nome completo", documento: "CNPJ ou CPF", email: "E-mail para contato", telefone: "Telefone / WhatsApp",
+};
+
+function ContractDialog({ plan, settings, onClose }: { plan: MdmPlan; settings: MdmSettings; onClose: () => void }) {
+  const { store } = useStore();
+  const qc = useQueryClient();
+  const subscribe = useServerFn(mdmSubscribe);
+  const fields = useMemo(() => missingContact(store), [store]);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [token] = useState(() => crypto.randomUUID());
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (fields.includes("documento") && form["documento"] && !validDocument(form["documento"])) { toast.error("CNPJ ou CPF inválido."); return; }
+    if (!accepted) { toast.error("Leia e aceite os termos do serviço."); return; }
+    setBusy(true);
+    try {
+      const contact = {
+        responsavel: form["responsavel"]?.trim() || undefined,
+        razao_social: (form["razao_social"] ?? store.legal_name ?? "").trim() || undefined,
+        documento: (form["documento"] ?? store.document ?? "").trim() || undefined,
+        email: (form["email"] ?? store.email ?? "").trim() || undefined,
+        telefone: (form["telefone"] ?? store.phone ?? "").trim() || undefined,
+      };
+      const r = await subscribe({ data: { storeId: store.id, planId: plan.id, termsVersion: settings.terms_version!, clientToken: token, contact } });
+      if (r.checkoutUrl) { window.location.href = r.checkoutUrl; return; }
+      toast.success("Solicitação registrada. A equipe vai entrar em contato.");
+      await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+      onClose();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Contratar MDM</DialogTitle>
+          <DialogDescription>{store.name}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4 text-sm">
+          <div className="rounded-lg border bg-muted/30 p-3">
+            <p className="font-semibold">{plan.name}</p>
+            <p>Até <b>{plan.device_limit}</b> aparelhos gerenciados</p>
+            <p><b>{formatBRL(plan.monthly_price)}</b> por mês{pricePerDeviceCents(plan) != null ? ` (${formatCents(pricePerDeviceCents(plan)!)} por aparelho)` : ""}</p>
+            <p className="mt-2 text-xs text-muted-foreground">O serviço só fica ativo depois do pagamento confirmado e da ativação feita pela equipe. Mudanças de plano: {settings.change_rule}</p>
+          </div>
+          <div className="space-y-3">
+            {fields.map((f) => (
+              <div key={f} className="space-y-1">
+                <Label htmlFor={`mdm-${f}`}>{FIELD_LABEL[f]}{f === "responsavel" ? " *" : ""}</Label>
+                <Input id={`mdm-${f}`} required={f === "responsavel"} type={f === "email" ? "email" : "text"} inputMode={f === "documento" || f === "telefone" ? "numeric" : undefined}
+                  value={form[f] ?? ""} onChange={(e) => setForm({ ...form, [f]: e.target.value })} />
+              </div>
+            ))}
+            {fields.length === 1 && <p className="text-xs text-muted-foreground">Os demais dados vêm do cadastro da loja.</p>}
+          </div>
+          <div>
+            <p className="mb-1 font-medium">Termos do serviço · versão {settings.terms_version}</p>
+            <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border p-3 text-xs text-muted-foreground">{settings.terms_text}</div>
+            <label className="mt-2 flex items-start gap-2">
+              <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(v === true)} className="mt-0.5" />
+              <span>Li e aceito os termos do serviço (versão {settings.terms_version}).</span>
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">Nunca pediremos a senha da Conta Apple nem dados de acesso dos seus clientes.</p>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>Voltar</Button>
+            <Button disabled={busy || !accepted}>{busy ? "Enviando…" : "Confirmar contratação"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProposalDialog({ onClose }: { onClose: () => void }) {
+  const { store } = useStore();
+  const qc = useQueryClient();
+  const [devices, setDevices] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const r = await db.rpc("mdm_request_proposal", { _store_id: store.id, _desired_devices: devices ? Number(devices) : null, _message: msg });
+    setBusy(false);
+    if (r.error) { toast.error(r.error.message); return; }
+    toast.success("Pedido enviado. A equipe vai entrar em contato.");
+    await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+    onClose();
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Solicitar proposta</DialogTitle><DialogDescription>A equipe responde com os valores para a sua necessidade.</DialogDescription></DialogHeader>
+        <form onSubmit={submit} className="space-y-3 text-sm">
+          <div className="space-y-1"><Label htmlFor="mdm-dev">Quantos aparelhos você quer gerenciar?</Label>
+            <Input id="mdm-dev" inputMode="numeric" value={devices} onChange={(e) => setDevices(e.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
+          <div className="space-y-1"><Label htmlFor="mdm-msg">Mensagem (opcional)</Label><Textarea id="mdm-msg" maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} /></div>
+          <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>Voltar</Button><Button disabled={busy}>{busy ? "Enviando…" : "Enviar pedido"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Painel da assinatura
+function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; canManage: boolean }) {
+  const s = data.settings;
+  const cap = capacity(sub);
+  const [change, setChange] = useState(false);
+  const [cancel, setCancel] = useState(false);
+  const openChange = data.requests.find((r) => r.subscription_id === sub.id && r.status === "aberta" && (r.kind === "aumento" || r.kind === "reducao" || r.kind === "cancelamento"));
+  const payments = data.payments.filter((p) => p.subscription_id === sub.id);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <PageHeader title="MDM" subtitle="Gerenciamento dos aparelhos da sua loja." actions={
+        <>
+          {canManage && sub.status === "ativa" && <Button onClick={() => setChange(true)} disabled={!!openChange}>Aumentar capacidade</Button>}
+          {canManage && sub.status === "ativa" && <Button variant="outline" onClick={() => setCancel(true)} disabled={!!openChange}>Solicitar cancelamento</Button>}
+          <SupportButton settings={s} />
+        </>
+      } />
+
+      <div className={cn("flex gap-3 rounded-xl border p-4 text-sm", sub.status === "ativa" ? "bg-card" : "border-gold/40 bg-gold-soft/40")}>
+        {sub.status === "ativa" ? <CheckCircle2 className="h-5 w-5 shrink-0 text-gold" /> : <Clock className="h-5 w-5 shrink-0 text-gold" />}
+        <p>{nextStepText(sub)}</p>
+      </div>
+      {openChange && <p className="text-sm text-muted-foreground">Solicitação em análise: {REQUEST_LABEL[openChange.kind]}{openChange.to_limit ? ` para ${openChange.to_limit} aparelhos (${formatBRL(openChange.to_price)}/mês)` : ""}. {openChange.effective_note}</p>}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile label="Plano contratado" value={sub.plan_name} hint={`Até ${sub.device_limit} aparelhos`} />
+        <Tile label="Valor da assinatura" value={`${formatBRL(sub.monthly_price)}/mês`} hint={`Termos aceitos: versão ${sub.terms_version}`} />
+        <Tile label="Pagamento" value={PAYMENT_LABEL[sub.payment_status]} badge={sub.payment_status === "pago" ? "ok" : sub.payment_status === "falhou" || sub.payment_status === "estornado" ? "bad" : "wait"} />
+        <Tile label="Ativação do serviço" value={STATUS_LABEL[sub.status]} badge={sub.status === "ativa" ? "ok" : sub.status === "cancelamento_solicitado" ? "bad" : "wait"} />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="rounded-xl border bg-card p-4 lg:col-span-2">
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Capacidade</p>
+          {cap.known ? (
+            <>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums">{cap.used} <span className="text-base font-normal text-muted-foreground">de {cap.limit} aparelhos</span></p>
+              <Progress value={cap.pct} className="mt-3" aria-label="Uso da capacidade" />
+              <p className={cn("mt-2 text-sm", cap.over && "text-destructive")}>{cap.over ? `${cap.used - cap.limit} aparelho(s) acima do limite contratado.` : `${cap.free} vaga(s) disponível(is).`}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{cap.source === "fornecedor" ? "Sincronizado com o fornecedor" : "Informado pela equipe"} em {formatDateTime(cap.at)}.</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 font-display text-2xl font-bold">{cap.limit} <span className="text-base font-normal text-muted-foreground">aparelhos contratados</span></p>
+              <p className="mt-2 text-sm text-muted-foreground">Aparelhos vinculados: Aguardando sincronização.</p>
+            </>
+          )}
+        </div>
+        <Tile label="Próxima cobrança" value={sub.next_charge_date ? date(sub.next_charge_date) : "Ainda não informada"} hint={sub.payment_mode === "manual" ? "Pagamento combinado com a equipe" : undefined} />
+      </div>
+
+      <section className="rounded-xl border bg-card p-4">
+        <h2 className="font-semibold">Ativação e vinculação dos aparelhos</h2>
+        {s?.activation_guide
+          ? <div className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{s.activation_guide}</div>
+          : <p className="mt-2 text-sm text-muted-foreground">As orientações de ativação serão publicadas pela equipe assim que o fluxo do fornecedor for confirmado. Não faça nenhuma alteração nos aparelhos antes disso.</p>}
+        <p className="mt-3 text-xs text-muted-foreground">Nunca pediremos a senha da Conta Apple nem dados de acesso dos seus clientes.</p>
+      </section>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className="rounded-xl border bg-card p-4">
+          <h2 className="font-semibold">Histórico de pagamentos</h2>
+          {payments.length === 0
+            ? <p className="mt-2 text-sm text-muted-foreground">{sub.payment_mode === "manual" ? "Nenhum pagamento registrado ainda. Os pagamentos combinados com a equipe aparecem aqui depois de confirmados." : "Nenhum pagamento recebido do provedor ainda."}</p>
+            : <ul className="mt-2 divide-y text-sm">{payments.map((p) => (
+                <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span>{formatDate(p.paid_at ?? p.created_at)}{p.period_end ? ` · até ${date(p.period_end)}` : ""}</span>
+                  <span className="tabular-nums">{p.amount != null ? formatBRL(p.amount) : "—"} · {p.status === "pago" ? "Confirmado" : p.status === "pendente" ? "Pendente" : p.status === "falhou" ? "Não aprovado" : "Estornado"}</span>
+                </li>))}
+              </ul>}
+        </section>
+        <section className="rounded-xl border bg-card p-4">
+          <h2 className="font-semibold">Solicitações</h2>
+          <ul className="mt-2 divide-y text-sm">{data.requests.filter((r) => r.subscription_id === sub.id || r.kind === "proposta").map((r) => (
+            <li key={r.id} className="py-2">
+              <p className="flex flex-wrap justify-between gap-2"><span>{REQUEST_LABEL[r.kind]}{r.to_limit ? ` · ${r.to_limit} aparelhos` : ""}</span><span className="text-muted-foreground">{REQUEST_STATUS_LABEL[r.status]} · {formatDate(r.created_at)}</span></p>
+              {r.resolution_note && <p className="text-xs text-muted-foreground">{r.resolution_note}</p>}
+            </li>))}
+          </ul>
+        </section>
+      </div>
+
+      {change && <ChangeDialog sub={sub} plans={data.plans} rule={s?.change_rule ?? ""} onClose={() => setChange(false)} />}
+      {cancel && <CancelDialog sub={sub} noticeDays={s?.cancel_notice_days ?? 30} onClose={() => setCancel(false)} />}
+    </div>
+  );
+}
+
+function Tile({ label, value, hint, badge }: { label: string; value: string; hint?: string | undefined; badge?: "ok" | "wait" | "bad" }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
+      {badge ? <Badge className="mt-2" variant={badge === "ok" ? "secondary" : badge === "bad" ? "destructive" : "outline"}>{value}</Badge> : <p className="mt-1 font-display text-lg font-bold">{value}</p>}
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function SupportButton({ settings }: { settings: MdmSettings | null }) {
+  if (!settings?.support_url) return <Button variant="ghost" disabled title="Canal de suporte ainda não configurado"><MessageCircle className="h-4 w-4" />Falar com o suporte</Button>;
+  return <Button variant="ghost" asChild><a href={settings.support_url} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" />{settings.support_label || "Falar com o suporte"}</a></Button>;
+}
+
+function ChangeDialog({ sub, plans, rule, onClose }: { sub: MdmSubscription; plans: MdmPlan[]; rule: string; onClose: () => void }) {
+  const { store } = useStore();
+  const qc = useQueryClient();
+  const options = plans.filter((p) => isContractable(p) && p.device_limit !== sub.device_limit);
+  const [pick, setPick] = useState<string>(options.find((p) => (p.device_limit ?? 0) > sub.device_limit)?.id ?? options[0]?.id ?? "");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const plan = options.find((p) => p.id === pick);
+  const pv = plan ? changePreview(sub, plan) : null;
+  async function submit() {
+    if (!plan || !pv?.ok) return;
+    setBusy(true);
+    const r = await db.rpc("mdm_request_change", { _store_id: store.id, _plan_id: plan.id, _message: msg });
+    setBusy(false);
+    if (r.error) { toast.error(r.error.message); return; }
+    toast.success("Solicitação enviada. A mudança vale depois da confirmação da equipe.");
+    await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+    onClose();
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Mudar a capacidade</DialogTitle><DialogDescription>Plano atual: {sub.plan_name}, até {sub.device_limit} aparelhos, {formatBRL(sub.monthly_price)}/mês.</DialogDescription></DialogHeader>
+        {options.length === 0 ? <p className="text-sm text-muted-foreground">Não há outros planos disponíveis. Fale com o suporte para uma proposta.</p> : (
+          <div className="space-y-3 text-sm">
+            <div className="grid gap-2">{options.map((p) => (
+              <button key={p.id} type="button" onClick={() => setPick(p.id)} className={cn("rounded-lg border p-3 text-left", pick === p.id && "border-gold ring-1 ring-gold/40")}>
+                <span className="font-medium">{p.name}</span> · até {p.device_limit} aparelhos · {formatBRL(p.monthly_price)}/mês
+              </button>))}
+            </div>
+            {pv && !pv.ok && <p className="text-destructive">{pv.reason}</p>}
+            {pv?.ok && (
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p>{pv.kind === "aumento" ? "Aumento" : "Redução"} de {pv.fromLimit} para <b>{pv.toLimit}</b> aparelhos.</p>
+                <p>Novo valor: <b>{formatBRL(pv.toPrice)}/mês</b> ({pv.diff >= 0 ? "+" : "−"}{formatBRL(Math.abs(pv.diff))}).</p>
+                <p className="mt-1 text-xs text-muted-foreground">Quando vale: {rule}</p>
+                {pv.warning && <p className="mt-1 text-xs text-muted-foreground">{pv.warning}</p>}
+              </div>
+            )}
+            <Textarea placeholder="Observação (opcional)" maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} />
+          </div>
+        )}
+        <DialogFooter><Button variant="ghost" onClick={onClose}>Voltar</Button><Button disabled={busy || !pv?.ok} onClick={submit}>{busy ? "Enviando…" : "Solicitar mudança"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CancelDialog({ sub, noticeDays, onClose }: { sub: MdmSubscription; noticeDays: number; onClose: () => void }) {
+  const { store } = useStore();
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const end = cancelDate(sub, noticeDays, todayISO());
+  async function submit() {
+    setBusy(true);
+    const r = await db.rpc("mdm_request_cancel", { _store_id: store.id, _message: msg });
+    setBusy(false);
+    if (r.error) { toast.error(r.error.message); return; }
+    toast.success("Cancelamento solicitado.");
+    await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+    onClose();
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Solicitar cancelamento</DialogTitle><DialogDescription>{sub.plan_name} · {formatBRL(sub.monthly_price)}/mês</DialogDescription></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <p>Encerramento previsto: <b>{date(end)}</b>.</p>
+          <p className="text-muted-foreground">O pedido passa pela equipe. Nenhum perfil é removido e nenhum comando é enviado aos aparelhos automaticamente; a equipe orienta os próximos passos.</p>
+          <Textarea placeholder="Motivo (opcional)" maxLength={2000} value={msg} onChange={(e) => setMsg(e.target.value)} />
+        </div>
+        <DialogFooter><Button variant="ghost" onClick={onClose}>Voltar</Button><Button variant="destructive" disabled={busy} onClick={submit}>{busy ? "Enviando…" : "Confirmar pedido"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
