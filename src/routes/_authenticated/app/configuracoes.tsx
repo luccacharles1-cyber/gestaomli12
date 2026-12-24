@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhatsappIntegration } from "@/components/app/WhatsappIntegration";
 import { InstagramIntegration } from "@/components/app/InstagramIntegration";
+import { GoogleContactsIntegration } from "@/components/app/GoogleContactsIntegration";
 import { buildInviteLink, isRestrictedPreview } from "@/lib/invite-link";
 
 export const Route = createFileRoute("/_authenticated/app/configuracoes")({
@@ -48,11 +49,11 @@ function Settings() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Configurações" />
-      <Tabs defaultValue={typeof window !== "undefined" && new URLSearchParams(window.location.search).has("instagram") ? "integracoes" : "loja"}>
+      <Tabs defaultValue={typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("instagram") || new URLSearchParams(window.location.search).has("google")) ? "integracoes" : "loja"}>
         <TabsList><TabsTrigger value="loja">Loja</TabsTrigger><TabsTrigger value="equipe">Equipe</TabsTrigger><TabsTrigger value="integracoes">Integrações</TabsTrigger></TabsList>
         <TabsContent value="loja" className="mt-4">{member.role === "owner" ? <StoreForm /> : <p className="text-sm text-muted-foreground">Somente o proprietário altera os dados da loja.</p>}</TabsContent>
         <TabsContent value="equipe" className="mt-4"><Team /></TabsContent>
-        <TabsContent value="integracoes" className="mt-4 space-y-4"><WhatsappIntegration /><InstagramIntegration /></TabsContent>
+        <TabsContent value="integracoes" className="mt-4 space-y-4"><WhatsappIntegration /><InstagramIntegration /><GoogleContactsIntegration /></TabsContent>
       </Tabs>
     </div>
   );

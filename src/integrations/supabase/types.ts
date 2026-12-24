@@ -1728,6 +1728,105 @@ export type Database = {
         }
         Relationships: []
       }
+      google_contact_sync: {
+        Row: {
+          attempts: number
+          client_id: string | null
+          conversation_id: string | null
+          created_at: string
+          google_sub: string
+          id: string
+          last_error: string | null
+          locked_until: string | null
+          next_attempt_at: string
+          phone_e164: string | null
+          resource_name: string | null
+          saved_name: string | null
+          status: string
+          store_id: string
+          synced_at: string | null
+          uncertain: boolean
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          client_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          google_sub: string
+          id?: string
+          last_error?: string | null
+          locked_until?: string | null
+          next_attempt_at?: string
+          phone_e164?: string | null
+          resource_name?: string | null
+          saved_name?: string | null
+          status?: string
+          store_id: string
+          synced_at?: string | null
+          uncertain?: boolean
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          client_id?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          google_sub?: string
+          id?: string
+          last_error?: string | null
+          locked_until?: string | null
+          next_attempt_at?: string
+          phone_e164?: string | null
+          resource_name?: string | null
+          saved_name?: string | null
+          status?: string
+          store_id?: string
+          synced_at?: string | null
+          uncertain?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      google_contacts_connections: {
+        Row: {
+          checked_at: string | null
+          connected_at: string
+          connected_by: string | null
+          google_email: string | null
+          google_sub: string
+          last_sync_at: string | null
+          status: string
+          status_reason: string | null
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          checked_at?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          google_email?: string | null
+          google_sub: string
+          last_sync_at?: string | null
+          status?: string
+          status_reason?: string | null
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          checked_at?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          google_email?: string | null
+          google_sub?: string
+          last_sync_at?: string | null
+          status?: string
+          status_reason?: string | null
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       instagram_connections: {
         Row: {
           connected_at: string
@@ -3708,6 +3807,11 @@ export type Database = {
         Args: { _perm: string; _store_id: string }
         Returns: boolean
       }
+      google_contacts_enqueue_recent: {
+        Args: { _days?: number; _store: string }
+        Returns: number
+      }
+      google_contacts_retry: { Args: { _store: string }; Returns: number }
       is_store_member: { Args: { _store_id: string }; Returns: boolean }
       is_store_member_any: { Args: { _store_id: string }; Returns: boolean }
       is_store_owner: { Args: { _store_id: string }; Returns: boolean }

@@ -351,6 +351,13 @@
       "when": 1797064800000,
       "tag": "0049_troca_perfil_membro",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797151200000,
+      "tag": "0050_google_contatos",
+      "breakpoints": true
     }
   ]
 }
