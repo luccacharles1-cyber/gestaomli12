@@ -163,6 +163,11 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           <StoreSwitcher ctx={ctx} />
           <ThemeToggle className="shrink-0" />
           <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
+          {ctx.isPlatformAdmin && (
+            <Button asChild size="sm" variant="outline" className="shrink-0">
+              <Link to="/admin" aria-label="Administração da plataforma"><ShieldCheck className="h-4 w-4 sm:mr-1" aria-hidden="true" /><span className="hidden sm:inline">Admin</span></Link>
+            </Button>
+          )}
           {ctx.member.role === "owner" && <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} />}
           <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
         </header>
@@ -234,6 +239,12 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         })}
       </nav>
       <div className="border-t border-sidebar-border p-3">
+        {ctx.isPlatformAdmin && (
+          // Só para administradores da plataforma (is_platform_admin no banco); /admin confere de novo no servidor.
+          <Link to="/admin" className="mb-1 flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold text-sidebar-primary hover:bg-sidebar-accent/60">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />Admin
+          </Link>
+        )}
         <button onClick={signOut} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent/60">
           <LogOut className="h-4 w-4 opacity-70" />Sair
         </button>
