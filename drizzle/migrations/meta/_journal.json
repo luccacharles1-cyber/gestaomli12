@@ -421,6 +421,13 @@
       "when": 1798600800000,
       "tag": "0062_mdm_cobranca_formas",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798608000000,
+      "tag": "0063_mdm_pacotes",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { priceLabel } from "@/lib/mdm-packages";
 import { formatBRL, parseBRLToCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { mdmServerStatus, mdmSyncDevices } from "@/lib/mdm.functions";
@@ -176,7 +177,7 @@ function OverviewTabs({
               >
                 <td className="p-3 font-medium">{s.store_name}</td>
                 <td className="p-3">{s.plan_name}</td>
-                <td className="p-3">{formatBRL(s.monthly_price)}/mês</td>
+                <td className="p-3">{priceLabel(s.monthly_price, s.term_months)}</td>
                 <td className="p-3">{PAYMENT_LABEL[s.payment_status]}</td>
                 <td className="p-3">
                   <Badge
@@ -303,7 +304,7 @@ function SubDetail({
               Plano: <b>{sub.plan_name}</b> ({sub.device_limit} aparelhos)
             </p>
             <p>
-              Valor contratado: <b>{formatBRL(sub.monthly_price)}/mês</b>
+              Valor contratado: <b>{priceLabel(sub.monthly_price, sub.term_months)}</b>{sub.pay_method ? ` · ${sub.pay_method === "pix" ? "Pix" : "Cartão"}` : ""}
             </p>
             <p>
               Situação: <b>{STATUS_LABEL[sub.status]}</b>
@@ -584,7 +585,7 @@ function Requests({ data }: { data: Overview }) {
               {r.to_limit != null && (
                 <p className="text-muted-foreground">
                   {r.from_limit ? `${r.from_limit} → ` : ""}
-                  {r.to_limit} aparelhos · {formatBRL(r.to_price)}/mês
+                  {r.to_limit} aparelhos · {/\d+ meses$/.test(r.to_plan_name ?? "") ? `${formatBRL(r.to_price)} · ${r.to_plan_name}` : `${formatBRL(r.to_price)}/mês`}
                 </p>
               )}
               {r.effective_note && (
@@ -672,7 +673,7 @@ function Plans() {
               <p className="text-xs text-muted-foreground">
                 {p.is_custom
                   ? `Consultar valor${p.device_limit ? ` · ${p.device_limit} aparelhos` : ""}`
-                  : `${p.device_limit} aparelhos · ${formatBRL(p.monthly_price)}/mês · ${formatBRL(Math.round((Number(p.monthly_price) * 100) / (p.device_limit ?? 1)) / 100)} por aparelho`}
+                  : `${p.device_limit} aparelhos · ${priceLabel(p.monthly_price, p.term_months)} · ${formatBRL(Math.round((Number(p.monthly_price) * 100) / (p.device_limit ?? 1)) / 100)} por aparelho`}
               </p>
             </div>
             <Badge variant={p.active ? "secondary" : "outline"}>
@@ -778,7 +779,7 @@ function PlanDialog({ plan, onClose }: { plan: MdmPlan | null; onClose: () => vo
             </div>
             {!f.is_custom && (
               <div className="space-y-1">
-                <Label>Valor mensal (R$) *</Label>
+                <Label>{plan?.term_months ? `Total por ${plan.term_months} meses (R$) *` : "Valor mensal (R$) *"}</Label>
                 <Input
                   inputMode="decimal"
                   value={f.price}

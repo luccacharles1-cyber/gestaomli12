@@ -18,6 +18,7 @@ import { RegistrationDialog } from "./RegistrationDialog";
 import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
+import { priceLabel } from "@/lib/mdm-packages";
 import { PaybackCalculator } from "./PaybackCalculator";
 import { BillingSettings, BlockBadge, ChargeActions } from "./Billing";
 import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
@@ -117,7 +118,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
           <button key={s} onClick={() => go(s)} aria-current={section === s ? "page" : undefined}
             className={cn("-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
               section === s ? "border-gold font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            {SECTIONS[s]}
+            {s === "mensalidade" && sub?.term_months ? "Meu plano" : SECTIONS[s]}
           </button>
         ))}
       </nav>
@@ -308,12 +309,12 @@ function SubscriptionCard({ sub, payments, canConclude, onConclude, onBills }: {
         : <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button>
     }>
       <dl className="grid grid-cols-2 gap-4 p-4 text-sm">
-        <div><dt className="text-xs text-muted-foreground">Mensalidade</dt><dd className="mt-0.5 font-medium tabular-nums">{formatBRL(sub.monthly_price)}/mês</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Próximo vencimento</dt><dd className="mt-0.5 font-medium">{next ? day(next) : "Ainda não informado"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{sub.term_months ? "Valor contratado" : "Mensalidade"}</dt><dd className="mt-0.5 font-medium tabular-nums">{priceLabel(sub.monthly_price, sub.term_months)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{bill.nextDue || !sub.term_months ? "Próximo vencimento" : "Certificados válidos até"}</dt><dd className="mt-0.5 font-medium">{next ? day(next) : "Ainda não informado"}</dd></div>
         <div className="col-span-2"><dt className="text-xs text-muted-foreground">Cobrança</dt>
           <dd className={cn("mt-0.5 font-medium", bill.overdueCents > 0 && "text-destructive")}>{status}{bill.openCents > 0 ? ` · ${formatCents(bill.openCents)}` : ""}</dd></div>
       </dl>
-      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Mensalidade que a loja paga pelo MDM. Não se mistura com as parcelas dos clientes.</p>
+      <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Valor que a loja paga pelo MDM. Não se mistura com as parcelas dos clientes.</p>
     </Panel>
   );
 }
@@ -346,10 +347,10 @@ function Mensalidade({ sub, payments, checkout, canConclude, onConclude }: { sub
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Mensalidade contratada", formatBRL(sub.monthly_price)],
+          [sub.term_months ? "Valor contratado" : "Mensalidade contratada", priceLabel(sub.monthly_price, sub.term_months)],
           ["Valor em aberto", formatCents(bill.openCents) + (bill.overdueCents ? ` (${formatCents(bill.overdueCents)} vencido)` : "")],
           ["Total pago", formatCents(bill.paidCents)],
-          ["Próximo vencimento", next ? day(next) : "—"],
+          [bill.nextDue || !sub.term_months ? "Próximo vencimento" : "Certificados válidos até", next ? day(next) : "—"],
         ].map(([l, v]) => (
           <div key={l} className="rounded-lg border bg-card p-4"><p className="text-xs text-muted-foreground">{l}</p><p className="mt-1 font-display text-lg font-semibold tabular-nums">{v}</p></div>
         ))}

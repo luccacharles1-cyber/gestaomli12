@@ -37,6 +37,8 @@ import { cn } from "@/lib/utils";
 import { mdmServerStatus, mdmSubscribe } from "@/lib/mdm.functions";
 import { useMdmRegistry } from "@/components/mdm/shared";
 import { slots } from "@/lib/mdm-dashboard";
+import { Packages, type PackageChoice } from "@/components/mdm/Packages";
+import { isPackage, priceLabel } from "@/lib/mdm-packages";
 import {
   PAYMENT_LABEL,
   REQUEST_LABEL,
@@ -74,13 +76,14 @@ const db = supabase as unknown as Db;
 const date = (d: string | null | undefined) =>
   d ? formatDate(d.length === 10 ? `${d}T12:00:00` : d) : "—";
 
-export function useMdm(storeId: string) {
+export function useMdm(storeId: string, preview = false) {
   return useQuery({
-    queryKey: ["mdm", storeId],
+    queryKey: preview ? ["mdm", storeId, "previa"] : ["mdm", storeId],
     queryFn: async () => {
       const [s, p, subs, reqs, pays, acc] = await Promise.all([
         db.from("mdm_settings").select("*").eq("id", 1).maybeSingle(),
-        db.from("mdm_plans").select("*").eq("active", true),
+        // Prévia do administrador: a política do banco só entrega planos inativos a ele.
+        preview ? db.from("mdm_plans").select("*").not("term_months", "is", null) : db.from("mdm_plans").select("*").eq("active", true),
         db
           .from("mdm_subscriptions")
           .select("*")
@@ -107,7 +110,7 @@ export function useMdm(storeId: string) {
       const all = (subs.data ?? []) as MdmSubscription[];
       return {
         settings: s.data as MdmSettings | null,
-        plans: visiblePlans((p.data ?? []) as MdmPlan[]),
+        plans: visiblePlans(((p.data ?? []) as MdmPlan[]).map((x) => (preview ? { ...x, active: true } : x))),
         open: all.find(isOpen) ?? null,
         last: all[0] ?? null,
         requests: (reqs.data ?? []) as MdmRequest[],
@@ -123,7 +126,7 @@ export type Data = NonNullable<ReturnType<typeof useMdm>["data"]>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Página comercial (tabela de preços: colunas no computador, um card abaixo do outro no celular)
-export function Offer({ data, canManage, checkout }: { data: Data; canManage: boolean; checkout: boolean }) {
+export function Offer({ data, canManage, checkout, preview }: { data: Data; canManage: boolean; checkout: boolean; preview?: boolean }) {
   const { store } = useStore();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -135,12 +138,33 @@ export function Offer({ data, canManage, checkout }: { data: Data; canManage: bo
   // Um token por plano nesta visita: cliques repetidos repetem o mesmo pedido (o banco também nunca duplica).
   const tokens = useRef(new Map<string, string>());
   const priced = data.plans.filter(isContractable);
-  const custom = data.plans.find((p) => !isContractable(p));
+  const custom = data.plans.find((p) => p.is_custom);
+  const packs = data.plans.filter(isPackage);
   const ready = termsReady(s);
   const openProposal = !!data.requests.find((r) => r.kind === "proposta" && r.status === "aberta");
   const max = Math.max(0, ...priced.map((p) => p.device_limit ?? 0));
   const common = s?.benefits ?? [];
   const draft = open?.status === "iniciada";
+
+  // Já contratado: mais certificados ou renovação viram pedido à equipe, sem mexer no que está valendo.
+  const more = !!open && !draft;
+  async function pickPackage(c: PackageChoice) {
+    if (busy) return;
+    setBusy("pacote");
+    try {
+      const r = more
+        ? await db.rpc("mdm_request_proposal", { _store_id: store.id, _desired_devices: c.qty, _message: `Comprar mais ${c.qty} certificado(s) de ${c.term} meses, no ${c.method === "pix" ? "Pix" : "cartão"}.` })
+        : await db.rpc("mdm_start_package", { _store_id: store.id, _term: c.term, _qty: c.qty, _method: c.method, _client_token: crypto.randomUUID() });
+      if (r.error) throw new Error(r.error.message);
+      await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+      if (more) toast.success("Pedido enviado. A equipe vai entrar em contato.");
+      else navigate({ to: "/app/mdm/dashboard" });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function start(p: MdmPlan) {
     if (busy) return;
@@ -210,13 +234,25 @@ export function Offer({ data, canManage, checkout }: { data: Data; canManage: bo
         )}
       </header>
 
-      {!canManage && (
+      {!canManage && !preview && (
         <p className="rounded-lg border bg-muted/40 p-3 text-sm">
           Só o proprietário ou quem gerencia a equipe pode contratar ou alterar o MDM.
         </p>
       )}
 
-      {priced.length === 0 ? (
+      {packs.length > 0 ? (
+        <Packages
+          plans={packs}
+          feePct={Number(s?.card_fee_pct ?? 0)}
+          maxInstallments={s?.card_max_installments ?? 1}
+          initial={draft && open.term_months && open.pay_method ? { term: open.term_months, qty: open.device_limit, method: open.pay_method } : undefined}
+          busy={busy === "pacote"}
+          disabled={!canManage || (more && openProposal)}
+          action={(c) => (more ? (openProposal ? "Pedido em análise" : "Pedir à equipe") : `Contratar ${c.qty} ${c.qty === 1 ? "certificado" : "certificados"}`)}
+          note={checkout ? "O serviço fica ativo depois do pagamento confirmado e da ativação pela equipe." : "Contratar ainda não é pagar: a equipe entra em contato para combinar o pagamento e ativa o serviço depois de confirmado. A validade conta da ativação."}
+          onSubmit={pickPackage}
+        />
+      ) : priced.length === 0 ? (
         <div className="rounded-xl border bg-card p-6">
           <p className="font-semibold">Os planos ainda estão sendo definidos</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -234,7 +270,7 @@ export function Offer({ data, canManage, checkout }: { data: Data; canManage: bo
         />
       )}
 
-      {priced.length > 0 && (
+      {packs.length === 0 && priced.length > 0 && (
         <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-lg font-semibold">{custom?.name || `Precisa gerenciar mais de ${max} telefones?`}</p>
@@ -258,13 +294,13 @@ export function Offer({ data, canManage, checkout }: { data: Data; canManage: bo
             pagamento: o serviço só fica ativo depois do pagamento confirmado e da ativação pela equipe.
           </p>
         )}
-        {priced.length > 0 && !ready && (
+        {(priced.length > 0 || packs.length > 0) && !ready && (
           <p>Os termos do serviço ainda não foram publicados: a conclusão da contratação abre assim que forem.</p>
         )}
         {!checkout && priced.length > 0 && (
           <p>Pagamento online ainda não disponível: a equipe entra em contato para combinar o pagamento. Nada é cobrado pelo sistema.</p>
         )}
-        <p>Telefones = aparelhos gerenciados pelo MDM ao mesmo tempo. Não se refere a linhas nem chips.</p>
+        <p>{packs.length > 0 ? "1 certificado = 1 iPhone gerenciado pelo MDM ao mesmo tempo. Não se refere a linhas nem chips." : "Telefones = aparelhos gerenciados pelo MDM ao mesmo tempo. Não se refere a linhas nem chips."}</p>
       </div>
 
       {proposal && <ProposalDialog onClose={() => setProposal(false)} />}
@@ -393,7 +429,7 @@ export function ConcludeDialog({
   settings: MdmSettings;
   onClose: () => void;
 }) {
-  const plan = { id: sub.plan_id, name: sub.plan_name, device_limit: sub.device_limit, monthly_price: sub.monthly_price };
+  const plan = { id: sub.plan_id, name: sub.plan_name, device_limit: sub.device_limit, monthly_price: sub.monthly_price, term: sub.term_months };
   const { store } = useStore();
   const qc = useQueryClient();
   const subscribe = useServerFn(mdmSubscribe);
@@ -464,14 +500,14 @@ export function ConcludeDialog({
               Até <b>{plan.device_limit}</b> aparelhos gerenciados
             </p>
             <p>
-              <b>{formatBRL(plan.monthly_price)}</b> por mês
+              <b>{formatBRL(plan.monthly_price)}</b> {plan.term ? `por ${plan.term} meses, pagamento único no ${sub.pay_method === "cartao" ? "cartão" : "Pix"}` : "por mês"}
               {pricePerDeviceCents(plan) != null
                 ? ` (${formatCents(pricePerDeviceCents(plan)!)} por aparelho)`
                 : ""}
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               O serviço só fica ativo depois do pagamento confirmado e da ativação feita pela
-              equipe. Mudanças de plano: {settings.change_rule}
+              equipe.{plan.term ? " A validade conta da ativação." : ` Mudanças de plano: ${settings.change_rule}`}
             </p>
           </div>
           <div className="space-y-3">
@@ -614,17 +650,19 @@ export function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Da
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Meu plano</h2>
         <div className="flex flex-wrap gap-2">
-            {canManage && sub.status === "ativa" && (
+            {canManage && sub.status === "ativa" && (sub.term_months ? (
+              <Button asChild><Link to="/app/mdm/planos">Comprar mais certificados</Link></Button>
+            ) : (
               <Button onClick={() => setChange(true)} disabled={!!openChange}>
                 Aumentar capacidade
               </Button>
-            )}
+            ))}
             {canManage && sub.status === "ativa" && (
               <Button variant="outline" onClick={() => setCancel(true)} disabled={!!openChange}>
                 Solicitar cancelamento
               </Button>
             )}
-            {canManage && sub.status === "ativa" && (
+            {canManage && sub.status === "ativa" && !sub.term_months && (
               <Button variant="outline" onClick={() => setChange(true)} disabled={!!openChange}>
                 Solicitar alteração de plano
               </Button>
@@ -664,7 +702,7 @@ export function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Da
         />
         <Tile
           label="Valor da assinatura"
-          value={`${formatBRL(sub.monthly_price)}/mês`}
+          value={priceLabel(sub.monthly_price, sub.term_months)}
           hint={sub.terms_version ? `Termos aceitos: versão ${sub.terms_version}` : "Termos ainda não aceitos"}
         />
         <Tile
@@ -713,8 +751,8 @@ export function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Da
           )}
         </div>
         <Tile
-          label="Próxima cobrança"
-          value={sub.next_charge_date ? date(sub.next_charge_date) : "Ainda não informada"}
+          label={sub.term_months ? "Certificados válidos até" : "Próxima cobrança"}
+          value={sub.next_charge_date ? date(sub.next_charge_date) : sub.term_months ? "Conta da ativação" : "Ainda não informada"}
           hint={sub.payment_mode === "manual" ? "Pagamento combinado com a equipe" : undefined}
         />
       </div>
@@ -966,7 +1004,7 @@ function CancelDialog({
         <DialogHeader>
           <DialogTitle>Solicitar cancelamento</DialogTitle>
           <DialogDescription>
-            {sub.plan_name} · {formatBRL(sub.monthly_price)}/mês
+            {sub.plan_name} · {priceLabel(sub.monthly_price, sub.term_months)}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">

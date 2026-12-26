@@ -14,6 +14,8 @@ export type MdmSettings = {
   provider_resale_confirmed: boolean;
   change_rule: string;
   cancel_notice_days: number;
+  card_fee_pct?: number | string;
+  card_max_installments?: number;
   updated_at: string;
 };
 export type MdmPlan = {
@@ -27,6 +29,8 @@ export type MdmPlan = {
   recommended: boolean;
   active: boolean;
   sort: number;
+  /** Pacote com pagamento único (0063): meses de validade; monthly_price é o total. null = plano mensal. */
+  term_months?: number | null;
 };
 export type MdmStatus =
   | "iniciada"
@@ -45,6 +49,8 @@ export type MdmSubscription = {
   plan_name: string;
   device_limit: number;
   monthly_price: number | string;
+  term_months?: number | null;
+  pay_method?: "pix" | "cartao" | null;
   status: MdmStatus;
   payment_mode: "manual" | "provedor";
   payment_status: MdmPaymentStatus;
@@ -136,13 +142,13 @@ export const isOpen = (s: Pick<MdmSubscription, "status">) =>
 
 /** Plano que pode ser contratado direto: capacidade e mensalidade cadastradas, não personalizado. */
 export const isContractable = (p: MdmPlan) =>
-  !p.is_custom && (p.device_limit ?? 0) > 0 && Number(p.monthly_price) > 0;
+  !p.is_custom && p.term_months == null && (p.device_limit ?? 0) > 0 && Number(p.monthly_price) > 0;
 
 /** Planos que aparecem para o lojista: ativos (contratáveis ou "consultar valor"), na ordem do administrador,
  *  depois por capacidade; sem capacidade por último. */
 export function visiblePlans(plans: MdmPlan[]): MdmPlan[] {
   return plans
-    .filter((p) => p.active && (p.is_custom || isContractable(p)))
+    .filter((p) => p.active && (p.is_custom || p.term_months != null || isContractable(p)))
     .sort(
       (a, b) =>
         a.sort - b.sort ||
