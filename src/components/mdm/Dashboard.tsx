@@ -19,6 +19,7 @@ import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
 import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
+import { NinjaOnePanel } from "./NinjaOne";
 import {
   ContractsSection, DelinquencySection, Empty, GuarantorsList, InfoTip, InstallmentsSection, IntegrationsSection, Panel, SalesSection,
   SettingsSection, useMdmFinance, type MdmFinance,
@@ -121,6 +122,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
 
       {free && (section === "mensalidade" || section === "integracoes") ? (
         <div className="space-y-4">
+          <NinjaOnePanel storeId={storeId} />
           <IntegrationsSection sub={null} server={server} providerOrgId={data.access.provider_org_id ?? null} />
           <TechnicalSettings storeId={storeId} access={data.access} />
           <CourtesyNotice />
@@ -182,6 +184,9 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
               <CapacityCard sub={sub} use={use} canManage={perms.manageTeam} />
             </div>
           ) : (
+            <NinjaOnePanel storeId={storeId} />
+          )}
+          {!sub && (
             <div className="grid gap-4 lg:grid-cols-2">
               <CourtesyNotice />
               <TechnicalSettings storeId={storeId} access={data.access} />
