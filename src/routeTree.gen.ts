@@ -41,6 +41,7 @@ import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
 import { Route as AuthenticatedAppVendasImportarPdfRouteImport } from './routes/_authenticated/app/vendas_.importar-pdf'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
+import { Route as ApiPublicAsaasWebhookRouteImport } from './routes/api/public/asaas/webhook'
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
 import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
@@ -228,6 +229,11 @@ const AuthenticatedAppVendasNovaRoute =
     path: '/vendas/nova',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const ApiPublicAsaasWebhookRoute = ApiPublicAsaasWebhookRouteImport.update({
+  id: '/api/public/asaas/webhook',
+  path: '/api/public/asaas/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGoogleCallbackRoute = ApiPublicGoogleCallbackRouteImport.update({
   id: '/api/public/google/callback',
   path: '/api/public/google/callback',
@@ -301,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -340,6 +347,7 @@ export interface FileRoutesByTo {
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -382,6 +390,7 @@ export interface FileRoutesById {
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
   '/_authenticated/app/vendas_/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
+  '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
@@ -424,6 +433,7 @@ export interface FileRouteTypes {
     | '/app/vendas/$id'
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
+    | '/api/public/asaas/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -463,6 +473,7 @@ export interface FileRouteTypes {
     | '/app/vendas/$id'
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
+    | '/api/public/asaas/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -504,6 +515,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/vendas_/$id'
     | '/_authenticated/app/vendas_/importar-pdf'
     | '/_authenticated/app/vendas_/nova'
+    | '/api/public/asaas/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
@@ -521,6 +533,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
   PTokenRoute: typeof PTokenRoute
+  ApiPublicAsaasWebhookRoute: typeof ApiPublicAsaasWebhookRoute
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
   ApiPublicInstagramCallbackRoute: typeof ApiPublicInstagramCallbackRoute
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
@@ -754,6 +767,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppVendasNovaRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/api/public/asaas/webhook': {
+      id: '/api/public/asaas/webhook'
+      path: '/api/public/asaas/webhook'
+      fullPath: '/api/public/asaas/webhook'
+      preLoaderRoute: typeof ApiPublicAsaasWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/google/callback': {
       id: '/api/public/google/callback'
       path: '/api/public/google/callback'
@@ -893,6 +913,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   ConviteTokenRoute: ConviteTokenRoute,
   PTokenRoute: PTokenRoute,
+  ApiPublicAsaasWebhookRoute: ApiPublicAsaasWebhookRoute,
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
   ApiPublicInstagramCallbackRoute: ApiPublicInstagramCallbackRoute,
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
