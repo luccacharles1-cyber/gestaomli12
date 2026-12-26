@@ -14,6 +14,7 @@ import { todayISO } from "@/lib/format";
 import {
   MODALITY_LABEL, digits, emptyPerson, hint, personErrors, phoneErrors, type MdmPhone, type Modality, type Person, type PhoneForm,
 } from "@/lib/mdm-dashboard";
+import { DraftDocuments, useUploadClientFile, type DraftFile } from "./ClientFiles";
 import { EnrollmentBadge, Field, PersonFields, day, rpc } from "./shared";
 
 type Found = { id: string; name: string; cpf_masked: string | null; whatsapp: string | null };
@@ -48,6 +49,10 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
   const [phone, setPhone] = useState<PhoneForm>(emptyPhone);
   const [contract, setContract] = useState({ modality: "" as Modality | "", modality_note: "", delivered_on: "", reference: "", sale_id: "", notes: "",
     amount: "", down_payment: "", installments: "", installment_value: "", first_due_date: "" });
+  const [files, setFiles] = useState<DraftFile[]>([]);
+  // Preenchido depois que o cadastro foi gravado: daí em diante só falta enviar os documentos restantes.
+  const [savedClientId, setSavedClientId] = useState<string | null>(null);
+  const upload = useUploadClientFile();
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const today = todayISO();
@@ -79,7 +84,25 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
     if (e.length === 0) setStep(step + 1);
   }
 
+  /** Envia um a um; o que falhar continua na lista para tentar de novo. */
+  async function sendFiles(clientId: string) {
+    const failed: DraftFile[] = [];
+    const messages: string[] = [];
+    for (const f of files) {
+      try { await upload(storeId, clientId, f); } catch (e) { failed.push(f); messages.push((e as Error).message); }
+    }
+    setFiles(failed);
+    void qc.invalidateQueries({ queryKey: ["mdm-client-files", clientId] });
+    if (failed.length === 0) { onClose(); return; }
+    setErrors([`O cadastro foi salvo, mas ${failed.length} documento(s) não foram enviados. Tente de novo ou envie depois na ficha do cliente.`, ...messages]);
+  }
+
   async function save() {
+    if (savedClientId) {
+      setBusy(true); setErrors([]);
+      try { await sendFiles(savedClientId); } finally { setBusy(false); }
+      return;
+    }
     for (let s = 0; s < 3; s++) {
       const e = validate(s);
       if (e.length) { setErrors(e); setStep(s); return; }
@@ -88,7 +111,7 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
     setErrors([]);
     try {
       const strip = (p: Person) => ({ ...p, cpf: digits(p.cpf), whatsapp: digits(p.whatsapp), phone2: digits(p.phone2), cep: digits(p.cep) });
-      await rpc("mdm_save_registration", {
+      const saved = await rpc<{ client_id: string }>("mdm_save_registration", {
         _store_id: storeId,
         _client_token: token,
         _payload: {
@@ -105,9 +128,10 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
           },
         },
       });
+      setSavedClientId(saved.client_id);
       toast.success("Cadastro salvo. O telefone ainda não está inscrito no MDM: peça a inscrição nos detalhes do telefone.");
       await Promise.all([qc.invalidateQueries({ queryKey: ["mdm-registry", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-clients", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-finance", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-guarantors", storeId] })]);
-      onClose();
+      await sendFiles(saved.client_id);
     } catch (e) {
       // Nada foi gravado (transação única); os dados preenchidos continuam aqui para corrigir e tentar de novo.
       setErrors([(e as Error).message]);
@@ -128,7 +152,7 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
         <ol className="grid grid-cols-4 gap-1 text-xs">
           {STEPS.map((s, i) => (
             <li key={s}>
-              <button type="button" disabled={i > step} onClick={() => { setErrors([]); setStep(i); }}
+              <button type="button" disabled={i > step || !!savedClientId} onClick={() => { setErrors([]); setStep(i); }}
                 className={cn("w-full rounded-md border px-2 py-1.5 text-left", i === step ? "border-gold bg-gold-soft font-semibold text-gold" : i < step ? "text-foreground" : "text-muted-foreground")}>
                 {i < step ? <Check className="mr-1 inline h-3 w-3" /> : `${i + 1}. `}{s}
               </button>
@@ -140,6 +164,7 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
           <div className="space-y-4">
             <PeoplePicker storeId={storeId} kind="cliente" selected={client} onSelect={setClient} />
             {!client && <PersonFields value={newClient} onChange={setNewClient} />}
+            <DraftDocuments value={files} onChange={setFiles} />
             <p className="text-xs text-muted-foreground">Exigimos só nome e um contato. A validação do CPF confere apenas o formato e os dígitos: não confirma identidade nem aprova crédito.</p>
           </div>
         )}
@@ -213,6 +238,7 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
             <Summary title="Cliente">
               <p className="font-medium">{client ? client.name : newClient.name}</p>
               <p className="text-muted-foreground">{client ? (client.cpf_masked ?? "Sem CPF") + " · cadastro existente" : [newClient.cpf || "Sem CPF", newClient.whatsapp || newClient.email].filter(Boolean).join(" · ")}</p>
+              <p className="text-muted-foreground">{files.length ? `${files.length} documento(s) para enviar` : "Sem documentos anexados"}</p>
             </Summary>
             <Summary title="Fiador">
               {hasGuarantor ? <><p className="font-medium">{guarantor ? guarantor.name : newGuarantor.name}</p><p className="text-muted-foreground">{relation || "Relação não informada"}{guarantor ? " · cadastro existente" : ""}</p></> : <p className="text-muted-foreground">Sem fiador</p>}
@@ -240,9 +266,9 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
         )}
 
         <div className="flex flex-wrap justify-between gap-2">
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => (step === 0 ? onClose() : (setErrors([]), setStep(step - 1)))}>{step === 0 ? "Cancelar" : "Voltar"}</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => (step === 0 || savedClientId ? onClose() : (setErrors([]), setStep(step - 1)))}>{savedClientId ? "Fechar" : step === 0 ? "Cancelar" : "Voltar"}</Button>
           {step < 3 ? <Button type="button" onClick={next}>Continuar</Button>
-            : <Button type="button" disabled={busy} onClick={save} className="bg-gold text-gold-foreground hover:bg-gold/90">{busy ? "Salvando…" : "Salvar cadastro"}</Button>}
+            : <Button type="button" disabled={busy} onClick={save} className="bg-gold text-gold-foreground hover:bg-gold/90">{busy ? (savedClientId ? "Enviando documentos…" : "Salvando…") : savedClientId ? "Tentar enviar de novo" : "Salvar cadastro"}</Button>}
         </div>
       </DialogContent>
     </Dialog>

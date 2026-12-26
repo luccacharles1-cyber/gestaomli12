@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { formatBRL } from "@/lib/money";
 import { formatDateTime, todayISO } from "@/lib/format";
 import { ACTIVITY_LABEL, FIELD_LABEL, MODALITY_LABEL, digits, personErrors, type Modality, type Person } from "@/lib/mdm-dashboard";
+import { ClientDocuments } from "./ClientFiles";
 import { EnrollmentBadge, PersonFields, day, personFromProfile, rpc, type ProfilePerson } from "./shared";
 
 type Row = { id: string; name: string; cpf_masked: string | null; whatsapp: string | null; created_at: string; phones_active: number; contracts: number; with_guarantor: number };
@@ -158,6 +159,9 @@ export function ClientProfileDialog({ clientId, storeId, canEdit, onClose, onOpe
               <Grid items={[["Rua", data.full ? [p.street, p.street_number].filter(Boolean).join(", ") || null : "Oculto"], ["Complemento", data.full ? p.complement : "Oculto"],
                 ["Bairro", p.district], ["Cidade/UF", [p.city, p.state].filter(Boolean).join("/") || null], ["CEP", data.full ? p.cep : "Oculto"]]} />
               {data.full && !p.street && data.address_text && <p className="mt-1 text-muted-foreground">Endereço do cadastro: {data.address_text}</p>}
+            </Section>
+            <Section title="Documentos">
+              <ClientDocuments storeId={storeId} clientId={clientId} canEdit={canEdit} full={data.full} />
             </Section>
             <Section title="Telefones e contratações">
               <ul className="space-y-2">

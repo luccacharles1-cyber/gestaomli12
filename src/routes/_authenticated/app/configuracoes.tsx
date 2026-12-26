@@ -42,7 +42,7 @@ const PERMS = [
   ["can_attend_chats", "Atender conversas (WhatsApp e Instagram)"],
   ["can_use_ai", "Usar o MLI AI Admin"],
   ["can_mdm_clients", "MDM: cadastrar e editar clientes, fiadores e telefones"],
-  ["can_mdm_full_data", "MDM: ver dados completos de clientes e fiadores (CPF, nascimento, endereço)"],
+  ["can_mdm_full_data", "MDM: ver dados completos de clientes e fiadores (CPF, nascimento, endereço) e abrir documentos"],
   ["can_mdm_remote", "MDM: executar ações remotas (quando houver integração)"],
 ] as const;
 type PermKey = (typeof PERMS)[number][0];

@@ -186,6 +186,9 @@ export function phoneErrors(p: PhoneForm): string[] {
 export const ACTIVITY_LABEL: Record<string, string> = {
   cliente_cadastrado: "Cliente cadastrado",
   cliente_editado: "Cadastro do cliente alterado",
+  documento_enviado: "Documento enviado",
+  documento_aberto: "Documento aberto",
+  documento_excluido: "Documento excluído",
   fiador_cadastrado: "Fiador cadastrado",
   fiador_editado: "Cadastro do fiador alterado",
   fiador_anonimizado: "Dados do fiador anonimizados",
@@ -205,6 +208,7 @@ export const FIELD_LABEL: Record<string, string> = {
   cep: "CEP", street: "rua", street_number: "número", complement: "complemento", district: "bairro", city: "cidade",
   state: "estado", notes: "observações", model: "modelo", color: "cor", storage: "armazenamento", serial_number: "série",
   imei1: "IMEI", imei2: "IMEI 2", device_id: "referência do estoque",
+  documento: "foto do documento", selfie_documento: "cliente segurando o documento", comprovante_bancario: "comprovante bancário",
 };
 
 // ---- Indicadores das vendas/locações dos clientes (0056: mdm_finance) ----

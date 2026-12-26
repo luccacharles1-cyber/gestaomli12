@@ -414,6 +414,13 @@
       "when": 1798672800000,
       "tag": "0059_admin_contexto_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798759200000,
+      "tag": "0060_mdm_documentos_cliente",
+      "breakpoints": true
     }
   ]
 }
