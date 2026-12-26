@@ -227,7 +227,7 @@ function Rules({ template, days, canEdit }: { template: string; days: number; ca
           <div className="space-y-1">
             <Label htmlFor="bill-days">Sugerir bloqueio após (dias de atraso)</Label>
             <Input id="bill-days" type="number" min={1} max={60} required className="w-28" value={limit} onChange={(e) => setLimit(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Mostra "Avaliar bloqueio" em Inadimplência. Nenhum aparelho é bloqueado pelo sistema.</p>
+            <p className="text-xs text-muted-foreground">Mostra "Avaliar bloqueio" na lista de clientes desta aba. Nenhum aparelho é bloqueado pelo sistema.</p>
           </div>
           {canEdit && <Button size="sm">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Salvar</Button>}
         </fieldset>

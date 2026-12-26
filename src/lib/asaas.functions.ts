@@ -23,7 +23,7 @@ const now = () => new Date().toISOString();
 async function clientFor(db: any, storeId: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const c = must<any>(await db.from("asaas_connections").select("*").eq("store_id", storeId).maybeSingle()); // eslint-disable-line @typescript-eslint/no-explicit-any
   const k = c && must<any>(await db.from("asaas_credentials").select("api_key_enc").eq("store_id", storeId).maybeSingle()); // eslint-disable-line @typescript-eslint/no-explicit-any
-  if (!c || !k) throw new Error("Conecte a conta do Asaas em MDM → Integrações.");
+  if (!c || !k) throw new Error("Conecte a conta do Asaas em MDM → Inadimplência.");
   const { asaasClient, decrypt } = await import("./asaas.server");
   return { conn: c, call: asaasClient(c.environment, decrypt(k.api_key_enc, storeId)) };
 }
@@ -82,7 +82,7 @@ export const asaasCreateCharge = createServerFn({ method: "POST" })
     await payments(context.supabase, data.storeId);
     const db = await admin();
     const { conn, call } = await clientFor(db, data.storeId);
-    if (!conn.active) throw new Error("O Asaas está desligado em MDM → Integrações.");
+    if (!conn.active) throw new Error("O Asaas está desligado em MDM → Inadimplência.");
     const i = must<any>(await db.from("credit_installments") // eslint-disable-line @typescript-eslint/no-explicit-any
       .select("id, number, amount, paid_amount, due_date, status, credit_contracts!inner(status, client_id, sales!inner(status, receipt_number))")
       .eq("id", data.installmentId).eq("store_id", data.storeId).maybeSingle());
