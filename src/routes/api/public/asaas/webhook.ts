@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/public/asaas/webhook")({
           const l = await db.from("asaas_charges").update({ asaas_payment_id: e.paymentId, status: "pendente" }).eq("id", e.reference).eq("store_id", store).is("asaas_payment_id", null).eq("status", "criando");
           if (l.error) return new Response("processing failed", { status: 500 });
         }
-        const r = await db.rpc("asaas_payment_apply", { _store_id: store, _event_id: e.id, _type: e.type, _payment_id: e.paymentId, _value: e.value, _paid_on: e.paidOn });
+        const r = await db.rpc("asaas_payment_apply", { _store_id: store, _event_id: e.id, _type: e.type, _payment_id: e.paymentId, _value: e.value, _net: e.net, _billing: e.billing, _paid_on: e.paidOn, _credit_on: e.creditOn });
         if (r.error) { console.error("asaas webhook", r.error.message); return new Response("processing failed", { status: 500 }); }
         return Response.json({ result: r.data });
       },

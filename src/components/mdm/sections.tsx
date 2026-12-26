@@ -287,15 +287,15 @@ export function InstallmentsSection({ fin, actions }: { fin: MdmFinance | undefi
   );
 }
 
-export function DelinquencySection({ fin, actions, badge }: { fin: MdmFinance | undefined; actions?: (i: Installment) => ReactNode; badge?: (days: number) => ReactNode }) {
+export function DelinquencySection({ fin, actions, badge }: { fin: MdmFinance | undefined; actions?: (i: Installment) => ReactNode; badge?: (days: number, i: Installment) => ReactNode }) {
   const today = todayISO();
   if (!fin) return <Panel title="Inadimplência"><Empty title="Carregando…" /></Panel>;
   if (!fin.allowed) return <Panel title="Inadimplência"><NoFinance /></Panel>;
   const list = delinquency(fin.installments, today);
   const total = list.reduce((a, d) => a + d.cents, 0);
-  const oldest = (clientId: string) => {
+  const oldest = (clientId: string, render?: (i: Installment) => ReactNode) => {
     const i = fin.installments.filter((x) => x.client_id === clientId).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.number - b.number)[0];
-    return i && actions?.(i);
+    return i && render?.(i);
   };
   return (
     <div className="space-y-3">
@@ -305,11 +305,11 @@ export function DelinquencySection({ fin, actions, badge }: { fin: MdmFinance | 
             {list.map((d) => (
               <li key={d.client_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div>
-                  <p className="flex flex-wrap items-center gap-2 font-medium">{d.client_name}{badge?.(d.days)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">{d.client_name}{badge && oldest(d.client_id, (i) => badge(d.days, i))}</p>
                   <p className="text-xs text-muted-foreground">{d.count} parcela(s) · vencida desde {day(d.oldest)} ({d.days} dia{d.days === 1 ? "" : "s"})</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {oldest(d.client_id)}
+                  {oldest(d.client_id, actions)}
                   <span className="tabular-nums text-destructive">{formatCents(d.cents)}</span>
                   {d.credit_ids.map((id) => <Button key={id} size="sm" variant="ghost" asChild><Link to="/app/financeiro/crediario/$id" params={{ id }}>Crediário</Link></Button>)}
                 </div>

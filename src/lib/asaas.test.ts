@@ -29,12 +29,19 @@ describe("asaas", () => {
   it("não duplica cobrança nem aviso numa nova tentativa", async () => {
     const calls: string[] = [];
     const call = (async (m: string, p: string) => { calls.push(`${m} ${p.split("?")[0]}`); return m === "GET" ? { data: [{ id: "p1", url: "u" }] } : { id: "novo" }; }) as Call;
-    expect((await findOrCreatePayment(call, { reference: "r", customer: "c", value: 10, dueDate: "2026-12-30", description: "d" })).id).toBe("p1");
+    expect((await findOrCreatePayment(call, { reference: "r", customer: "c", value: 10, dueDate: "2026-12-30", description: "d", card: false })).id).toBe("p1");
     await ensureWebhook(call, "u", "e", "t");
     expect(calls).toEqual(["GET /payments", "GET /webhooks", "PUT /webhooks/p1"]);
   });
+  it("cobra crédito e débito pela fatura de cartão, sem dados do cartão", async () => {
+    const bodies: unknown[] = [];
+    const call = (async (m: string, _p: string, b: unknown) => { if (m === "POST") bodies.push(b); return m === "GET" ? { data: [] } : { id: "n" }; }) as Call;
+    await findOrCreatePayment(call, { reference: "r", customer: "c", value: 10, dueDate: "2026-12-30", description: "d", card: true });
+    expect(bodies).toEqual([{ customer: "c", billingType: "CREDIT_CARD", value: 10, dueDate: "2026-12-30", description: "d", externalReference: "r" }]);
+  });
   it("lê o evento e recusa formato estranho", () => {
-    expect(parseAsaasEvent({ id: "e", event: "PAYMENT_RECEIVED", payment: { id: "p", value: 10.5, paymentDate: "2026-12-26" } })).toEqual({ id: "e", type: "PAYMENT_RECEIVED", paymentId: "p", value: 10.5, paidOn: "2026-12-26", reference: null });
+    expect(parseAsaasEvent({ id: "e", event: "PAYMENT_RECEIVED", payment: { id: "p", value: 10.5, paymentDate: "2026-12-26" } })).toEqual({ id: "e", type: "PAYMENT_RECEIVED", paymentId: "p", value: 10.5, net: null, billing: null, paidOn: "2026-12-26", creditOn: null, reference: null });
+    expect(parseAsaasEvent({ id: "e", event: "PAYMENT_CONFIRMED", payment: { id: "p", value: 100, netValue: 94.51, billingType: "CREDIT_CARD", confirmedDate: "2026-12-26", estimatedCreditDate: "2027-01-27" } })).toMatchObject({ net: 94.51, billing: "CREDIT_CARD", paidOn: "2026-12-26", creditOn: "2027-01-27" });
     expect([parseAsaasEvent(null), parseAsaasEvent({ id: "e", event: "X" })]).toEqual([null, null]);
   });
 });

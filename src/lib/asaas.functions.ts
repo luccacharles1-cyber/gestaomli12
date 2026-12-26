@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-/** Pix das parcelas pela conta Asaas da loja. Conexão: só o proprietário. Gerar ou cancelar Pix: permissão de recebimentos. */
+/** Pix e cartão das parcelas pela conta Asaas da loja. Conexão: só o proprietário. Gerar ou cancelar: permissão de recebimentos.
+ *  Cartão é sempre digitado na página do Asaas: número e senha nunca passam pelo sistema. */
 type Ctx = { rpc: (fn: never, a: never) => PromiseLike<{ data: unknown; error: unknown }> };
 async function allowed(db: unknown, fn: string, args: Record<string, unknown>, message: string) {
   const r = await (db as Ctx).rpc(fn as never, args as never);
@@ -45,8 +46,8 @@ export const asaasConnect = createServerFn({ method: "POST" })
     const { asaasClient, encrypt, ensureWebhook, hashToken, newToken } = await import("./asaas.server");
     const old = must<any>(await db.from("asaas_connections").select("environment, key_last4").eq("store_id", data.storeId).maybeSingle()); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (old && (old.environment !== data.environment || old.key_last4 !== data.apiKey.slice(-4))) {
-      const open = must<unknown[]>(await db.from("asaas_charges").select("id").eq("store_id", data.storeId).in("status", ["criando", "pendente"]).limit(1));
-      if (open.length) throw new Error("Há Pix em aberto na conta atual. Cancele ou aguarde o pagamento antes de trocar a chave.");
+      const open = must<unknown[]>(await db.from("asaas_charges").select("id").eq("store_id", data.storeId).in("status", ["criando", "pendente", "confirmado"]).limit(1));
+      if (open.length) throw new Error("Há cobranças em andamento na conta atual. Cancele ou aguarde antes de trocar a chave.");
     }
     const enc = encrypt(data.apiKey, data.storeId);
     const call = asaasClient(data.environment, data.apiKey);
@@ -61,7 +62,7 @@ export const asaasConnect = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Testa, liga ou desliga. Desligar só impede Pix novos: os já emitidos continuam valendo e recebendo baixa. */
+/** Testa, liga ou desliga. Desligar só impede cobranças novas: as já emitidas continuam valendo e recebendo baixa. */
 export const asaasUpdate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ storeId: z.string().uuid(), action: z.enum(["testar", "ligar", "desligar"]) }))
@@ -77,12 +78,14 @@ export const asaasUpdate = createServerFn({ method: "POST" })
 
 export const asaasCreateCharge = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ storeId: z.string().uuid(), installmentId: z.string().uuid() }))
+  .inputValidator(z.object({ storeId: z.string().uuid(), installmentId: z.string().uuid(), method: z.enum(["pix", "cartao_credito", "cartao_debito"]) }))
   .handler(async ({ data, context }) => {
     await payments(context.supabase, data.storeId);
     const db = await admin();
     const { conn, call } = await clientFor(db, data.storeId);
     if (!conn.active) throw new Error("O Asaas está desligado em MDM → Inadimplência.");
+    const rule = must<any>(await db.from("mdm_billing_methods").select("enabled").eq("store_id", data.storeId).eq("method", data.method).maybeSingle()); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (rule?.enabled === false) throw new Error("Esta forma de pagamento está desligada nas regras de cobrança.");
     const i = must<any>(await db.from("credit_installments") // eslint-disable-line @typescript-eslint/no-explicit-any
       .select("id, number, amount, paid_amount, due_date, status, credit_contracts!inner(status, client_id, sales!inner(status, receipt_number))")
       .eq("id", data.installmentId).eq("store_id", data.storeId).maybeSingle());
@@ -101,13 +104,15 @@ export const asaasCreateCharge = createServerFn({ method: "POST" })
     let ch = must<any>(await sel()); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!ch) {
       const ins = await db.from("asaas_charges").insert({
-        store_id: data.storeId, installment_id: i.id, environment: conn.environment, amount, due_date: i.due_date < today ? today : i.due_date, created_by: context.userId,
+        store_id: data.storeId, installment_id: i.id, environment: conn.environment, method: data.method, amount, due_date: i.due_date < today ? today : i.due_date, created_by: context.userId,
       }).select("*").single();
       ch = ins.error?.code === "23505" ? must(await sel()) : must(ins);
     }
     if (!ch) throw new Error("Outra pessoa acabou de mexer nesta cobrança. Tente de novo.");
-    if (toCents(ch.amount) !== toCents(amount)) throw new Error("O saldo da parcela mudou depois do Pix. Cancele o Pix atual e gere outro.");
-    if (ch.status === "pendente" && ch.pix_payload) return { link: ch.invoice_url as string | null, pix: ch.pix_payload as string };
+    if (toCents(ch.amount) !== toCents(amount)) throw new Error("O saldo da parcela mudou depois da cobrança. Cancele a atual e gere outra.");
+    if (ch.method !== data.method) throw new Error("Já existe uma cobrança em outra forma de pagamento. Cancele a atual para trocar.");
+    const card = data.method !== "pix";
+    if (ch.status === "pendente" && (card ? ch.invoice_url : ch.pix_payload)) return { ok: true };
 
     const { AsaasError, findOrCreatePayment } = await import("./asaas.server");
     try {
@@ -125,12 +130,13 @@ export const asaasCreateCharge = createServerFn({ method: "POST" })
       if (known?.asaas_id !== customer || known?.reminders !== conn.reminders) must(await db.from("asaas_customers").upsert({ ...key, asaas_id: customer, reminders: conn.reminders }));
 
       const pay = await findOrCreatePayment(call, {
-        reference: ch.id, customer, value: Number(ch.amount), dueDate: ch.due_date < today ? today : ch.due_date, description: `Parcela ${i.number} da venda nº ${k.sales.receipt_number ?? "—"}`,
+        reference: ch.id, customer, value: Number(ch.amount), dueDate: ch.due_date < today ? today : ch.due_date, description: `Parcela ${i.number} da venda nº ${k.sales.receipt_number ?? "—"}`, card,
       });
       must(await db.from("asaas_charges").update({ asaas_payment_id: pay.id, invoice_url: pay.invoiceUrl ?? null, status: "pendente", updated_at: now() }).eq("id", ch.id).eq("status", "criando"));
+      if (card) return { ok: true };
       const qr = await call<{ payload: string }>("GET", `/payments/${pay.id}/pixQrCode`);
       must(await db.from("asaas_charges").update({ pix_payload: qr.payload, updated_at: now() }).eq("id", ch.id));
-      return { link: pay.invoiceUrl ?? null, pix: qr.payload };
+      return { ok: true };
     } catch (e) {
       // Recusa clara antes de existir cobrança: libera a parcela. Sem resposta: mantém a reserva, e a próxima tentativa procura no Asaas.
       if (e instanceof AsaasError && !e.uncertain)
@@ -146,7 +152,7 @@ export const asaasCancelCharge = createServerFn({ method: "POST" })
     await payments(context.supabase, data.storeId);
     const db = await admin();
     const ch = must<any>(await db.from("asaas_charges").select("*").eq("id", data.chargeId).eq("store_id", data.storeId).maybeSingle()); // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (!ch || !["criando", "pendente"].includes(ch.status)) throw new Error("Este Pix não está mais em aberto.");
+    if (!ch || !["criando", "pendente"].includes(ch.status)) throw new Error("Esta cobrança não está mais em aberto.");
     const { call } = await clientFor(db, data.storeId);
     let id = ch.asaas_payment_id as string | null;
     if (!id) id = (await call<{ data?: Array<{ id: string; deleted?: boolean }> }>("GET", `/payments?externalReference=${ch.id}`)).data?.find((x) => !x.deleted)?.id ?? null;

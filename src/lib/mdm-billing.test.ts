@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TEMPLATE, fillTemplate, suggestBlock, whatsappUrl } from "./mdm-billing";
+import { DEFAULT_RULES, METHODS, activeMethod, fillTemplate, mergeRules, suggestBlock, whatsappUrl } from "./mdm-billing";
 
+const DEFAULT_TEMPLATE = DEFAULT_RULES.pix.template;
 const i = { client_name: "Maria da Silva", number: 3, open: "150.50", due_date: "2026-12-20" };
 describe("mensagem de cobrança", () => {
   it("preenche as variáveis e tira a linha do link quando não há Pix", () => {
@@ -17,4 +18,12 @@ describe("mensagem de cobrança", () => {
     expect([whatsappUrl(null, "x"), whatsappUrl("123", "x")]).toEqual([null, null]);
   });
   it("sugere bloqueio a partir do prazo", () => expect([suggestBlock(1, 2), suggestBlock(2, 2)]).toEqual([false, true]));
+  it("usa a regra salva de cada forma e o padrão nas outras", () => {
+    const r = mergeRules([{ method: "pix", enabled: false, message_template: "oi", block_suggest_days: 9 }, { method: "outra", enabled: true, message_template: "x", block_suggest_days: 1 }]);
+    expect(r.pix).toEqual({ enabled: false, template: "oi", days: 9 });
+    expect(r.cartao_credito).toEqual(DEFAULT_RULES.cartao_credito);
+    expect(activeMethod(r)).toBe("cartao_credito");
+    expect(activeMethod(r, { method: "pix" })).toBe("pix");
+    for (const m of METHODS) expect(DEFAULT_RULES[m].template).toContain("{link}");
+  });
 });
