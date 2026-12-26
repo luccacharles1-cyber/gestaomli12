@@ -63,7 +63,7 @@ export function asaasClient(env: AsaasEnv, apiKey: string, f: typeof fetch = fet
   };
 }
 
-export const WEBHOOK_EVENTS = ["PAYMENT_RECEIVED", "PAYMENT_REFUNDED", "PAYMENT_DELETED"];
+export const WEBHOOK_EVENTS = ["PAYMENT_CONFIRMED", "PAYMENT_RECEIVED", "PAYMENT_REFUNDED", "PAYMENT_PARTIALLY_REFUNDED", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_DELETED"];
 /** Cadastra (ou atualiza) o aviso de pagamento desta loja na conta dela. */
 export async function ensureWebhook(call: Call, url: string, email: string, authToken: string): Promise<void> {
   const list = await call<{ data?: Array<{ id: string; url: string }> }>("GET", "/webhooks?limit=100");
@@ -75,20 +75,23 @@ export async function ensureWebhook(call: Call, url: string, email: string, auth
 
 export type AsaasPayment = { id: string; invoiceUrl?: string; status?: string; deleted?: boolean; value?: number };
 /** Procura antes de criar: depois de um tempo esgotado, a cobrança pode já existir no Asaas. */
-export async function findOrCreatePayment(call: Call, p: { reference: string; customer: string; value: number; dueDate: string; description: string }): Promise<AsaasPayment> {
+export async function findOrCreatePayment(call: Call, p: { reference: string; customer: string; value: number; dueDate: string; description: string; card: boolean }): Promise<AsaasPayment> {
   const found = await call<{ data?: AsaasPayment[] }>("GET", `/payments?externalReference=${encodeURIComponent(p.reference)}`);
   const live = found.data?.find((x) => !x.deleted);
   return live ?? call<AsaasPayment>("POST", "/payments", {
-    customer: p.customer, billingType: "PIX", value: p.value, dueDate: p.dueDate, description: p.description, externalReference: p.reference,
+    // Débito não existe como tipo próprio na criação: a fatura de CREDIT_CARD oferece as duas opções ao cliente.
+    customer: p.customer, billingType: p.card ? "CREDIT_CARD" : "PIX", value: p.value, dueDate: p.dueDate, description: p.description, externalReference: p.reference,
   });
 }
 
-export type AsaasEvent = { id: string; type: string; paymentId: string; value: number | null; paidOn: string | null; reference: string | null };
+export type AsaasEvent = { id: string; type: string; paymentId: string; value: number | null; net: number | null; billing: string | null; paidOn: string | null; creditOn: string | null; reference: string | null };
 export function parseAsaasEvent(b: unknown): AsaasEvent | null {
   const e = b as { id?: unknown; event?: unknown; payment?: Record<string, unknown> } | null;
   const p = e?.payment;
   if (!e || typeof e.id !== "string" || typeof e.event !== "string" || !p || typeof p["id"] !== "string") return null;
-  const d = [p["clientPaymentDate"], p["paymentDate"]].find((x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x)) as string | undefined;
-  return { id: e.id, type: e.event, paymentId: p["id"], value: typeof p["value"] === "number" ? p["value"] : null, paidOn: d?.slice(0, 10) ?? null,
+  const date = (...k: string[]) => (k.map((x) => p[x]).find((x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x)) as string | undefined)?.slice(0, 10) ?? null;
+  const num = (k: string) => (typeof p[k] === "number" ? (p[k] as number) : null);
+  return { id: e.id, type: e.event, paymentId: p["id"], value: num("value"), net: num("netValue"),
+    billing: typeof p["billingType"] === "string" ? p["billingType"] : null, paidOn: date("clientPaymentDate", "confirmedDate", "paymentDate"), creditOn: date("creditDate", "estimatedCreditDate"),
     reference: typeof p["externalReference"] === "string" && /^[0-9a-f-]{36}$/i.test(p["externalReference"]) ? p["externalReference"] : null };
 }
