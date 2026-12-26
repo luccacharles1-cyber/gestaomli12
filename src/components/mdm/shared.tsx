@@ -28,7 +28,7 @@ export function useMdmRegistry(storeId: string) {
     queryFn: async () => {
       const [p, k, a] = await Promise.all([
         db.from("mdm_phones").select("*").eq("store_id", storeId).order("created_at", { ascending: false }),
-        db.from("mdm_contracts").select("id, client_id, phone_id, guarantor_id, modality, status, created_at").eq("store_id", storeId),
+        db.from("mdm_contracts").select("id, client_id, phone_id, guarantor_id, modality, modality_note, status, created_at, ended_at, reference, delivered_on, sale_id, amount, down_payment, installments, installment_value, first_due_date").eq("store_id", storeId).order("created_at", { ascending: false }),
         db.from("mdm_activity").select("*").eq("store_id", storeId).order("created_at", { ascending: false }).limit(15),
       ]);
       const err = [p, k, a].find((r: Res) => r.error)?.error;

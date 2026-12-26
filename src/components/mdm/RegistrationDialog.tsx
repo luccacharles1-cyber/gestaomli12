@@ -18,6 +18,12 @@ import { EnrollmentBadge, Field, PersonFields, day, rpc } from "./shared";
 
 type Found = { id: string; name: string; cpf_masked: string | null; whatsapp: string | null };
 const STEPS = ["Cliente", "Fiador", "iPhone", "Revisão"] as const;
+/** "1.234,56" ou "1234.56" → número (NaN se inválido). */
+const money = (v: string) => {
+  const t = v.trim().replace(/\s|R\$/g, "");
+  const n = Number(t.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+};
 const emptyPhone = (): PhoneForm => ({ model: "", color: "", storage: "", serial_number: "", imei1: "", imei2: "", device_id: "", notes: "" });
 
 /** Cadastro em etapas: cliente → fiador → iPhone → revisão. Um único envio atômico e idempotente (client_token):
@@ -40,7 +46,8 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
   const [phoneMode, setPhoneMode] = useState<"novo" | "existente">("novo");
   const [phoneId, setPhoneId] = useState("");
   const [phone, setPhone] = useState<PhoneForm>(emptyPhone);
-  const [contract, setContract] = useState({ modality: "" as Modality | "", modality_note: "", delivered_on: "", reference: "", sale_id: "", notes: "" });
+  const [contract, setContract] = useState({ modality: "" as Modality | "", modality_note: "", delivered_on: "", reference: "", sale_id: "", notes: "",
+    amount: "", down_payment: "", installments: "", installment_value: "", first_due_date: "" });
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const today = todayISO();
@@ -58,6 +65,10 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
       const e = phoneMode === "existente" ? (phoneId ? [] : ["Escolha o telefone já cadastrado."]) : phoneErrors(phone);
       if (!contract.modality) e.push("Escolha a modalidade.");
       if (contract.modality === "outra" && !contract.modality_note.trim()) e.push("Descreva a modalidade.");
+      for (const k of ["amount", "down_payment", "installment_value"] as const)
+        if (contract[k] && !(money(contract[k]) >= 0)) e.push("Valor inválido nas condições comerciais.");
+      if (contract.installments && !(Number(contract.installments) >= 1 && Number(contract.installments) <= 120)) e.push("Quantidade de parcelas inválida (1 a 120).");
+      if (contract.amount && contract.down_payment && money(contract.down_payment) > money(contract.amount)) e.push("A entrada não pode ser maior que o valor total.");
       return e;
     }
     return [];
@@ -85,11 +96,17 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
           guarantor: hasGuarantor ? (guarantor ? { id: guarantor.id } : strip(newGuarantor)) : null,
           guarantor_relation: hasGuarantor ? relation : null,
           phone: phoneMode === "existente" ? { id: phoneId } : phone,
-          contract,
+          contract: {
+            ...contract,
+            amount: contract.amount ? money(contract.amount) : null,
+            down_payment: contract.down_payment ? money(contract.down_payment) : null,
+            installment_value: contract.installment_value ? money(contract.installment_value) : null,
+            installments: contract.installments ? Number(contract.installments) : null,
+          },
         },
       });
       toast.success("Cadastro salvo. O telefone ainda não está inscrito no MDM: peça a inscrição nos detalhes do telefone.");
-      await Promise.all([qc.invalidateQueries({ queryKey: ["mdm-registry", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-clients", storeId] })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["mdm-registry", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-clients", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-finance", storeId] }), qc.invalidateQueries({ queryKey: ["mdm-guarantors", storeId] })]);
       onClose();
     } catch (e) {
       // Nada foi gravado (transação única); os dados preenchidos continuam aqui para corrigir e tentar de novo.
@@ -173,6 +190,20 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
               {client && <SalePicker clientId={client.id} value={contract.sale_id} onChange={(v) => setContract({ ...contract, sale_id: v })} />}
               <Field label="Observações" className="sm:col-span-6"><Textarea rows={2} value={contract.notes} onChange={(e) => setContract({ ...contract, notes: e.target.value })} /></Field>
             </div>
+            <fieldset className="space-y-2 rounded-lg border p-3">
+              <legend className="px-1 text-xs font-medium">Condições comerciais combinadas</legend>
+              <div className="grid gap-3 sm:grid-cols-5">
+                <Field label="Valor total (R$)"><Input inputMode="decimal" value={contract.amount} onChange={(e) => setContract({ ...contract, amount: e.target.value })} placeholder="0,00" /></Field>
+                <Field label="Entrada (R$)"><Input inputMode="decimal" value={contract.down_payment} onChange={(e) => setContract({ ...contract, down_payment: e.target.value })} placeholder="0,00" /></Field>
+                <Field label="Nº de parcelas"><Input inputMode="numeric" value={contract.installments} onChange={(e) => setContract({ ...contract, installments: e.target.value.replace(/\D/g, "").slice(0, 3) })} /></Field>
+                <Field label={contract.modality === "locacao" ? "Mensalidade (R$)" : "Valor da parcela (R$)"}><Input inputMode="decimal" value={contract.installment_value} onChange={(e) => setContract({ ...contract, installment_value: e.target.value })} placeholder="0,00" /></Field>
+                <Field label="1º vencimento"><Input type="date" value={contract.first_due_date} onChange={(e) => setContract({ ...contract, first_due_date: e.target.value })} /></Field>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Registro do que foi combinado. As cobranças de verdade vêm da venda no PDV com pagamento no crediário (escolha a venda acima ou vincule depois em Contratos), sem lançamento duplicado.
+                {contract.modality === "locacao" ? " Locação ainda não gera cobrança no Gestão." : ""}
+              </p>
+            </fieldset>
             <p className="text-xs text-muted-foreground">Cadastrar o telefone aqui não o inscreve no MDM. A inscrição é pedida depois, nos detalhes do telefone, e só aparece como gerenciado quando o fornecedor ou a equipe MLI confirmar.</p>
           </div>
         )}
@@ -193,6 +224,11 @@ export function RegistrationDialog({ storeId, phones, presetClient, onClose }: {
             <Summary title="Contratação">
               <p className="font-medium">{contract.modality ? MODALITY_LABEL[contract.modality] : "—"}{contract.modality_note ? ` (${contract.modality_note})` : ""}</p>
               <p className="text-muted-foreground">Entrega: {day(contract.delivered_on || null)}{contract.reference ? ` · Ref.: ${contract.reference}` : ""}</p>
+              {(contract.amount || contract.installments) && <p className="text-muted-foreground">
+                {contract.amount ? formatBRL(money(contract.amount)) : "—"}{contract.down_payment ? ` · entrada ${formatBRL(money(contract.down_payment))}` : ""}
+                {contract.installments ? ` · ${contract.installments}x${contract.installment_value ? ` de ${formatBRL(money(contract.installment_value))}` : ""}` : ""}
+                {contract.first_due_date ? ` · 1º venc. ${day(contract.first_due_date)}` : ""}</p>}
+              <p className="text-muted-foreground">{contract.sale_id ? "Venda do Gestão vinculada" : "Sem venda vinculada"}</p>
             </Summary>
           </div>
         )}

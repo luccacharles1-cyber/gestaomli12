@@ -29,6 +29,7 @@ export type MdmPlan = {
   sort: number;
 };
 export type MdmStatus =
+  | "iniciada"
   | "solicitada"
   | "aguardando_pagamento"
   | "aguardando_ativacao"
@@ -48,8 +49,8 @@ export type MdmSubscription = {
   payment_mode: "manual" | "provedor";
   payment_status: MdmPaymentStatus;
   payment_updated_at: string | null;
-  terms_version: string;
-  terms_accepted_at: string;
+  terms_version: string | null;
+  terms_accepted_at: string | null;
   contact: Record<string, string>;
   provider_org_id: string | null;
   provider_customer_id: string | null;
@@ -99,6 +100,7 @@ export type MdmPayment = {
 };
 
 export const STATUS_LABEL: Record<MdmStatus, string> = {
+  iniciada: "Contratação pendente",
   solicitada: "Solicitação recebida",
   aguardando_pagamento: "Aguardando pagamento",
   aguardando_ativacao: "Aguardando ativação",
@@ -285,6 +287,8 @@ export function nextStepText(
   s: Pick<MdmSubscription, "status" | "payment_mode" | "cancel_effective_date">,
 ): string {
   switch (s.status) {
+    case "iniciada":
+      return "Plano escolhido. Conclua a contratação (dados de contato e aceite dos termos) para a equipe combinar o pagamento. Nada foi cobrado e o MDM ainda não está ativo.";
     case "solicitada":
       return "Recebemos sua solicitação. A equipe vai entrar em contato para combinar o pagamento; o pagamento ainda não é feito pelo sistema.";
     case "aguardando_pagamento":

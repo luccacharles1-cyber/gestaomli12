@@ -51,6 +51,16 @@ export type MdmContract = {
   modality: Modality;
   status: "ativo" | "encerrado";
   created_at: string;
+  modality_note?: string | null;
+  ended_at?: string | null;
+  reference?: string | null;
+  delivered_on?: string | null;
+  sale_id?: string | null;
+  amount?: number | string | null;
+  down_payment?: number | string | null;
+  installments?: number | null;
+  installment_value?: number | string | null;
+  first_due_date?: string | null;
 };
 
 export function slots(phones: Pick<MdmPhone, "enrollment_status">[], limit: number, vendorCount: number | null) {
@@ -196,3 +206,56 @@ export const FIELD_LABEL: Record<string, string> = {
   state: "estado", notes: "observações", model: "modelo", color: "cor", storage: "armazenamento", serial_number: "série",
   imei1: "IMEI", imei2: "IMEI 2", device_id: "referência do estoque",
 };
+
+// ---- Indicadores das vendas/locações dos clientes (0056: mdm_finance) ----
+export type PeriodKey = "mes" | "mes_passado" | "30d" | "ano";
+export const PERIOD_LABEL: Record<PeriodKey, string> = { mes: "Este mês", mes_passado: "Mês passado", "30d": "Últimos 30 dias", ano: "Este ano" };
+export const MODALITY_FILTER_LABEL = { "": "Todas as vendas", venda_parcelada: "Venda parcelada", locacao: "Locação" } as const;
+export type ModalityFilter = keyof typeof MODALITY_FILTER_LABEL;
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** Intervalo [de, até] em datas ISO, a partir de "hoje" (fuso da loja já aplicado em `today`). */
+export function periodRange(k: PeriodKey, today: string): { from: string; to: string } {
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  if (k === "mes") return { from: `${today.slice(0, 7)}-01`, to: today };
+  if (k === "ano") return { from: `${y}-01-01`, to: today };
+  if (k === "30d") return { from: iso(new Date(Date.parse(`${today}T12:00:00Z`) - 29 * 86_400_000)), to: today };
+  const first = new Date(Date.UTC(y, m - 2, 1));
+  const last = new Date(Date.UTC(y, m - 1, 0));
+  return { from: iso(first), to: iso(last) };
+}
+
+export type Installment = {
+  id: string; number: number; due_date: string; amount: number | string; paid: number | string; open: number | string;
+  status: "aberto" | "parcial"; credit_id: string; sale_id: string; client_id: string; client_name: string;
+  client_whatsapp: string | null; phone_id: string; phone_model: string; link_id: string;
+};
+export type InstallmentState = "atrasada" | "vence_hoje" | "em_dia";
+export const INSTALLMENT_STATE_LABEL: Record<InstallmentState, string> = { atrasada: "Em atraso", vence_hoje: "Vence hoje", em_dia: "A vencer" };
+export const installmentState = (i: Pick<Installment, "due_date">, today: string): InstallmentState =>
+  i.due_date < today ? "atrasada" : i.due_date === today ? "vence_hoje" : "em_dia";
+
+/** Próxima parcela em aberto de cada telefone (a de vencimento mais antigo, inclusive atrasada). */
+export function nextInstallmentByPhone(list: Installment[]): Map<string, Installment> {
+  const m = new Map<string, Installment>();
+  for (const i of [...list].sort((a, b) => a.due_date.localeCompare(b.due_date) || a.number - b.number))
+    if (!m.has(i.phone_id)) m.set(i.phone_id, i);
+  return m;
+}
+
+export type Delinquent = { client_id: string; client_name: string; whatsapp: string | null; cents: number; count: number; oldest: string; days: number; credit_ids: string[] };
+/** Inadimplência por cliente: só parcelas vencidas e não pagas; saldo em centavos. */
+export function delinquency(list: Installment[], today: string): Delinquent[] {
+  const by = new Map<string, Delinquent>();
+  for (const i of list) {
+    if (i.due_date >= today) continue;
+    const d = by.get(i.client_id) ?? { client_id: i.client_id, client_name: i.client_name, whatsapp: i.client_whatsapp, cents: 0, count: 0, oldest: i.due_date, days: 0, credit_ids: [] };
+    d.cents += toCents(i.open);
+    d.count += 1;
+    if (i.due_date < d.oldest) d.oldest = i.due_date;
+    if (!d.credit_ids.includes(i.credit_id)) d.credit_ids.push(i.credit_id);
+    by.set(i.client_id, d);
+  }
+  const t = Date.parse(`${today}T12:00:00Z`);
+  return [...by.values()].map((d) => ({ ...d, days: Math.round((t - Date.parse(`${d.oldest}T12:00:00Z`)) / 86_400_000) })).sort((a, b) => b.days - a.days || b.cents - a.cents);
+}

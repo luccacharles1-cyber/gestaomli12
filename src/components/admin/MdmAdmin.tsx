@@ -319,7 +319,7 @@ function SubDetail({
             <p>Próxima cobrança: {day(sub.next_charge_date)}</p>
             <p>Organização no fornecedor: {sub.provider_org_id ?? "—"}</p>
             <p>
-              Termos aceitos: v{sub.terms_version} em {formatDateTime(sub.terms_accepted_at)}
+              {sub.terms_accepted_at ? `Termos aceitos: v${sub.terms_version} em ${formatDateTime(sub.terms_accepted_at)}` : "Contratação ainda não concluída (termos não aceitos)"}
             </p>
             {sub.cancel_effective_date && (
               <p>Encerramento previsto: {day(sub.cancel_effective_date)}</p>

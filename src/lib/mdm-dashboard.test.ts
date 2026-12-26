@@ -64,3 +64,39 @@ describe("validação do cadastro", () => {
     expect(phoneErrors({ ...f, model: "iPhone 13", serial_number: "F2LXK1ABCD12" })).toEqual([]);
   });
 });
+
+import { delinquency, installmentState, nextInstallmentByPhone, periodRange, type Installment } from "./mdm-dashboard";
+
+describe("indicadores do MDM (0056)", () => {
+  const inst = (o: Partial<Installment>): Installment => ({
+    id: Math.random().toString(), number: 1, due_date: "2026-12-10", amount: 400, paid: 0, open: 400, status: "aberto", credit_id: "c1",
+    sale_id: "s1", client_id: "cl1", client_name: "Cliente", client_whatsapp: null, phone_id: "p1", phone_model: "iPhone", link_id: "k1", ...o,
+  });
+  it("períodos", () => {
+    expect(periodRange("mes", "2026-12-26")).toEqual({ from: "2026-12-01", to: "2026-12-26" });
+    expect(periodRange("mes_passado", "2026-01-15")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+    expect(periodRange("mes_passado", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(periodRange("ano", "2026-12-26")).toEqual({ from: "2026-01-01", to: "2026-12-26" });
+    expect(periodRange("30d", "2026-12-26")).toEqual({ from: "2026-11-27", to: "2026-12-26" });
+  });
+  it("situação da parcela", () => {
+    expect(installmentState({ due_date: "2026-12-25" }, "2026-12-26")).toBe("atrasada");
+    expect(installmentState({ due_date: "2026-12-26" }, "2026-12-26")).toBe("vence_hoje");
+    expect(installmentState({ due_date: "2026-12-27" }, "2026-12-26")).toBe("em_dia");
+  });
+  it("próxima parcela por telefone é a mais antiga em aberto", () => {
+    const m = nextInstallmentByPhone([inst({ number: 2, due_date: "2027-01-10" }), inst({ number: 1, due_date: "2026-12-10" }), inst({ phone_id: "p2", due_date: "2027-02-01" })]);
+    expect(m.get("p1")?.number).toBe(1);
+    expect(m.get("p2")?.due_date).toBe("2027-02-01");
+  });
+  it("inadimplência soma só o saldo vencido, em centavos, por cliente", () => {
+    const d = delinquency([
+      inst({ due_date: "2026-12-10", open: "300.10", status: "parcial" }),
+      inst({ number: 2, due_date: "2026-12-20", open: "400.20" }),
+      inst({ number: 3, due_date: "2027-01-10", open: 400 }),
+      inst({ client_id: "cl2", client_name: "Outro", due_date: "2026-12-26", open: 50 }),
+    ], "2026-12-26");
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ client_id: "cl1", cents: 70030, count: 2, oldest: "2026-12-10", days: 16 });
+  });
+});

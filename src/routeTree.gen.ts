@@ -35,6 +35,8 @@ import { Route as AuthenticatedAppEstoqueIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedAppEstoqueIdRouteImport } from './routes/_authenticated/app/estoque/$id'
 import { Route as AuthenticatedAppEstoqueImportarPdfRouteImport } from './routes/_authenticated/app/estoque/importar-pdf'
 import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authenticated/app/estoque/novo'
+import { Route as AuthenticatedAppMdmDashboardRouteImport } from './routes/_authenticated/app/mdm_.dashboard'
+import { Route as AuthenticatedAppMdmPlanosRouteImport } from './routes/_authenticated/app/mdm_.planos'
 import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authenticated/app/reservas_.$id'
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
 import { Route as AuthenticatedAppVendasImportarPdfRouteImport } from './routes/_authenticated/app/vendas_.importar-pdf'
@@ -190,6 +192,18 @@ const AuthenticatedAppEstoqueNovoRoute =
     path: '/estoque/novo',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppMdmDashboardRoute =
+  AuthenticatedAppMdmDashboardRouteImport.update({
+    id: '/mdm_/dashboard',
+    path: '/mdm/dashboard',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppMdmPlanosRoute =
+  AuthenticatedAppMdmPlanosRouteImport.update({
+    id: '/mdm_/planos',
+    path: '/mdm/planos',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppReservasIdRoute =
   AuthenticatedAppReservasIdRouteImport.update({
     id: '/reservas_/$id',
@@ -281,6 +295,8 @@ export interface FileRoutesByFullPath {
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/mdm/dashboard': typeof AuthenticatedAppMdmDashboardRoute
+  '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
@@ -318,6 +334,8 @@ export interface FileRoutesByTo {
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/mdm/dashboard': typeof AuthenticatedAppMdmDashboardRoute
+  '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
@@ -358,6 +376,8 @@ export interface FileRoutesById {
   '/_authenticated/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/_authenticated/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/_authenticated/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/_authenticated/app/mdm_/dashboard': typeof AuthenticatedAppMdmDashboardRoute
+  '/_authenticated/app/mdm_/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/_authenticated/app/reservas_/$id': typeof AuthenticatedAppReservasIdRoute
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
   '/_authenticated/app/vendas_/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
@@ -398,6 +418,8 @@ export interface FileRouteTypes {
     | '/app/estoque/$id'
     | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
+    | '/app/mdm/dashboard'
+    | '/app/mdm/planos'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
     | '/app/vendas/importar-pdf'
@@ -435,6 +457,8 @@ export interface FileRouteTypes {
     | '/app/estoque/$id'
     | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
+    | '/app/mdm/dashboard'
+    | '/app/mdm/planos'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
     | '/app/vendas/importar-pdf'
@@ -474,6 +498,8 @@ export interface FileRouteTypes {
     | '/_authenticated/app/estoque/$id'
     | '/_authenticated/app/estoque/importar-pdf'
     | '/_authenticated/app/estoque/novo'
+    | '/_authenticated/app/mdm_/dashboard'
+    | '/_authenticated/app/mdm_/planos'
     | '/_authenticated/app/reservas_/$id'
     | '/_authenticated/app/vendas_/$id'
     | '/_authenticated/app/vendas_/importar-pdf'
@@ -686,6 +712,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppEstoqueNovoRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/mdm_/dashboard': {
+      id: '/_authenticated/app/mdm_/dashboard'
+      path: '/mdm/dashboard'
+      fullPath: '/app/mdm/dashboard'
+      preLoaderRoute: typeof AuthenticatedAppMdmDashboardRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/mdm_/planos': {
+      id: '/_authenticated/app/mdm_/planos'
+      path: '/mdm/planos'
+      fullPath: '/app/mdm/planos'
+      preLoaderRoute: typeof AuthenticatedAppMdmPlanosRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/reservas_/$id': {
       id: '/_authenticated/app/reservas_/$id'
       path: '/reservas/$id'
@@ -784,6 +824,8 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppEstoqueIdRoute: typeof AuthenticatedAppEstoqueIdRoute
   AuthenticatedAppEstoqueImportarPdfRoute: typeof AuthenticatedAppEstoqueImportarPdfRoute
   AuthenticatedAppEstoqueNovoRoute: typeof AuthenticatedAppEstoqueNovoRoute
+  AuthenticatedAppMdmDashboardRoute: typeof AuthenticatedAppMdmDashboardRoute
+  AuthenticatedAppMdmPlanosRoute: typeof AuthenticatedAppMdmPlanosRoute
   AuthenticatedAppReservasIdRoute: typeof AuthenticatedAppReservasIdRoute
   AuthenticatedAppVendasIdRoute: typeof AuthenticatedAppVendasIdRoute
   AuthenticatedAppVendasImportarPdfRoute: typeof AuthenticatedAppVendasImportarPdfRoute
@@ -812,6 +854,8 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppEstoqueImportarPdfRoute:
     AuthenticatedAppEstoqueImportarPdfRoute,
   AuthenticatedAppEstoqueNovoRoute: AuthenticatedAppEstoqueNovoRoute,
+  AuthenticatedAppMdmDashboardRoute: AuthenticatedAppMdmDashboardRoute,
+  AuthenticatedAppMdmPlanosRoute: AuthenticatedAppMdmPlanosRoute,
   AuthenticatedAppReservasIdRoute: AuthenticatedAppReservasIdRoute,
   AuthenticatedAppVendasIdRoute: AuthenticatedAppVendasIdRoute,
   AuthenticatedAppVendasImportarPdfRoute:
