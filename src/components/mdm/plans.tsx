@@ -78,7 +78,7 @@ export function useMdm(storeId: string) {
   return useQuery({
     queryKey: ["mdm", storeId],
     queryFn: async () => {
-      const [s, p, subs, reqs, pays] = await Promise.all([
+      const [s, p, subs, reqs, pays, acc] = await Promise.all([
         db.from("mdm_settings").select("*").eq("id", 1).maybeSingle(),
         db.from("mdm_plans").select("*").eq("active", true),
         db
@@ -99,8 +99,10 @@ export function useMdm(storeId: string) {
           .eq("store_id", storeId)
           .order("created_at", { ascending: false })
           .limit(24),
+        // Cortesia do proprietário: decidida só no banco (mdm_is_complimentary), nunca por dado do navegador.
+        db.rpc("mdm_access", { _store_id: storeId }),
       ]);
-      const err = [s, p, subs, reqs, pays].find((r) => r.error)?.error;
+      const err = [s, p, subs, reqs, pays, acc].find((r) => r.error)?.error;
       if (err) throw new Error(err.message);
       const all = (subs.data ?? []) as MdmSubscription[];
       return {
@@ -110,11 +112,13 @@ export function useMdm(storeId: string) {
         last: all[0] ?? null,
         requests: (reqs.data ?? []) as MdmRequest[],
         payments: (pays.data ?? []) as MdmPayment[],
+        access: ((acc.data ?? { complimentary: false }) as MdmAccess),
       };
     },
   });
 }
 
+export type MdmAccess = { complimentary: boolean; provider_org_id?: string | null; technical_updated_at?: string | null };
 export type Data = NonNullable<ReturnType<typeof useMdm>["data"]>;
 
 // ---------------------------------------------------------------------------------------------------------

@@ -18,6 +18,7 @@ import { RegistrationDialog } from "./RegistrationDialog";
 import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
+import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
 import {
   ContractsSection, DelinquencySection, Empty, GuarantorsList, InfoTip, InstallmentsSection, IntegrationsSection, Panel, SalesSection,
   SettingsSection, useMdmFinance, type MdmFinance,
@@ -38,9 +39,10 @@ export const SECTIONS = {
 export type Section = keyof typeof SECTIONS;
 type Server = { checkout: boolean; paymentWebhook: boolean; vendor: string | null } | undefined;
 
-/** Dashboard do MDM (contratação pendente ou ativa). Entrar aqui não é pagamento nem ativação. */
+/** Dashboard do MDM (contratação pendente ou ativa, ou cortesia do proprietário decidida no banco).
+ *  Entrar aqui não é pagamento nem ativação. Em cortesia, `sub` é null: sem plano, mensalidade ou avisos de cobrança. */
 export function MdmDashboard({ data, sub, section, onSection, server }: {
-  data: Data; sub: MdmSubscription; section: Section; onSection: (s: Section) => void; server: Server;
+  data: Data; sub: MdmSubscription | null; section: Section; onSection: (s: Section) => void; server: Server;
 }) {
   const { store, perms } = useStore();
   const storeId = store.id;
@@ -56,16 +58,17 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
   const reg = useMdmRegistry(storeId);
   const fin = useMdmFinance(storeId, range.from, range.to, modality);
   const canEdit = perms.mdmClients;
-  const active = sub.status === "ativa";
-  const use = slots(reg.data?.phones ?? [], sub.device_limit, sub.devices_enrolled);
-  const payments = data.payments.filter((p) => p.subscription_id === sub.id);
+  const free = sub === null;
+  const active = free || sub.status === "ativa";
+  const use = slots(reg.data?.phones ?? [], sub?.device_limit ?? 0, sub?.devices_enrolled ?? null);
+  const payments = sub ? data.payments.filter((p) => p.subscription_id === sub.id) : [];
   const next = useMemo(() => (fin.data?.allowed ? nextInstallmentByPhone(fin.data.installments) : null), [fin.data]);
   const freePhones = useMemo(() => {
     if (!reg.data) return [];
     const busy = new Set(reg.data.contracts.filter((c) => c.status === "ativo").map((c) => c.phone_id));
     return reg.data.phones.filter((p) => !busy.has(p.id));
   }, [reg.data]);
-  const canConclude = perms.manageTeam && sub.status === "iniciada";
+  const canConclude = !!sub && perms.manageTeam && sub.status === "iniciada";
 
   const go = (s: Section) => {
     onSection(s);
@@ -88,17 +91,26 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
           <ShieldCheck className="h-4 w-4 shrink-0 text-gold" />
           <span className="font-medium">{store.name || "Minha loja"}</span>
           <span className="text-muted-foreground">·</span>
-          <span>Plano {sub.plan_name} · <span className="tabular-nums">{reg.data ? use.used : "—"} de {sub.device_limit}</span> telefones</span>
-          <StateBadge sub={sub} />
+          {sub ? (
+            <>
+              <span>Plano {sub.plan_name} · <span className="tabular-nums">{reg.data ? use.used : "—"} de {sub.device_limit}</span> telefones</span>
+              <StateBadge sub={sub} />
+            </>
+          ) : (
+            <>
+              <span>Acesso de cortesia · <span className="tabular-nums">{reg.data ? use.used : "—"}</span> telefone(s) inscritos ou pendentes</span>
+              <Badge variant="outline" className="ml-1 border-emerald-500/50 font-normal text-emerald-600 dark:text-emerald-400">Cortesia</Badge>
+            </>
+          )}
         </div>
-        <Link to="/app/mdm/planos" className="text-sm font-medium text-gold hover:underline">Gerenciar plano</Link>
+        {sub && <Link to="/app/mdm/planos" className="text-sm font-medium text-gold hover:underline">Gerenciar plano</Link>}
       </div>
 
-      <StatusBanner sub={sub} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />
+      {sub && <StatusBanner sub={sub} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />}
 
       {/* Menu interno do MDM (o menu principal do app continua na lateral para voltar aos outros módulos) */}
       <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1" aria-label="Seções do MDM">
-        {(Object.keys(SECTIONS) as Section[]).map((s) => (
+        {(Object.keys(SECTIONS) as Section[]).map((s) => (free && s === "mensalidade" ? null :
           <button key={s} onClick={() => go(s)} aria-current={section === s ? "page" : undefined}
             className={cn("-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
               section === s ? "border-gold font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
@@ -107,7 +119,13 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
         ))}
       </nav>
 
-      {section === "mensalidade" ? (
+      {free && (section === "mensalidade" || section === "integracoes") ? (
+        <div className="space-y-4">
+          <IntegrationsSection sub={null} server={server} providerOrgId={data.access.provider_org_id ?? null} />
+          <TechnicalSettings storeId={storeId} access={data.access} />
+          <CourtesyNotice />
+        </div>
+      ) : sub && section === "mensalidade" ? (
         <div className="space-y-4">
           <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canConclude={canConclude} onConclude={() => setConclude(true)} />
           <PlanPanel sub={sub} data={data} canManage={perms.manageTeam} />
@@ -158,10 +176,17 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
           </div>
           <MoneyCards fin={fin.data} loading={fin.isLoading} error={fin.error} period={period} />
           <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} search={q} filters={false} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <SubscriptionCard sub={sub} payments={payments} canConclude={canConclude} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />
-            <CapacityCard sub={sub} use={use} canManage={perms.manageTeam} />
-          </div>
+          {sub ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <SubscriptionCard sub={sub} payments={payments} canConclude={canConclude} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />
+              <CapacityCard sub={sub} use={use} canManage={perms.manageTeam} />
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <CourtesyNotice />
+              <TechnicalSettings storeId={storeId} access={data.access} />
+            </div>
+          )}
         </div>
       )}
 
@@ -170,7 +195,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
       </div>
 
       {register && reg.data && <RegistrationDialog storeId={storeId} phones={freePhones} onClose={() => setRegister(false)} />}
-      {conclude && data.settings && <ConcludeDialog sub={sub} settings={data.settings} onClose={() => setConclude(false)} />}
+      {conclude && sub && data.settings && <ConcludeDialog sub={sub} settings={data.settings} onClose={() => setConclude(false)} />}
       {phone && <PhoneDetailDialog phoneId={phone} storeId={storeId} canEdit={canEdit} canRemote={perms.mdmRemote} subActive={active}
         onClose={() => setPhone(null)} onOpenClient={(id) => { setPhone(null); setClient(id); }} />}
       {client && <ClientProfileDialog clientId={client} storeId={storeId} canEdit={canEdit} onClose={() => setClient(null)} onOpenPhone={(id) => { setClient(null); setPhone(id); }} />}

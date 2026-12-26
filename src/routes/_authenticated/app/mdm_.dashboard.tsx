@@ -7,7 +7,7 @@ import { useMdm } from "@/components/mdm/plans";
 import { MdmDashboard, SECTIONS, type Section } from "@/components/mdm/Dashboard";
 import { MdmLoading, MdmLoadError } from "@/components/mdm/states";
 
-// Dashboard do MDM: só com contratação pendente ou ativa; sem contratação volta para os planos.
+// Dashboard do MDM: contratação pendente ou ativa, ou cortesia do proprietário (mdm_access no banco); senão, planos.
 export const Route = createFileRoute("/_authenticated/app/mdm_/dashboard")({
   validateSearch: (s: Record<string, unknown>): { secao?: Section | undefined } => ({
     secao: typeof s["secao"] === "string" && s["secao"] in SECTIONS ? (s["secao"] as Section) : undefined,
@@ -24,11 +24,12 @@ function DashboardPage() {
   const { data: server } = useQuery({ queryKey: ["mdm-server"], queryFn: () => status(), staleTime: 300_000 });
   if (isLoading) return <MdmLoading />;
   if (error || !data) return <MdmLoadError error={error} onRetry={() => refetch()} />;
-  if (!data.open) return <Navigate to="/app/mdm/planos" replace />;
+  const free = data.access.complimentary;
+  if (!data.open && !free) return <Navigate to="/app/mdm/planos" replace />;
   return (
     <MdmDashboard
       data={data}
-      sub={data.open}
+      sub={free ? null : data.open}
       section={secao ?? "geral"}
       onSection={(s) => navigate({ search: { secao: s === "geral" ? undefined : s } })}
       server={server}

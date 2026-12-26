@@ -330,23 +330,27 @@ function Row({ ok, title, children }: { ok: boolean | null; title: string; child
   );
 }
 
-export function IntegrationsSection({ sub, server }: { sub: MdmSubscription; server: Server }) {
+export function IntegrationsSection({ sub, server, providerOrgId }: { sub: MdmSubscription | null; server: Server; providerOrgId?: string | null }) {
   return (
     <Panel title="Integrações">
       <ul className="divide-y">
         <Row ok={server?.vendor ? true : false} title="Fornecedor de MDM">
           {server?.vendor ? `Conectado: ${server.vendor}.` : "Nenhum fornecedor integrado ainda. O status dos telefones é confirmado pela equipe MLI."}
-          {sub.provider_org_id ? " Organização da loja vinculada." : ""}
+          {(sub?.provider_org_id ?? providerOrgId) ? " Organização da loja vinculada." : ""}
         </Row>
-        <Row ok={sub.devices_synced_at ? true : null} title="Sincronização de aparelhos">
-          {sub.devices_synced_at ? `Última sincronização ${formatDateTime(sub.devices_synced_at)} (${sub.devices_source === "fornecedor" ? "fornecedor" : "equipe"}): ${sub.devices_enrolled ?? 0} aparelho(s).` : "Aguardando sincronização."}
+        <Row ok={sub?.devices_synced_at ? true : null} title="Sincronização de aparelhos">
+          {sub?.devices_synced_at ? `Última sincronização ${formatDateTime(sub.devices_synced_at)} (${sub.devices_source === "fornecedor" ? "fornecedor" : "equipe"}): ${sub.devices_enrolled ?? 0} aparelho(s).` : "Aguardando sincronização."}
         </Row>
-        <Row ok={server?.checkout ? true : false} title="Pagamento online da mensalidade">
-          {server?.checkout ? "Disponível." : "Ainda não disponível: a equipe combina o pagamento e confirma aqui."}
-        </Row>
-        <Row ok={server?.paymentWebhook ? true : false} title="Confirmação automática de pagamento">
-          {server?.paymentWebhook ? "Ativa (aviso assinado do provedor)." : "Não configurada. Voltar de uma página de pagamento nunca confirma pagamento."}
-        </Row>
+        {sub && (
+          <>
+            <Row ok={server?.checkout ? true : false} title="Pagamento online da mensalidade">
+              {server?.checkout ? "Disponível." : "Ainda não disponível: a equipe combina o pagamento e confirma aqui."}
+            </Row>
+            <Row ok={server?.paymentWebhook ? true : false} title="Confirmação automática de pagamento">
+              {server?.paymentWebhook ? "Ativa (aviso assinado do provedor)." : "Não configurada. Voltar de uma página de pagamento nunca confirma pagamento."}
+            </Row>
+          </>
+        )}
         <Row ok={false} title="Comandos remotos (bloqueio, localização, remoção)">
           Indisponíveis nesta versão. Só serão liberados com integração real, suporte do fornecedor e permissão própria.
         </Row>
