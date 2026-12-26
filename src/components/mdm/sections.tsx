@@ -238,7 +238,7 @@ function LinkSaleDialog({ storeId, contract, clientName, onClose }: { storeId: s
   );
 }
 
-export function InstallmentsSection({ fin }: { fin: MdmFinance | undefined }) {
+export function InstallmentsSection({ fin, actions }: { fin: MdmFinance | undefined; actions?: (i: Installment) => ReactNode }) {
   const [state, setState] = useState<"" | "atrasada" | "vence_hoje" | "em_dia">("");
   const today = todayISO();
   if (!fin) return <Panel title="Parcelas"><Empty title="Carregando…" /></Panel>;
@@ -272,7 +272,7 @@ export function InstallmentsSection({ fin }: { fin: MdmFinance | undefined }) {
                       <td className="px-4 py-2.5 tabular-nums">{day(i.due_date)}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{formatBRL(i.open)}</td>
                       <td className="px-4 py-2.5"><Badge variant="outline" className={cn(st === "atrasada" && "border-destructive/60 text-destructive", st === "vence_hoje" && "border-gold/60 text-gold")}>{INSTALLMENT_STATE_LABEL[st]}</Badge></td>
-                      <td className="px-4 py-2.5 text-right"><Button size="sm" variant="ghost" asChild><Link to="/app/financeiro/crediario/$id" params={{ id: i.credit_id }}>Receber</Link></Button></td>
+                      <td className="px-4 py-2.5"><div className="flex justify-end gap-1">{actions?.(i)}<Button size="sm" variant="ghost" asChild><Link to="/app/financeiro/crediario/$id" params={{ id: i.credit_id }}>Receber</Link></Button></div></td>
                     </tr>
                   );
                 })}
@@ -287,12 +287,16 @@ export function InstallmentsSection({ fin }: { fin: MdmFinance | undefined }) {
   );
 }
 
-export function DelinquencySection({ fin }: { fin: MdmFinance | undefined }) {
+export function DelinquencySection({ fin, actions, badge }: { fin: MdmFinance | undefined; actions?: (i: Installment) => ReactNode; badge?: (days: number) => ReactNode }) {
   const today = todayISO();
   if (!fin) return <Panel title="Inadimplência"><Empty title="Carregando…" /></Panel>;
   if (!fin.allowed) return <Panel title="Inadimplência"><NoFinance /></Panel>;
   const list = delinquency(fin.installments, today);
   const total = list.reduce((a, d) => a + d.cents, 0);
+  const oldest = (clientId: string) => {
+    const i = fin.installments.filter((x) => x.client_id === clientId).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.number - b.number)[0];
+    return i && actions?.(i);
+  };
   return (
     <div className="space-y-3">
       <Panel title="Clientes com parcelas vencidas" action={<span className="text-sm tabular-nums">{list.length} cliente(s) · {formatCents(total)}</span>}>
@@ -301,10 +305,11 @@ export function DelinquencySection({ fin }: { fin: MdmFinance | undefined }) {
             {list.map((d) => (
               <li key={d.client_id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div>
-                  <p className="font-medium">{d.client_name}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">{d.client_name}{badge?.(d.days)}</p>
                   <p className="text-xs text-muted-foreground">{d.count} parcela(s) · vencida desde {day(d.oldest)} ({d.days} dia{d.days === 1 ? "" : "s"})</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {oldest(d.client_id)}
                   <span className="tabular-nums text-destructive">{formatCents(d.cents)}</span>
                   {d.credit_ids.map((id) => <Button key={id} size="sm" variant="ghost" asChild><Link to="/app/financeiro/crediario/$id" params={{ id }}>Crediário</Link></Button>)}
                 </div>
