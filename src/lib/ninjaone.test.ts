@@ -4,7 +4,7 @@ import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaOrganizationDevices, ni
 const cfg = { baseUrl: "https://us2.ninjarmm.com", clientId: "cid", clientSecret: "segredo-teste" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-type Call = { url: string; init?: RequestInit };
+type Call = { url: string; init?: RequestInit | undefined };
 function fake(handler: (c: Call, n: number) => Response) {
   const calls: Call[] = [];
   const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -55,7 +55,7 @@ describe("token OAuth (client credentials)", () => {
   });
   it("credencial recusada vira mensagem clara, sem expor o segredo", async () => {
     const { f } = fake(() => json({ error: "invalid_client" }, 401));
-    const err = await ninjaToken(cfg, f).catch((e: unknown) => e as Error);
+    const err = (await ninjaToken(cfg, f).catch((e: unknown) => e)) as Error;
     expect(err).toBeInstanceOf(NinjaError);
     expect(err.message).toMatch(/recusou as credenciais/);
     expect(err.message).not.toContain("segredo-teste");

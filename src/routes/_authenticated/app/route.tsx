@@ -64,9 +64,9 @@ function useSession() {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Sem sessão");
       await supabase.rpc("accept_my_invites");
-      const [{ data: members, error }, { data: roles }] = await Promise.all([
+      const [{ data: members, error }, { data: platformAdmin }] = await Promise.all([
         supabase.from("store_members").select("*, stores(*)").eq("user_id", u.user.id).order("created_at"),
-        supabase.from("user_roles").select("role").eq("user_id", u.user.id),
+        supabase.rpc("is_platform_admin"), // papel conferido no banco, não no navegador
       ]);
       if (error) throw error;
       // Filiação desativada continua legível só pelo próprio usuário (para o aviso), sem dados da loja.
@@ -75,7 +75,7 @@ function useSession() {
         user: u.user,
         memberships: rows.flatMap((m) => m.stores && !m.deactivated_at ? [{ member: m, store: m.stores }] : []),
         deactivated: rows.filter((m) => !!m.deactivated_at).length,
-        isAdmin: (roles ?? []).some((r) => r.role === "admin"),
+        isAdmin: platformAdmin === true,
       };
     },
   });
@@ -163,8 +163,13 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           <StoreSwitcher ctx={ctx} />
           <ThemeToggle className="shrink-0" />
           <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
+          {ctx.isPlatformAdmin && (
+            <Button asChild size="sm" variant="outline" className="shrink-0">
+              <Link to="/admin" aria-label="Administração da plataforma"><ShieldCheck className="h-4 w-4 sm:mr-1" aria-hidden="true" /><span className="hidden sm:inline">Admin</span></Link>
+            </Button>
+          )}
           {ctx.member.role === "owner" && <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} />}
-          <AccountMenu email={ctx.email} />
+          <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
         </header>
         <main className="px-4 pb-24 pt-6 lg:px-8 lg:pb-10">
           {blocked ? (
@@ -177,7 +182,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
               <p className="mt-3 text-sm">Situação da cobrança: {BILLING_LABEL[sub?.billing_status ?? "none"]}</p>
               <p className="mt-3 text-sm text-muted-foreground">Pagamento online: integração pendente. Para regularizar, fale com o suporte da plataforma.</p>
             </div>
-          ) : redirect ? <Navigate to={redirect} replace /> : <Outlet />}
+          ) : redirect ? <Navigate to={redirect} replace /> : <><GlobalNotice /><Outlet /></>}
         </main>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -234,6 +239,12 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         })}
       </nav>
       <div className="border-t border-sidebar-border p-3">
+        {ctx.isPlatformAdmin && (
+          // Só para administradores da plataforma (is_platform_admin no banco); /admin confere de novo no servidor.
+          <Link to="/admin" className="mb-1 flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold text-sidebar-primary hover:bg-sidebar-accent/60">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />Admin
+          </Link>
+        )}
         <button onClick={signOut} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent/60">
           <LogOut className="h-4 w-4 opacity-70" />Sair
         </button>
@@ -355,6 +366,24 @@ function Onboarding({ email }: { email: string }) {
           Sair
         </button>
       </form>
+    </div>
+  );
+}
+
+/** Aviso global da plataforma (configurado pelo administrador principal; o banco só devolve o que está ativo). */
+function GlobalNotice() {
+  const { data } = useQuery({
+    queryKey: ["platform-notice"],
+    staleTime: 300_000,
+    queryFn: async () => {
+      const r = await supabase.rpc("platform_notice");
+      return r.error ? null : (r.data as unknown as { text: string; level: "info" | "warning" } | null);
+    },
+  });
+  if (!data?.text) return null;
+  return (
+    <div role="status" className={cn("mx-auto mb-4 max-w-6xl rounded-lg border px-4 py-2 text-sm", data.level === "warning" ? "border-warning/40 bg-warning/15" : "bg-card")}>
+      {data.text}
     </div>
   );
 }

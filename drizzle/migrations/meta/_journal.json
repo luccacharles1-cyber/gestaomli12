@@ -407,6 +407,13 @@
       "when": 1798600000000,
       "tag": "0058_mdm_ninjaone",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0058_super_admin",
+      "breakpoints": true
     }
   ]
 }

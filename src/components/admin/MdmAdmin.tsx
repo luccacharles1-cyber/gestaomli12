@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { formatBRL, parseBRLToCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { mdmServerStatus, mdmSyncDevices } from "@/lib/mdm.functions";
+import { StoreContextGate, ensureStoreContext } from "@/components/admin/StoreContext";
 import {
   PAYMENT_LABEL,
   REQUEST_LABEL,
@@ -295,6 +296,7 @@ function SubDetail({
         <DialogHeader>
           <DialogTitle>{sub.store_name} · MDM</DialogTitle>
         </DialogHeader>
+        <StoreContextGate storeId={sub.store_id} storeName={sub.store_name} onCancel={onClose}>
         <div className="space-y-4 text-sm">
           <div className="grid gap-1 rounded-lg border p-3 sm:grid-cols-2">
             <p>
@@ -496,6 +498,7 @@ function SubDetail({
           <AdminBilling sub={sub} payments={payments} />
           <AdminPhones sub={sub} />
         </div>
+        </StoreContextGate>
       </DialogContent>
     </Dialog>
   );
@@ -537,6 +540,7 @@ function Requests({ data }: { data: Overview }) {
   const [showAll, setShowAll] = useState(false);
   const list = data.requests.filter((r) => showAll || r.status === "aberta");
   async function resolve(r: Req, approve: boolean) {
+    if (!(await ensureStoreContext(r.store_id, r.store_name))) return;
     const note = window.prompt(approve ? "Motivo / observação para aprovar:" : "Motivo da recusa:");
     if (!note?.trim()) return;
     const res = await db.rpc("mdm_admin_resolve_request", {

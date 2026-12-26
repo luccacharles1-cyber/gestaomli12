@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { endAccountSession } from "@/lib/account-auth";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
-export function AccountMenu({ email }: { email?: string | null }) {
+/** platformAdmin vem de is_platform_admin() no banco; o link só aparece para administradores, e /admin confere de novo no servidor. */
+export function AccountMenu({ email, platformAdmin = false }: { email?: string | null; platformAdmin?: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,10 @@ export function AccountMenu({ email }: { email?: string | null }) {
     <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)]">
       <DropdownMenuLabel className="max-w-64 break-all">{email ?? "Minha conta"}</DropdownMenuLabel>
       <DropdownMenuSeparator />
+      {platformAdmin && <>
+        <DropdownMenuItem asChild><Link to="/admin"><ShieldCheck />Administração da plataforma</Link></DropdownMenuItem>
+        <DropdownMenuSeparator />
+      </>}
       <DropdownMenuItem disabled={busy} onSelect={() => void logout()}><LogOut />Sair da conta</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;

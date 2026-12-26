@@ -18,6 +18,7 @@ import { RegistrationDialog } from "./RegistrationDialog";
 import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
+import { PaybackCalculator } from "./PaybackCalculator";
 import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
 import { NinjaOnePanel } from "./NinjaOne";
 import {
@@ -33,6 +34,7 @@ export const SECTIONS = {
   contratos: "Contratos",
   parcelas: "Parcelas",
   inadimplencia: "Inadimplência",
+  calculadora: "Calculadora",
   integracoes: "Integrações",
   mensalidade: "Minha mensalidade",
   configuracoes: "Configurações",
@@ -142,6 +144,8 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
         <div className="space-y-3"><Filters modality={modality} setModality={setModality} /><InstallmentsSection fin={fin.data} /></div>
       ) : section === "inadimplencia" ? (
         <div className="space-y-3"><Filters modality={modality} setModality={setModality} /><DelinquencySection fin={fin.data} /></div>
+      ) : section === "calculadora" ? (
+        <PaybackCalculator storeId={storeId} reg={reg.data} canCosts={perms.viewCosts} />
       ) : reg.isLoading ? (
         <div className="grid min-h-[30vh] place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       ) : reg.error || !reg.data ? (

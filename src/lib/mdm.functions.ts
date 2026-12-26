@@ -71,12 +71,9 @@ export const mdmSyncDevices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ subscriptionId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
-    const roles = await (context.supabase as any)
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId)
-      .eq("role", "admin"); // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (!roles.data?.length) throw new Error("Acesso restrito ao administrador da plataforma.");
+    // Papel conferido no banco (e-mail confirmado, conta ativa), com o cliente do próprio usuário.
+    const isAdmin = await context.supabase.rpc("is_platform_admin");
+    if (isAdmin.error || isAdmin.data !== true) throw new Error("Acesso restrito ao administrador da plataforma.");
     const { mdmVendor } = await import("./mdm-provider.server");
     const vendor = mdmVendor(process.env);
     if (!vendor)
@@ -90,7 +87,12 @@ export const mdmSyncDevices = createServerFn({ method: "POST" })
       .select("id, store_id, provider_org_id")
       .eq("id", data.subscriptionId)
       .maybeSingle();
-    if (!sub.data?.provider_org_id)
+    if (!sub.data) throw new Error("Contratação não encontrada.");
+    // Mexe nos dados de uma loja: exige o contexto explícito (loja + motivo) aberto por este administrador.
+    const ctxOk = await context.supabase.rpc("admin_store_context_ok", { _store_id: sub.data.store_id });
+    if (ctxOk.error || ctxOk.data !== true)
+      throw new Error("Selecione a loja e informe o motivo do acesso antes de administrar os dados dela.");
+    if (!sub.data.provider_org_id)
       throw new Error("Vincule a loja à organização no fornecedor antes de sincronizar.");
     const n = await vendor.countDevices(sub.data.provider_org_id);
     const r = await admin.rpc("mdm_provider_set_devices", {
