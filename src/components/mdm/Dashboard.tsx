@@ -127,7 +127,6 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
         <div className="space-y-4">
           <NinjaOnePanel storeId={storeId} />
           <IntegrationsSection sub={null} server={server} providerOrgId={data.access.provider_org_id ?? null} />
-          <BillingSettings />
           <TechnicalSettings storeId={storeId} access={data.access} />
           <CourtesyNotice />
         </div>
@@ -137,7 +136,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
           <PlanPanel sub={sub} data={data} canManage={perms.manageTeam} />
         </div>
       ) : section === "integracoes" ? (
-        <div className="space-y-4"><IntegrationsSection sub={sub} server={server} /><BillingSettings /></div>
+        <IntegrationsSection sub={sub} server={server} />
       ) : section === "configuracoes" ? (
         <SettingsSection perms={perms} settings={data.settings} support={<SupportButton settings={data.settings} />} />
       ) : section === "vendas" ? (
@@ -145,7 +144,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
       ) : section === "parcelas" ? (
         <div className="space-y-3"><Filters modality={modality} setModality={setModality} /><InstallmentsSection fin={fin.data} actions={(i) => <ChargeActions i={i} />} /></div>
       ) : section === "inadimplencia" ? (
-        <div className="space-y-3"><Filters modality={modality} setModality={setModality} /><DelinquencySection fin={fin.data} actions={(i) => <ChargeActions i={i} />} badge={(d) => <BlockBadge days={d} />} /></div>
+        <div className="space-y-3"><Filters modality={modality} setModality={setModality} /><DelinquencySection fin={fin.data} actions={(i) => <ChargeActions i={i} />} badge={(d) => <BlockBadge days={d} />} /><BillingSettings /></div>
       ) : section === "calculadora" ? (
         <PaybackCalculator storeId={storeId} reg={reg.data} canCosts={perms.viewCosts} />
       ) : reg.isLoading ? (
