@@ -18,6 +18,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AccountMenu } from "@/components/app/AccountMenu";
 import { MdmAdmin } from "@/components/admin/MdmAdmin";
+import { StoreContextGate } from "@/components/admin/StoreContext";
+import { AuditTab, IntegrationsTab, SettingsTab, UsersTab } from "@/components/admin/PlatformTabs";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -70,28 +72,40 @@ type StoreRow = {
 
 function AdminPage() {
   const { user } = Route.useRouteContext();
-  const { data: isAdmin, isLoading } = useQuery({
-    queryKey: ["is-platform-admin"],
+  // Papel conferido no banco (e-mail confirmado, conta ativa). Cada operação confere de novo no servidor.
+  const { data: status, isLoading } = useQuery({
+    queryKey: ["platform-admin-status"],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return false;
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", u.user.id).eq("role", "admin");
-      return (data ?? []).length > 0;
+      const r = await supabase.rpc("platform_admin_status");
+      if (r.error) return { admin: false, super_admin: false };
+      return r.data as unknown as { admin: boolean; super_admin: boolean };
     },
   });
   if (isLoading) return <div className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-  if (!isAdmin) return <AdminDenied />;
+  if (!status?.admin) return <AdminDenied />;
+  const superAdmin = status.super_admin;
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-        <div><h1 className="text-2xl font-semibold">Administração da plataforma</h1><p className="text-sm text-muted-foreground">Sem acesso a estoque, clientes ou financeiro das lojas.</p></div>
-        <div className="ml-auto flex items-center gap-3"><Link to="/app" className="text-sm underline">Ir para a gestão da loja</Link><AccountMenu email={user.email ?? null} /></div>
+        <div>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">Administração da plataforma<Badge variant={superAdmin ? "default" : "secondary"}>{superAdmin ? "Administrador principal" : "Administrador"}</Badge></h1>
+          <p className="text-sm text-muted-foreground">Dados de uma loja só depois de selecionar a loja e informar o motivo; cada acesso fica na auditoria.</p>
+        </div>
+        <div className="ml-auto flex items-center gap-3"><Link to="/app/mdm" className="text-sm underline">MDM</Link><Link to="/app" className="text-sm underline">Ir para a gestão da loja</Link><AccountMenu email={user.email ?? null} /></div>
       </div>
       <Tabs defaultValue="geral">
-        <TabsList><TabsTrigger value="geral">Visão geral</TabsTrigger><TabsTrigger value="lojas">Lojas</TabsTrigger><TabsTrigger value="planos">Planos</TabsTrigger><TabsTrigger value="mdm">MDM</TabsTrigger></TabsList>
+        <TabsList className="flex h-auto flex-wrap justify-start">
+          <TabsTrigger value="geral">Visão geral</TabsTrigger><TabsTrigger value="lojas">Lojas</TabsTrigger><TabsTrigger value="usuarios">Usuários</TabsTrigger>
+          <TabsTrigger value="planos">Planos</TabsTrigger><TabsTrigger value="integracoes">Integrações</TabsTrigger><TabsTrigger value="config">Configurações</TabsTrigger>
+          <TabsTrigger value="auditoria">Auditoria</TabsTrigger><TabsTrigger value="mdm">MDM</TabsTrigger>
+        </TabsList>
         <TabsContent value="geral" className="mt-4"><Overview /></TabsContent>
         <TabsContent value="lojas" className="mt-4"><Stores /></TabsContent>
+        <TabsContent value="usuarios" className="mt-4"><UsersTab superAdmin={superAdmin} selfId={user.id} /></TabsContent>
         <TabsContent value="planos" className="mt-4"><Plans /></TabsContent>
+        <TabsContent value="integracoes" className="mt-4"><IntegrationsTab /></TabsContent>
+        <TabsContent value="config" className="mt-4"><SettingsTab superAdmin={superAdmin} /></TabsContent>
+        <TabsContent value="auditoria" className="mt-4"><AuditTab /></TabsContent>
         <TabsContent value="mdm" className="mt-4"><MdmAdmin /></TabsContent>
       </Tabs>
     </div>
@@ -173,7 +187,7 @@ function Stores() {
           </tbody>
         </table>
       </div>
-      {open && <StoreDetail id={open} onClose={() => setOpen(null)} />}
+      {open && <StoreDetail id={open} name={data.find((s) => s.id === open)?.name ?? "loja"} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -181,7 +195,18 @@ function Stores() {
 const ACTIONS = { trial: "Conceder teste", courtesy: "Conceder cortesia", extend: "Estender acesso", suspend: "Suspender", reactivate: "Reativar" } as const;
 type Action = keyof typeof ACTIONS;
 
-function StoreDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function StoreDetail({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{name}</DialogTitle></DialogHeader>
+        <StoreContextGate storeId={id} storeName={name} onCancel={onClose}><StoreDetailBody id={id} /></StoreContextGate>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function StoreDetailBody({ id }: { id: string }) {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["admin-store", id], queryFn: async () => { const r = await supabase.rpc("admin_store_detail", { _store_id: id }); if (r.error) throw r.error; return r.data as any; } });
   const { data: plans = [] } = useQuery({ queryKey: ["admin-plans"], queryFn: async () => (await supabase.from("plans").select("*").order("name")).data ?? [] });
@@ -205,14 +230,12 @@ function StoreDetail({ id, onClose }: { id: string; onClose: () => void }) {
     if (r.error) { toast.error(r.error.message); return; }
     toast.success("Registrado no histórico.");
     setAction(null); setReason(""); setUntil("");
-    for (const k of [["admin-store", id], ["admin-stores"], ["admin-overview"]]) qc.invalidateQueries({ queryKey: k });
+    for (const k of [["admin-store", id], ["admin-stores"], ["admin-overview"], ["admin-audit"]]) qc.invalidateQueries({ queryKey: k });
   }
 
   const sub = data?.subscription;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle>{data?.store.name ?? "Loja"}</DialogTitle></DialogHeader>
+    <>
         {data && (
           <div className="space-y-5 text-sm">
             <div className="grid gap-1 sm:grid-cols-2">
@@ -262,8 +285,7 @@ function StoreDetail({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+    </>
   );
 }
 

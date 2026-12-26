@@ -3678,6 +3678,20 @@ export type Database = {
     Functions: {
       accept_invite: { Args: { _token: string }; Returns: string }
       accept_my_invites: { Args: never; Returns: number }
+      admin_audit_log: { Args: { _limit?: number; _store_id?: string | null }; Returns: Json }
+      admin_close_store_context: { Args: never; Returns: undefined }
+      admin_integrations: { Args: never; Returns: Json }
+      admin_open_store_context: { Args: { _reason: string; _store_id: string }; Returns: Json }
+      admin_set_platform_role: { Args: { _grant: boolean; _reason: string; _role: string; _user_id: string }; Returns: undefined }
+      admin_set_setting: { Args: { _key: string; _reason: string; _value: Json }; Returns: undefined }
+      admin_set_user_blocked: { Args: { _blocked: boolean; _reason: string; _user_id: string }; Returns: undefined }
+      admin_settings: { Args: never; Returns: Json }
+      admin_store_context_ok: { Args: { _store_id: string }; Returns: boolean }
+      admin_users: { Args: never; Returns: Json }
+      is_platform_admin: { Args: never; Returns: boolean }
+      is_super_admin: { Args: never; Returns: boolean }
+      platform_admin_status: { Args: never; Returns: Json }
+      platform_notice: { Args: never; Returns: Json }
       admin_assign_plan: {
         Args: { _plan_id: string; _reason: string; _store_id: string }
         Returns: undefined
@@ -4017,7 +4031,7 @@ export type Database = {
       wa_process_event: { Args: { _delivery_id: string }; Returns: string }
     }
     Enums: {
-      app_role: "admin"
+      app_role: "admin" | "super_admin"
       device_condition: "novo" | "seminovo"
       device_status:
         | "em_transito"
@@ -4164,7 +4178,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin"],
+      app_role: ["admin", "super_admin"],
       device_condition: ["novo", "seminovo"],
       device_status: [
         "em_transito",
