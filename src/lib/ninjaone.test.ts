@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaOrganizationDevices, ninjaOrganizations, ninjaToken } from "./ninjaone.server";
+
+const cfg = { baseUrl: "https://us2.ninjarmm.com", clientId: "cid", clientSecret: "segredo-teste" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+type Call = { url: string; init?: RequestInit | undefined };
+function fake(handler: (c: Call, n: number) => Response) {
+  const calls: Call[] = [];
+  const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const c = { url: String(input), init };
+    calls.push(c);
+    return handler(c, calls.length);
+  }) as unknown as typeof fetch;
+  return { f, calls };
+}
+const isToken = (c: Call) => c.url.endsWith("/ws/oauth/token");
+
+beforeEach(() => _resetNinjaToken());
+
+describe("ninjaConfig", () => {
+  it("fica não configurada sem os três valores", () => {
+    expect(ninjaConfig({ NINJAONE_BASE_URL: "https://us2.ninjarmm.com", NINJAONE_CLIENT_ID: "x" })).toBeNull();
+  });
+  it("aceita só HTTPS de domínio da NinjaOne (segredo nunca vai a outro endereço)", () => {
+    const env = { NINJAONE_CLIENT_ID: "a", NINJAONE_CLIENT_SECRET: "b" };
+    expect(ninjaConfig({ ...env, NINJAONE_BASE_URL: "https://us2.ninjarmm.com/" })?.baseUrl).toBe("https://us2.ninjarmm.com");
+    expect(() => ninjaConfig({ ...env, NINJAONE_BASE_URL: "http://us2.ninjarmm.com" })).toThrow(NinjaError);
+    expect(() => ninjaConfig({ ...env, NINJAONE_BASE_URL: "https://ninjarmm.com.evil.io" })).toThrow(NinjaError);
+  });
+});
+
+describe("token OAuth (client credentials)", () => {
+  it("pede com escopo monitoring e reaproveita até perto do vencimento", async () => {
+    const { f, calls } = fake(() => json({ access_token: "tok-1", expires_in: 3600, token_type: "bearer" }));
+    expect(await ninjaToken(cfg, f)).toBe("tok-1");
+    expect(await ninjaToken(cfg, f)).toBe("tok-1");
+    expect(calls).toHaveLength(1);
+    const body = new URLSearchParams(String(calls[0]!.init?.body));
+    expect(body.get("grant_type")).toBe("client_credentials");
+    expect(body.get("scope")).toBe("monitoring");
+    expect(calls[0]!.init?.method).toBe("POST");
+  });
+  it("renova quando faltam menos de 60 s", async () => {
+    let n = 0;
+    const { f, calls } = fake(() => json({ access_token: `tok-${++n}`, expires_in: 30 }));
+    expect(await ninjaToken(cfg, f)).toBe("tok-1");
+    expect(await ninjaToken(cfg, f)).toBe("tok-2");
+    expect(calls).toHaveLength(2);
+  });
+  it("chamadas simultâneas compartilham uma emissão", async () => {
+    const { f, calls } = fake(() => json({ access_token: "tok", expires_in: 3600 }));
+    await Promise.all([ninjaToken(cfg, f), ninjaToken(cfg, f), ninjaToken(cfg, f)]);
+    expect(calls).toHaveLength(1);
+  });
+  it("credencial recusada vira mensagem clara, sem expor o segredo", async () => {
+    const { f } = fake(() => json({ error: "invalid_client" }, 401));
+    const err = (await ninjaToken(cfg, f).catch((e: unknown) => e)) as Error;
+    expect(err).toBeInstanceOf(NinjaError);
+    expect(err.message).toMatch(/recusou as credenciais/);
+    expect(err.message).not.toContain("segredo-teste");
+  });
+});
+
+describe("leitura", () => {
+  it("lista organizações paginando por after = último id", async () => {
+    const pageA = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `Org ${i + 1}` }));
+    const { f, calls } = fake((c) => {
+      if (isToken(c)) return json({ access_token: "t", expires_in: 3600 });
+      const u = new URL(c.url);
+      expect(u.pathname).toBe("/v2/organizations");
+      return json(u.searchParams.get("after") === "200" ? [{ id: 201, name: "Loja", description: "principal" }] : pageA);
+    });
+    const orgs = await ninjaOrganizations(cfg, f);
+    expect(orgs).toHaveLength(201);
+    expect(orgs.find((o) => o.id === 201)).toEqual({ id: 201, name: "Loja", description: "principal" });
+    const api = calls.filter((c) => !isToken(c));
+    expect(api).toHaveLength(2);
+    expect((api[0]!.init?.headers as Record<string, string>)["Authorization"]).toBe("Bearer t");
+  });
+  it("lê dispositivos da organização e converte datas (segundos) sem campos extras", async () => {
+    const { f, calls } = fake((c) =>
+      isToken(c)
+        ? json({ access_token: "t", expires_in: 3600 })
+        : json([{ id: 7, displayName: "iPhone da loja", systemName: "iPhone", nodeClass: "APPLE_IOS", offline: false, approvalStatus: "APPROVED", lastContact: 1798300000.5, userData: { segredo: 1 } }]),
+    );
+    const d = await ninjaOrganizationDevices(cfg, 42, f);
+    expect(new URL(calls[1]!.url).pathname).toBe("/v2/organization/42/devices");
+    expect(d).toEqual([{ id: 7, name: "iPhone da loja", systemName: "iPhone", nodeClass: "APPLE_IOS", offline: false, approvalStatus: "APPROVED", lastContact: new Date(1798300000500).toISOString(), created: null }]);
+    expect(JSON.stringify(d)).not.toContain("segredo");
+  });
+  it("401 na API emite novo token uma única vez", async () => {
+    let tokens = 0;
+    let apiCalls = 0;
+    const { f } = fake((c) => {
+      if (isToken(c)) return json({ access_token: `t${++tokens}`, expires_in: 3600 });
+      apiCalls++;
+      return apiCalls === 1 ? json({}, 401) : json([]);
+    });
+    expect(await ninjaOrganizations(cfg, f)).toEqual([]);
+    expect(tokens).toBe(2);
+  });
+  it("traduz 403 e 429", async () => {
+    const forbid = fake((c) => (isToken(c) ? json({ access_token: "t", expires_in: 3600 }) : json({}, 403)));
+    await expect(ninjaOrganizations(cfg, forbid.f)).rejects.toThrow(/escopo Monitoramento/);
+    _resetNinjaToken();
+    const limit = fake((c) => (isToken(c) ? json({ access_token: "t", expires_in: 3600 }) : json({}, 429)));
+    await expect(ninjaOrganizations(cfg, limit.f)).rejects.toThrow(/Limite de consultas/);
+  });
+  it("recusa organização inválida sem chamar a API", async () => {
+    const { f, calls } = fake(() => json([]));
+    await expect(ninjaOrganizationDevices(cfg, -1, f)).rejects.toThrow(NinjaError);
+    expect(calls).toHaveLength(0);
+  });
+});

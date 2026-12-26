@@ -22,6 +22,7 @@ import { priceLabel } from "@/lib/mdm-packages";
 import { PaybackCalculator } from "./PaybackCalculator";
 import { BillingSettings, BlockBadge, ChargeActions } from "./Billing";
 import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
+import { NinjaOnePanel } from "./NinjaOne";
 import {
   ContractsSection, DelinquencySection, Empty, GuarantorsList, InfoTip, InstallmentsSection, IntegrationsSection, Panel, SalesSection,
   SettingsSection, useMdmFinance, type MdmFinance,
@@ -125,6 +126,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
 
       {free && (section === "mensalidade" || section === "integracoes") ? (
         <div className="space-y-4">
+          <NinjaOnePanel storeId={storeId} />
           <IntegrationsSection sub={null} server={server} providerOrgId={data.access.provider_org_id ?? null} />
           <TechnicalSettings storeId={storeId} access={data.access} />
           <CourtesyNotice />
@@ -188,6 +190,9 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
               <CapacityCard sub={sub} use={use} canManage={perms.manageTeam} />
             </div>
           ) : (
+            <NinjaOnePanel storeId={storeId} />
+          )}
+          {!sub && (
             <div className="grid gap-4 lg:grid-cols-2">
               <CourtesyNotice />
               <TechnicalSettings storeId={storeId} access={data.access} />
