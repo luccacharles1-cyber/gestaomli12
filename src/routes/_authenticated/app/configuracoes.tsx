@@ -41,6 +41,9 @@ const PERMS = [
   ["can_view_contracts", "Consultar contratos e documentos"],
   ["can_attend_chats", "Atender conversas (WhatsApp e Instagram)"],
   ["can_use_ai", "Usar o MLI AI Admin"],
+  ["can_mdm_clients", "MDM: cadastrar e editar clientes, fiadores e telefones"],
+  ["can_mdm_full_data", "MDM: ver dados completos de clientes e fiadores (CPF, nascimento, endereço)"],
+  ["can_mdm_remote", "MDM: executar ações remotas (quando houver integração)"],
 ] as const;
 type PermKey = (typeof PERMS)[number][0];
 
@@ -141,7 +144,7 @@ function Team() {
   const [newPerms, setNewPerms] = useState<Record<PermKey, boolean>>({
     can_view_costs: false, can_view_finance: false, can_give_discounts: false, can_approve_evaluations: false, can_manage_inventory: false, can_manage_team: false,
     can_register_sales: true, can_cancel_sales: false,
-    can_register_payments: false, can_reverse_payments: false, can_approve_credit: false, can_renegotiate: false, can_view_contracts: false, can_attend_chats: false, can_use_ai: false,
+    can_register_payments: false, can_reverse_payments: false, can_approve_credit: false, can_renegotiate: false, can_view_contracts: false, can_attend_chats: false, can_use_ai: false, can_mdm_clients: false, can_mdm_full_data: false, can_mdm_remote: false,
   });
 
   const [lastLink, setLastLink] = useState<string | null>(null);

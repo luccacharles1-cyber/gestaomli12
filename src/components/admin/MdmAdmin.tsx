@@ -493,22 +493,8 @@ function SubDetail({
               </div>
             </form>
           )}
-          <div>
-            <p className="mb-1 font-medium">Pagamentos</p>
-            {payments.length === 0 ? (
-              <p className="text-muted-foreground">Nenhum.</p>
-            ) : (
-              <ul className="divide-y">
-                {payments.map((p) => (
-                  <li key={p.id} className="py-1">
-                    {formatDate(p.paid_at ?? p.created_at)} ·{" "}
-                    {p.amount != null ? formatBRL(p.amount) : "—"} · {p.status} · {p.source}
-                    {p.period_end ? ` · até ${day(p.period_end)}` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <AdminBilling sub={sub} payments={payments} />
+          <AdminPhones sub={sub} />
         </div>
       </DialogContent>
     </Dialog>
@@ -980,5 +966,100 @@ function Settings() {
       </div>
       <Button disabled={busy}>{busy ? "Salvando…" : "Salvar configuração"}</Button>
     </form>
+  );
+}
+
+// Faturas manuais do serviço MDM (enquanto não há provedor de pagamento).
+function AdminBilling({ sub, payments }: { sub: Sub; payments: MdmPayment[] }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ amount: "", due_date: "", period_end: "" });
+  const [busy, setBusy] = useState(false);
+  async function run(action: string, data: Record<string, unknown>, question: string) {
+    const reason = window.prompt(question);
+    if (!reason?.trim()) return;
+    setBusy(true);
+    const r = await db.rpc("mdm_admin_billing", { _subscription_id: sub.id, _action: action, _data: data, _reason: reason });
+    setBusy(false);
+    if (r.error) { toast.error(r.error.message); return; }
+    toast.success("Registrado no histórico.");
+    setF({ amount: "", due_date: "", period_end: "" });
+    qc.invalidateQueries({ queryKey: ["mdm-admin"] });
+  }
+  const cents = f.amount ? parseBRLToCents(f.amount) : null;
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <p className="font-medium">Faturas do MDM</p>
+      {payments.length === 0 ? <p className="text-muted-foreground">Nenhuma.</p> : (
+        <ul className="divide-y">
+          {payments.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span>{p.due_date ? `Venc. ${day(p.due_date)}` : formatDate(p.paid_at ?? p.created_at)} · {p.amount != null ? formatBRL(p.amount) : "—"} · <b>{p.status}</b> · {p.source}{p.note ? ` · ${p.note}` : ""}</span>
+              {p.status === "pendente" && p.source === "manual" && (
+                <span className="flex gap-1">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                    const reference = window.prompt("Referência do pagamento recebido (ex.: ID do PIX):");
+                    if (!reference?.trim()) return;
+                    const receipt = window.prompt("Link https do comprovante (opcional):") ?? "";
+                    run("baixar_cobranca", { payment_id: p.id, reference, receipt_url: receipt }, "Motivo / observação da baixa:");
+                  }}>Dar baixa</Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => run("cancelar_cobranca", { payment_id: p.id }, "Motivo do cancelamento da cobrança:")}>Cancelar</Button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid gap-2 sm:grid-cols-4">
+        <Input placeholder={`Valor (padrão ${formatBRL(sub.monthly_price)})`} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+        <Input type="date" title="Vencimento" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} />
+        <Input type="date" title="Referente até" value={f.period_end} onChange={(e) => setF({ ...f, period_end: e.target.value })} />
+        <Button size="sm" disabled={busy || !f.due_date || (!!f.amount && cents == null)}
+          onClick={() => run("lancar_cobranca", { amount: cents != null ? (cents / 100).toFixed(2) : "", due_date: f.due_date, period_end: f.period_end }, "Motivo / descrição da cobrança:")}>Lançar cobrança</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Só dê baixa depois de ver o valor creditado. Cobrança em aberto ou vencida não bloqueia nem altera nenhum telefone.</p>
+    </div>
+  );
+}
+
+type AdminPhone = { id: string; model: string; status: string; serial_hint: string | null; imei_hint: string | null; requested_at: string | null; last_seen_at: string | null; provider_device_id: string | null };
+// Situação técnica dos telefones: a equipe confirma o que o fornecedor provisionou (sem integração).
+function AdminPhones({ sub }: { sub: Sub }) {
+  const { data = [], refetch } = useQuery({
+    queryKey: ["mdm-admin-phones", sub.store_id],
+    queryFn: async () => { const r = await db.rpc("mdm_admin_phones", { _store_id: sub.store_id }); if (r.error) throw new Error(r.error.message); return r.data as AdminPhone[]; },
+  });
+  async function set(p: AdminPhone, status: string) {
+    const reason = window.prompt(`Marcar ${p.model} como "${status}". Confirme no painel do fornecedor antes. Motivo:`);
+    if (!reason?.trim()) return;
+    const extra: Record<string, unknown> = {};
+    if (status === "gerenciado") {
+      const ios = window.prompt("Versão do iOS (opcional, como aparece no fornecedor):") ?? "";
+      const dev = window.prompt("ID do dispositivo no fornecedor (opcional):") ?? "";
+      if (ios.trim()) extra["ios_version"] = ios.trim();
+      if (dev.trim()) extra["provider_device_id"] = dev.trim();
+    }
+    const r = await db.rpc("mdm_admin_phone_status", { _phone_id: p.id, _status: status, _data: extra, _reason: reason });
+    if (r.error) { toast.error(r.error.message); return; }
+    toast.success("Situação registrada."); refetch();
+  }
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <p className="font-medium">Telefones da loja</p>
+      {data.length === 0 ? <p className="text-muted-foreground">Nenhum telefone cadastrado.</p> : (
+        <ul className="divide-y">
+          {data.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span>{p.model} · {p.serial_hint ? `série •••${p.serial_hint}` : `IMEI •••${p.imei_hint}`} · <b>{p.status}</b>{p.requested_at ? ` · pedido em ${formatDateTime(p.requested_at)}` : ""}</span>
+              <span className="flex gap-1">
+                {p.status === "pendente" && <Button size="sm" onClick={() => set(p, "gerenciado")}>Confirmar gerenciado</Button>}
+                {p.status === "pendente" && <Button size="sm" variant="outline" onClick={() => set(p, "falha")}>Falha</Button>}
+                {p.status === "gerenciado" && <Button size="sm" variant="outline" onClick={() => set(p, "encerrado")}>Encerrar gerenciamento</Button>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">Só marque "gerenciado" depois de confirmar no fornecedor. Nenhum comando é enviado aos aparelhos por aqui.</p>
+    </div>
   );
 }

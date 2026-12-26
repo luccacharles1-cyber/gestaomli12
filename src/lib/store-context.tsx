@@ -20,6 +20,9 @@ export type Perms = {
   viewContracts: boolean;
   attendChats: boolean;
   useAi: boolean;
+  mdmClients: boolean;
+  mdmFullData: boolean;
+  mdmRemote: boolean;
   /** Perfil Vendedor: só Atendimento + CRM do atendimento (o banco aplica o mesmo limite). */
   attendanceOnly: boolean;
   /** Vê quem atende cada conversa e redistribui: proprietário ou gestão de equipe com atendimento. */
@@ -44,7 +47,7 @@ export function permsFor(m: Member): Perms {
     return {
       viewCosts: false, viewFinance: false, giveDiscounts: false, approveEvaluations: false, manageInventory: false,
       manageTeam: false, registerSales: false, cancelSales: false, registerPayments: false, reversePayments: false,
-      approveCredit: false, renegotiate: false, viewContracts: false, attendChats: true, useAi: false,
+      approveCredit: false, renegotiate: false, viewContracts: false, attendChats: true, useAi: false, mdmClients: false, mdmFullData: false, mdmRemote: false,
       attendanceOnly: true, redistributeLeads: false,
     };
   }
@@ -64,6 +67,9 @@ export function permsFor(m: Member): Perms {
     viewContracts: o || m.can_view_contracts,
     attendChats: o || m.can_attend_chats,
     useAi: o || m.can_use_ai,
+    mdmClients: o || m.can_mdm_clients,
+    mdmFullData: o || m.can_mdm_full_data,
+    mdmRemote: o || m.can_mdm_remote,
     attendanceOnly: false,
     redistributeLeads: o || (m.can_manage_team && m.can_attend_chats),
   };

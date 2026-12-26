@@ -89,8 +89,11 @@ export type MdmPayment = {
   subscription_id: string;
   source: "provedor" | "manual";
   amount: number | string | null;
-  status: "pendente" | "pago" | "falhou" | "estornado";
+  status: "pendente" | "pago" | "falhou" | "estornado" | "cancelado";
   period_end: string | null;
+  due_date?: string | null;
+  receipt_url?: string | null;
+  note?: string | null;
   paid_at: string | null;
   created_at: string;
 };
@@ -289,7 +292,7 @@ export function nextStepText(
     case "aguardando_ativacao":
       return "Pagamento confirmado. A equipe está preparando o serviço; a assinatura fica ativa quando a ativação for concluída.";
     case "ativa":
-      return "Serviço ativo. Siga as orientações abaixo para vincular os aparelhos.";
+      return "Serviço ativo. Cadastre os iPhones e peça a inscrição de cada um nos detalhes do telefone.";
     case "cancelamento_solicitado":
       return `Cancelamento solicitado. Encerramento previsto${s.cancel_effective_date ? ` em ${s.cancel_effective_date.split("-").reverse().join("/")}` : ""}. Nenhum aparelho é alterado automaticamente.`;
     case "cancelada":

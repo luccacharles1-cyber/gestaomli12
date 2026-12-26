@@ -3319,6 +3319,9 @@ export type Database = {
       store_members: {
         Row: {
           can_use_ai: boolean
+          can_mdm_clients: boolean
+          can_mdm_full_data: boolean
+          can_mdm_remote: boolean
           can_approve_credit: boolean
           can_approve_evaluations: boolean
           can_attend_chats: boolean
@@ -3345,6 +3348,9 @@ export type Database = {
         }
         Insert: {
           can_use_ai?: boolean
+          can_mdm_clients?: boolean
+          can_mdm_full_data?: boolean
+          can_mdm_remote?: boolean
           can_approve_credit?: boolean
           can_approve_evaluations?: boolean
           can_attend_chats?: boolean
@@ -3371,6 +3377,9 @@ export type Database = {
         }
         Update: {
           can_use_ai?: boolean
+          can_mdm_clients?: boolean
+          can_mdm_full_data?: boolean
+          can_mdm_remote?: boolean
           can_approve_credit?: boolean
           can_approve_evaluations?: boolean
           can_attend_chats?: boolean

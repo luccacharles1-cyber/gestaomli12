@@ -35,6 +35,9 @@ import { formatBRL, formatCents } from "@/lib/money";
 import { formatDate, formatDateTime, todayISO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { mdmServerStatus, mdmSubscribe } from "@/lib/mdm.functions";
+import { MdmDashboard } from "@/components/mdm/Dashboard";
+import { useMdmRegistry } from "@/components/mdm/shared";
+import { slots } from "@/lib/mdm-dashboard";
 import {
   PAYMENT_LABEL,
   REQUEST_LABEL,
@@ -143,7 +146,8 @@ function MdmPage() {
     );
   const canManage = perms.manageTeam;
   return data.open ? (
-    <Panel sub={data.open} data={data} canManage={canManage} />
+    <MdmDashboard storeId={store.id} sub={data.open} payments={data.payments} perms={perms} checkout={!!server?.checkout}
+      planTab={<Panel sub={data.open} data={data} canManage={canManage} />} />
   ) : (
     <Offer data={data} canManage={canManage} checkout={!!server?.checkout} />
   );
@@ -587,7 +591,11 @@ function ProposalDialog({ onClose }: { onClose: () => void }) {
 // Painel da assinatura
 function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; canManage: boolean }) {
   const s = data.settings;
-  const cap = capacity(sub);
+  const { store } = useStore();
+  const reg = useMdmRegistry(store.id);
+  const use = slots(reg.data?.phones ?? [], sub.device_limit, sub.devices_enrolled);
+  // Prévia de redução considera as vagas ocupadas (pendentes + gerenciados), como o banco.
+  const subUsed = { ...sub, devices_enrolled: reg.data ? use.used : sub.devices_enrolled };
   const [change, setChange] = useState(false);
   const [cancel, setCancel] = useState(false);
   const openChange = data.requests.find(
@@ -600,11 +608,9 @@ function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; can
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader
-        title="MDM"
-        subtitle="Gerenciamento dos aparelhos da sua loja."
-        actions={
-          <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Meu plano</h2>
+        <div className="flex flex-wrap gap-2">
             {canManage && sub.status === "ativa" && (
               <Button onClick={() => setChange(true)} disabled={!!openChange}>
                 Aumentar capacidade
@@ -615,10 +621,14 @@ function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; can
                 Solicitar cancelamento
               </Button>
             )}
+            {canManage && sub.status === "ativa" && (
+              <Button variant="outline" onClick={() => setChange(true)} disabled={!!openChange}>
+                Solicitar alteração de plano
+              </Button>
+            )}
             <SupportButton settings={s} />
-          </>
-        }
-      />
+        </div>
+      </div>
 
       <div
         className={cn(
@@ -680,40 +690,23 @@ function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; can
 
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="rounded-xl border bg-card p-4 lg:col-span-2">
-          <p className="text-xs uppercase tracking-wider text-muted-foreground">Capacidade</p>
-          {cap.known ? (
+          <p className="text-xs uppercase tracking-wider text-muted-foreground">Uso do plano</p>
+          {reg.data ? (
             <>
               <p className="mt-1 font-display text-2xl font-bold tabular-nums">
-                {cap.used}{" "}
-                <span className="text-base font-normal text-muted-foreground">
-                  de {cap.limit} aparelhos
-                </span>
+                {use.used}{" "}
+                <span className="text-base font-normal text-muted-foreground">de {sub.device_limit} telefones</span>
               </p>
-              <Progress value={cap.pct} className="mt-3" aria-label="Uso da capacidade" />
-              <p className={cn("mt-2 text-sm", cap.over && "text-destructive")}>
-                {cap.over
-                  ? `${cap.used - cap.limit} aparelho(s) acima do limite contratado.`
-                  : `${cap.free} vaga(s) disponível(is).`}
+              <Progress value={use.pct} className="mt-3" aria-label="Uso da capacidade" />
+              <p className={cn("mt-2 text-sm", use.over && "text-destructive")}>
+                {use.over ? `${use.used - sub.device_limit} telefone(s) acima do limite contratado.` : `${use.free} vaga(s) disponível(is).`}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {cap.source === "fornecedor"
-                  ? "Sincronizado com o fornecedor"
-                  : "Informado pela equipe"}{" "}
-                em {formatDateTime(cap.at)}.
+                {use.managed} gerenciado(s) + {use.pending} inscrição(ões) pendente(s){sub.devices_enrolled != null ? ` · fornecedor informa ${sub.devices_enrolled}` : ""}. A redução de plano só é aceita se couber nas vagas ocupadas.
               </p>
             </>
           ) : (
-            <>
-              <p className="mt-1 font-display text-2xl font-bold">
-                {cap.limit}{" "}
-                <span className="text-base font-normal text-muted-foreground">
-                  aparelhos contratados
-                </span>
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Aparelhos vinculados: Aguardando sincronização.
-              </p>
-            </>
+            <p className="mt-2 text-sm text-muted-foreground">Aguardando sincronização.</p>
           )}
         </div>
         <Tile
@@ -799,7 +792,7 @@ function Panel({ sub, data, canManage }: { sub: MdmSubscription; data: Data; can
 
       {change && (
         <ChangeDialog
-          sub={sub}
+          sub={subUsed}
           plans={data.plans}
           rule={s?.change_rule ?? ""}
           onClose={() => setChange(false)}
