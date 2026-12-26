@@ -164,7 +164,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           <ThemeToggle className="shrink-0" />
           <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
           {ctx.member.role === "owner" && <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} />}
-          <AccountMenu email={ctx.email} />
+          <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
         </header>
         <main className="px-4 pb-24 pt-6 lg:px-8 lg:pb-10">
           {blocked ? (
