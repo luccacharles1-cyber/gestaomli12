@@ -1,4 +1,5 @@
-// Mercado Phone → Gestão MLI automático (Supabase Edge Function, chamada a cada 3 min pelo pg_cron — 0052).
+// Mercado Phone → Gestão MLI automático (Supabase Edge Function, chamada a cada 3 min pelo pg_cron — 0052;
+// autenticada pelo cabeçalho `x-cron-token`, token guardado no Vault — 0065).
 // Lê as vendas concluídas pela API do Mercado Phone (SOMENTE LEITURA) e grava cada venda nova no histórico
 // por `mp_auto_import_sale` (mesmo caminho da rotina manual: prévia, cliente, importação, baixa no estoque).
 // Segredos (Supabase → Edge Functions → Secrets): MERCADO_PHONE_API_KEY; opcionais MERCADO_PHONE_STORE_ID,
@@ -86,12 +87,19 @@ export function toHistorySale(s: Remote, inv: Map<number, Inv>) {
   };
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  // Só o pg_cron chama: o token vem do Vault (0065) e é conferido no banco. Sem token válido, nada é lido nem gravado.
+  const token = req.headers.get("x-cron-token") ?? "";
+  const auth = token ? await admin.rpc("mercado_phone_cron_token_ok", { _token: token }) : null;
+  if (auth?.data !== true) {
+    if (auth?.error) console.error("mercado-phone-sync auth", auth.error.message);
+    return Response.json({ ran: false, reason: "unauthorized" }, { status: 401 });
+  }
   const key = Deno.env.get("MERCADO_PHONE_API_KEY");
   if (!key) return Response.json({ ran: false, reason: "not_configured" });
   const storeId = Deno.env.get("MERCADO_PHONE_STORE_ID") || DEFAULT_STORE;
   const unit = Deno.env.get("MERCADO_PHONE_UNIT_ID") || undefined;
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
   const st = await admin.from("mercado_phone_import_state").select("import_from").eq("store_id", storeId).maybeSingle();
   if (!st.data) return Response.json({ ran: false, reason: "no_state" });

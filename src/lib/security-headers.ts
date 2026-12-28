@@ -3,7 +3,12 @@
 // A política completa de scripts/conexões vai em Report-Only: o navegador só avisa no console o que bloquearia
 // (OCR e PDF baixam arquivos de CDNs), até ser conferida no site publicado e passar a valer.
 
-const ENFORCED = ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join("; ");
+const ENFORCED = [
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
 
 const REPORT_ONLY = [
   "default-src 'self'",

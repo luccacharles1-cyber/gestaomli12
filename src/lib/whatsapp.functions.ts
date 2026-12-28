@@ -125,7 +125,7 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
     const { admin, gw, metaError } = await deps();
     const connection = await admin.from("whatsapp_connections").select("id,phone_number_id").eq("store_id", data.storeId).maybeSingle();
     if (!connection.data) throw new Error("WhatsApp não conectado nesta loja.");
-    const existing = await admin.from("messages").select("id,status").eq("client_token", data.clientToken).maybeSingle();
+    const existing = await admin.from("messages").select("id,status").eq("store_id", data.storeId).eq("client_token", data.clientToken).maybeSingle();
     if (existing.data) return { id: existing.data.id, duplicate: true };
     const open = conv.data.last_inbound_at && Date.now() - new Date(conv.data.last_inbound_at).getTime() < 86_400_000;
     if (!data.template && !open) throw new Error("Fora da janela de 24 horas: use um modelo aprovado pela Meta.");
@@ -147,7 +147,7 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
 
     const ins = await admin.from("messages").insert(row);
     if (ins.error) {
-      const again = await admin.from("messages").select("id").eq("client_token", data.clientToken).maybeSingle();
+      const again = await admin.from("messages").select("id").eq("store_id", data.storeId).eq("client_token", data.clientToken).maybeSingle();
       if (again.data) return { id: again.data.id, duplicate: true };
       throw new Error(ins.error.message);
     }
