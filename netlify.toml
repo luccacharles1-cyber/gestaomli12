@@ -5,3 +5,12 @@
 [build]
   command = "bun run build"
   publish = "dist"
+
+# Cabeçalhos de segurança dos arquivos estáticos. As páginas e a /api recebem os mesmos (e a CSP) em src/server.ts.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

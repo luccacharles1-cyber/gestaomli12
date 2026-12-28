@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { todayISO } from "@/lib/format";
+import { safeHref } from "@/lib/safe-url";
 
 export const Route = createFileRoute("/_authenticated/app/")({
   head: () => ({ meta: [{ title: "Início — MLI Gestão" }, { name: "description", content: "Resumo da sua loja." }, { property: "og:title", content: "Início — MLI Gestão" }, { property: "og:description", content: "Resumo da sua loja." },{property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}] }),
@@ -364,7 +365,7 @@ function Dashboard() {
                 </div>
                 {h.body && <p className="line-clamp-2 text-xs text-muted-foreground">{h.body}</p>}
               </div>
-              {h.cta_url && <Button asChild size="sm" variant="outline"><a href={h.cta_url} target="_blank" rel="noopener noreferrer">{h.cta_label || "Ver"}</a></Button>}
+              {safeHref(h.cta_url) && <Button asChild size="sm" variant="outline"><a href={safeHref(h.cta_url)} target="_blank" rel="noopener noreferrer">{h.cta_label || "Ver"}</a></Button>}
             </div>
           ))}
         </section>

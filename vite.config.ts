@@ -61,7 +61,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
       include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     },
     server: {
-      host: "::",
+      // Só o próprio computador. Para abrir pelo celular na mesma rede: DEV_HOST=0.0.0.0 no .env (expõe o servidor de desenvolvimento à rede).
+      host: loadEnv(mode, process.cwd(), "")["DEV_HOST"] || "localhost",
       port: 8080,
       // Só desenvolvimento: libera endereços externos (ex. túnel HTTPS para receber o webhook da Meta).
       // DEV_ALLOWED_HOSTS=".trycloudflare.com" ou "meu-tunel.ngrok-free.app" (separe vários por vírgula).

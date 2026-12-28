@@ -62,6 +62,7 @@ import {
   type MdmSettings,
   type MdmSubscription,
 } from "@/lib/mdm";
+import { safeHref } from "@/lib/safe-url";
 
 
 // Tabelas novas (0053) ainda fora dos tipos gerados: leitura pelo cliente com RLS, escrita só por RPC.
@@ -858,7 +859,7 @@ export function SupportButton({ settings }: { settings: MdmSettings | null }) {
     );
   return (
     <Button variant="ghost" asChild>
-      <a href={settings.support_url} target="_blank" rel="noopener noreferrer">
+      <a href={safeHref(settings.support_url)} target="_blank" rel="noopener noreferrer">
         <MessageCircle className="h-4 w-4" />
         {settings.support_label || "Falar com o suporte"}
       </a>

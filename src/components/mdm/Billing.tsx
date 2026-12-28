@@ -19,6 +19,7 @@ import { formatBRL } from "@/lib/money";
 import { useStore } from "@/lib/store-context";
 import { db, rpc } from "./shared";
 import { Panel } from "./sections";
+import { safeHref } from "@/lib/safe-url";
 
 type Env = "producao" | "sandbox";
 type Connection = { environment: Env; key_last4: string; holder: string | null; account_id: string; reminders: boolean; active: boolean; tested_at: string | null };
@@ -123,7 +124,7 @@ export function ChargeActions({ i }: { i: Installment }) {
               <Textarea id={`pay-${i.id}`} readOnly rows={card ? 2 : 4} className="break-all text-xs" value={ready} onFocus={(e) => e.target.select()} />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => copy(ready)}><Copy className="h-4 w-4" />Copiar</Button>
-                {live?.invoice_url && <Button size="sm" variant="outline" asChild><a href={live.invoice_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Abrir cobrança</a></Button>}
+                {safeHref(live?.invoice_url) && <Button size="sm" variant="outline" asChild><a href={safeHref(live?.invoice_url)} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Abrir cobrança</a></Button>}
               </div>
             </div>
           ) : (

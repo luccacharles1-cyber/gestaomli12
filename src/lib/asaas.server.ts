@@ -85,13 +85,36 @@ export async function findOrCreatePayment(call: Call, p: { reference: string; cu
 }
 
 export type AsaasEvent = { id: string; type: string; paymentId: string; value: number | null; net: number | null; billing: string | null; paidOn: string | null; creditOn: string | null; reference: string | null };
-export function parseAsaasEvent(b: unknown): AsaasEvent | null {
-  const e = b as { id?: unknown; event?: unknown; payment?: Record<string, unknown> } | null;
-  const p = e?.payment;
-  if (!e || typeof e.id !== "string" || typeof e.event !== "string" || !p || typeof p["id"] !== "string") return null;
+type PaymentFields = Omit<AsaasEvent, "id" | "type">;
+function paymentFields(p: Record<string, unknown>): PaymentFields | null {
+  if (typeof p["id"] !== "string") return null;
   const date = (...k: string[]) => (k.map((x) => p[x]).find((x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x)) as string | undefined)?.slice(0, 10) ?? null;
   const num = (k: string) => (typeof p[k] === "number" ? (p[k] as number) : null);
-  return { id: e.id, type: e.event, paymentId: p["id"], value: num("value"), net: num("netValue"),
+  return { paymentId: p["id"], value: num("value"), net: num("netValue"),
     billing: typeof p["billingType"] === "string" ? p["billingType"] : null, paidOn: date("clientPaymentDate", "confirmedDate", "paymentDate"), creditOn: date("creditDate", "estimatedCreditDate"),
     reference: typeof p["externalReference"] === "string" && /^[0-9a-f-]{36}$/i.test(p["externalReference"]) ? p["externalReference"] : null };
+}
+export function parseAsaasEvent(b: unknown): AsaasEvent | null {
+  const e = b as { id?: unknown; event?: unknown; payment?: Record<string, unknown> } | null;
+  if (!e || typeof e.id !== "string" || typeof e.event !== "string" || !e.payment) return null;
+  const f = paymentFields(e.payment);
+  return f && { id: e.id, type: e.event, ...f };
+}
+
+/** Situações do pagamento, lidas na API do Asaas, que comprovam cada aviso que mexe em dinheiro. */
+const PROOF: Record<string, string[]> = {
+  PAYMENT_RECEIVED: ["RECEIVED"],
+  PAYMENT_CONFIRMED: ["CONFIRMED", "RECEIVED"],
+  PAYMENT_REFUNDED: ["REFUNDED"],
+};
+export const needsProof = (type: string) => type in PROOF;
+/** O aviso só diz o que aconteceu; valor, forma e datas vêm da consulta ao Asaas com a chave da loja.
+ *  null = o Asaas não confirma o aviso (token vazado ou corpo forjado): nada é lançado. */
+export function confirmWithPayment(e: AsaasEvent, payment: unknown): AsaasEvent | null {
+  const p = payment as Record<string, unknown> | null;
+  if (!p || p["deleted"] === true || p["id"] !== e.paymentId) return null;
+  const ok = PROOF[e.type];
+  if (!ok || typeof p["status"] !== "string" || !ok.includes(p["status"])) return null;
+  const f = paymentFields(p);
+  return f && { ...e, ...f, reference: f.reference ?? e.reference };
 }

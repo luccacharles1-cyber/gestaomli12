@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AsaasError, asaasClient, decrypt, encrypt, ensureWebhook, findOrCreatePayment, hashToken, parseAsaasEvent, tokenMatches, type Call } from "./asaas.server";
+import { AsaasError, asaasClient, confirmWithPayment, decrypt, encrypt, ensureWebhook, findOrCreatePayment, hashToken, needsProof, parseAsaasEvent, tokenMatches, type Call } from "./asaas.server";
 
 beforeEach(() => vi.stubEnv("BILLING_ENCRYPTION_KEY", "x".repeat(40)));
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -43,5 +43,25 @@ describe("asaas", () => {
     expect(parseAsaasEvent({ id: "e", event: "PAYMENT_RECEIVED", payment: { id: "p", value: 10.5, paymentDate: "2026-12-26" } })).toEqual({ id: "e", type: "PAYMENT_RECEIVED", paymentId: "p", value: 10.5, net: null, billing: null, paidOn: "2026-12-26", creditOn: null, reference: null });
     expect(parseAsaasEvent({ id: "e", event: "PAYMENT_CONFIRMED", payment: { id: "p", value: 100, netValue: 94.51, billingType: "CREDIT_CARD", confirmedDate: "2026-12-26", estimatedCreditDate: "2027-01-27" } })).toMatchObject({ net: 94.51, billing: "CREDIT_CARD", paidOn: "2026-12-26", creditOn: "2027-01-27" });
     expect([parseAsaasEvent(null), parseAsaasEvent({ id: "e", event: "X" })]).toEqual([null, null]);
+  });
+
+  it("só lança o que a API do Asaas confirma, com o valor dela e não o do aviso", () => {
+    const forged = parseAsaasEvent({ id: "e", event: "PAYMENT_RECEIVED", payment: { id: "p", value: 999, billingType: "PIX", paymentDate: "2026-12-26" } })!;
+    expect(needsProof("PAYMENT_RECEIVED") && needsProof("PAYMENT_CONFIRMED") && needsProof("PAYMENT_REFUNDED")).toBe(true);
+    expect(needsProof("PAYMENT_DELETED")).toBe(false);
+    // pagamento ainda pendente no Asaas: aviso forjado não passa
+    expect(confirmWithPayment(forged, { id: "p", status: "PENDING", value: 50 })).toBeNull();
+    // outro pagamento, apagado ou resposta vazia: não passa
+    expect(confirmWithPayment(forged, { id: "outro", status: "RECEIVED", value: 50 })).toBeNull();
+    expect(confirmWithPayment(forged, { id: "p", status: "RECEIVED", value: 50, deleted: true })).toBeNull();
+    expect(confirmWithPayment(forged, null)).toBeNull();
+    // recebido de verdade: o valor que vale é o da API
+    expect(confirmWithPayment(forged, { id: "p", status: "RECEIVED", value: 50, netValue: 49, billingType: "PIX", paymentDate: "2026-12-27" }))
+      .toMatchObject({ id: "e", type: "PAYMENT_RECEIVED", value: 50, net: 49, paidOn: "2026-12-27" });
+    // cartão: CONFIRMED vale para o aviso de confirmação, não para o de recebimento
+    const card = { ...forged, type: "PAYMENT_CONFIRMED" };
+    expect(confirmWithPayment(card, { id: "p", status: "CONFIRMED", value: 50 })).not.toBeNull();
+    expect(confirmWithPayment(forged, { id: "p", status: "CONFIRMED", value: 50 })).toBeNull();
+    expect(confirmWithPayment({ ...forged, type: "PAYMENT_REFUNDED" }, { id: "p", status: "RECEIVED", value: 50 })).toBeNull();
   });
 });

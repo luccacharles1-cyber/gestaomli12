@@ -2,6 +2,21 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { securityHeaders } from "./lib/security-headers";
+
+function withSecurityHeaders(request: Request, response: Response): Response {
+  const add = securityHeaders(new URL(request.url).protocol === "https:");
+  let headers: Headers;
+  try {
+    for (const [k, v] of Object.entries(add)) if (!response.headers.has(k)) response.headers.set(k, v);
+    return response;
+  } catch {
+    // Cabeçalhos imutáveis (ex.: resposta de fetch repassada): copia para uma resposta nova.
+    headers = new Headers(response.headers);
+    for (const [k, v] of Object.entries(add)) if (!headers.has(k)) headers.set(k, v);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -46,16 +61,17 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    let response: Response;
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      response = await normalizeCatastrophicSsrResponse(await handler.fetch(request, env, ctx));
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
+      response = new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+    return withSecurityHeaders(request, response);
   },
 };

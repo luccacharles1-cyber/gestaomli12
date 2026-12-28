@@ -27,6 +27,7 @@ import {
   ContractsSection, DelinquencySection, Empty, GuarantorsList, InfoTip, InstallmentsSection, IntegrationsSection, Panel, SalesSection,
   SettingsSection, useMdmFinance, type MdmFinance,
 } from "./sections";
+import { safeHref } from "@/lib/safe-url";
 
 export const SECTIONS = {
   geral: "Visão geral",
@@ -381,7 +382,7 @@ function Mensalidade({ sub, payments, checkout, canConclude, onConclude }: { sub
                     <p className="text-xs text-muted-foreground">{p.due_date ? `Vencimento ${day(p.due_date)}` : `Lançada em ${day(p.created_at)}`}{p.paid_at ? ` · pago em ${day(p.paid_at)}` : ""}{p.period_end ? ` · referente até ${day(p.period_end)}` : ""}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {p.receipt_url && <a href={p.receipt_url} target="_blank" rel="noreferrer" className="text-xs text-gold hover:underline">Comprovante</a>}
+                    {safeHref(p.receipt_url) && <a href={safeHref(p.receipt_url)} target="_blank" rel="noreferrer" className="text-xs text-gold hover:underline">Comprovante</a>}
                     <Badge variant="outline" className={cn(p.status === "pago" && "border-emerald-500/50 text-emerald-600 dark:text-emerald-400", (overdue || p.status === "falhou") && "border-destructive/60 text-destructive", p.status === "pendente" && !overdue && "border-gold/60 text-gold")}>
                       {overdue ? "Vencida" : PAY_STATUS[p.status]}
                     </Badge>

@@ -96,7 +96,7 @@ Deno.serve(async () => {
   const st = await admin.from("mercado_phone_import_state").select("import_from").eq("store_id", storeId).maybeSingle();
   if (!st.data) return Response.json({ ran: false, reason: "no_state" });
   const claim = await admin.rpc("mercado_phone_import_claim", { _store_id: storeId, _min_interval: "2 minutes" });
-  if (claim.error) return Response.json({ ran: false, reason: claim.error.message }, { status: 500 });
+  if (claim.error) { console.error("mercado-phone-sync claim", claim.error.message); return Response.json({ ran: false, reason: "error" }, { status: 500 }); }
   if (!claim.data) return Response.json({ ran: false, reason: "recent" });
 
   const today = todaySP();
@@ -104,7 +104,8 @@ Deno.serve(async () => {
   const summary = { at: new Date().toISOString(), from, found: 0, existing: 0, imported: 0, problems: [] as { id: number | null; status: string; motivo: string }[], error: null as string | null };
   const finish = async () => {
     await admin.from("mercado_phone_import_state").update({ last_result: summary, updated_at: new Date().toISOString() }).eq("store_id", storeId);
-    return Response.json({ ran: true, summary });
+    // Quem chama recebe só os totais: números de venda e motivos ficam no banco (last_result), lidos pelo app com permissão.
+    return Response.json({ ran: true, found: summary.found, existing: summary.existing, imported: summary.imported, problems: summary.problems.length, error: summary.error ? true : false });
   };
   try {
     const sales = (await mpAll(key, unit, "/api/v1/sales", { include_payments: true, dataVendaInicial: from, dataVendaFinal: today, order: "id", direction: "asc" })) as Remote[];
