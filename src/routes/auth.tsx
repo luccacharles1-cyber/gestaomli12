@@ -11,6 +11,8 @@ import { emailReturnUrl, normalizeEmailCode, passwordLogin, safeAccountRedirect 
 import { useQuery } from "@tanstack/react-query";
 import { HCaptchaField, type HCaptchaHandle } from "@/components/app/HCaptchaField";
 import { captchaErrorMessage, hcaptchaSiteKey, withCaptcha } from "@/lib/hcaptcha";
+import { PasswordRules } from "@/components/app/PasswordRules";
+import { authPasswordMessage, PASSWORD_MIN, passwordError } from "@/lib/password-policy";
 
 // Site Key pública do hCaptcha (VITE_HCAPTCHA_SITE_KEY). Sem ela, o login funciona como antes, sem captcha.
 const CAPTCHA_SITE_KEY = hcaptchaSiteKey();
@@ -87,7 +89,8 @@ function AuthPage() {
 
   async function onSignup(e: FormEvent) {
     e.preventDefault();
-    if (password.length < 8) { toast.error("A senha deve ter pelo menos 8 caracteres."); return; }
+    const weak = passwordError(password);
+    if (weak) { toast.error(weak); return; }
     if (busy || captchaMissing()) return;
     sessionStorage.setItem("mli.auth.redirect", dest());
     setBusy(true);
@@ -98,7 +101,7 @@ function AuthPage() {
     });
     setBusy(false);
     const message = afterAuthCall(error);
-    if (error) { toast.error(message); return; }
+    if (error) { toast.error(authPasswordMessage(error) ?? message); return; }
     if (data.session) navigate({ href: dest() });
     else setNotice("Enviamos um link de confirmação para o seu e-mail. Confirme para entrar.");
   }
@@ -210,7 +213,7 @@ function AuthPage() {
             <TabsContent value="signup">
               <form onSubmit={onSignup} className="mt-4 space-y-4">
                 <Field label="E-mail" id="semail"><Input id="semail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-                <Field label="Senha (mín. 8 caracteres)" id="spassword"><Input id="spassword" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+                <Field label="Senha" id="spassword"><Input id="spassword" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} aria-describedby="spassword-rules" value={password} onChange={(e) => setPassword(e.target.value)} /><PasswordRules id="spassword-rules" password={password} /></Field>
                 {captcha}
                 <Button className="w-full" disabled={busy}>{busy ? "Criando…" : "Criar conta"}</Button>
               </form>
