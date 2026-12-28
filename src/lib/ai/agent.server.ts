@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { AI_SYSTEM_PROMPT } from "./prompt";
 import { AI_TOOLS, runTool, type ToolCtx } from "./tools.server";
 import type { AiConfig } from "./config.server";
+import { dbError } from "@/lib/public-error";
 
 export type StoredMessage = { role: "user" | "assistant"; content: Anthropic.Beta.BetaContentBlockParam[] };
 
@@ -129,12 +130,12 @@ export function supabaseAiStore(db: any, storeId: string): AiStore {
   return {
     async loadMessages(conversationId) {
       const r = await db.from("ai_messages").select("role, content").eq("conversation_id", conversationId).order("id");
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("agent", r.error);
       return (r.data ?? []) as StoredMessage[];
     },
     async appendMessage(conversationId, msg, usage) {
       const r = await db.from("ai_messages").insert({ conversation_id: conversationId, store_id: storeId, role: msg.role, content: msg.content, usage: usage ?? null });
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("agent", r.error);
     },
     async setState(conversationId, state, error = null) {
       await db.from("ai_conversations").update({ state, last_error: error, updated_at: new Date().toISOString() }).eq("id", conversationId);

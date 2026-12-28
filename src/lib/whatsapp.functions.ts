@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/public-error";
 
 async function requirePerm(db: any, storeId: string, perm: "attend_chats" | "owner") {
   const r = perm === "owner" ? await db.rpc("is_store_owner", { _store_id: storeId }) : await db.rpc("has_store_permission", { _store_id: storeId, _perm: perm });
@@ -63,7 +64,7 @@ export const connectWhatsapp = createServerFn({ method: "POST" }).middleware([re
       store_id: data.storeId, phone_number_id: j["id"], display_phone: j["display_phone_number"], verified_name: j["verified_name"],
       status: "conectado", mode, details: j, last_error: null, checked_at: new Date().toISOString(),
     }, { onConflict: "store_id" });
-    if (up.error) throw new Error(up.error.message);
+    if (up.error) throw dbError("whatsapp", up.error);
     // Events received before linking stay pending; process them now.
     const pend = await admin.from("whatsapp_webhook_events").select("delivery_id").is("processed_at", null).limit(50);
     for (const e of pend.data ?? []) await admin.rpc("wa_process_event", { _delivery_id: e.delivery_id });
@@ -110,7 +111,7 @@ async function buildPayload(admin: any, row: any, to: string) {
   if (row.type === "template") return { messaging_product: "whatsapp", to, type: "template", template: row.media_mime ? JSON.parse(row.media_mime) : { name: row.template_name } };
   if (row.type === "image") {
     const s = await admin.storage.from("whatsapp-media").createSignedUrl(row.media_path, 3600);
-    if (s.error) throw new Error(s.error.message);
+    if (s.error) throw dbError("whatsapp", s.error);
     return { messaging_product: "whatsapp", to, type: "image", image: { link: s.data.signedUrl, ...(row.body ? { caption: row.body } : {}) } };
   }
   return { messaging_product: "whatsapp", to, type: "text", text: { body: row.body } };
@@ -140,7 +141,7 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
       if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("Imagem acima de 5 MB.");
       const path = `${data.storeId}/${conv.data.id}/out-${id}.${data.image.mime === "image/png" ? "png" : "jpg"}`;
       const up = await admin.storage.from("whatsapp-media").upload(path, bytes, { contentType: data.image.mime });
-      if (up.error) throw new Error(up.error.message);
+      if (up.error) throw dbError("whatsapp", up.error);
       Object.assign(row, { type: "image", media_path: path, body: data.image.caption ?? null });
     } else if (data.text) Object.assign(row, { type: "text", body: data.text });
     else throw new Error("Mensagem vazia.");
@@ -149,7 +150,7 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
     if (ins.error) {
       const again = await admin.from("messages").select("id").eq("store_id", data.storeId).eq("client_token", data.clientToken).maybeSingle();
       if (again.data) return { id: again.data.id, duplicate: true };
-      throw new Error(ins.error.message);
+      throw dbError("whatsapp", ins.error);
     }
     const now = new Date().toISOString();
     await admin.from("conversations").update({ last_message_at: now, last_message_preview: String(row["body"] ?? "[imagem]").slice(0, 120), unread_count: 0 }).eq("id", conv.data.id);
@@ -171,7 +172,7 @@ export const retryMessage = createServerFn({ method: "POST" }).middleware([requi
     const allowed = data.confirmUncertain ? ["failed", "unknown"] : ["failed"];
     const claim = await admin.from("messages").update({ status: "pending", error: null, failed_at: null, wa_message_id: null })
       .eq("id", data.messageId).eq("store_id", data.storeId).eq("direction", "out").in("status", allowed).select("*").maybeSingle();
-    if (claim.error) throw new Error(claim.error.message);
+    if (claim.error) throw dbError("whatsapp", claim.error);
     if (!claim.data) throw new Error("Esta mensagem não está mais em falha (talvez já tenha sido reenviada).");
     const conv = await admin.from("conversations").select("phone").eq("id", claim.data.conversation_id).single();
     await dispatch(admin, gw, metaError, data.messageId, await buildPayload(admin, claim.data, conv.data.phone), { phoneNumberId: target.phoneNumberId });
@@ -192,6 +193,6 @@ export const mediaUrl = createServerFn({ method: "POST" }).middleware([requireSu
     }
     if (!path) throw new Error("Anexo indisponível.");
     const s = await admin.storage.from("whatsapp-media").createSignedUrl(path, 600);
-    if (s.error) throw new Error(s.error.message);
+    if (s.error) throw dbError("whatsapp", s.error);
     return { url: s.data.signedUrl as string };
   });

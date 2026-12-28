@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/public-error";
 
 /**
  * MDM — funções de servidor. A contratação passa por aqui para que a forma de pagamento (provedor ou
@@ -56,7 +57,7 @@ export const mdmSubscribe = createServerFn({ method: "POST" })
       _client_token: data.clientToken,
       _payment_mode: mode,
     });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("mdm", r.error);
     // Com um provedor integrado, aqui se criaria o checkout com a referência externa = id da assinatura.
     // O retorno do checkout nunca confirma pagamento: só o webhook validado faz isso.
     return {
@@ -99,7 +100,7 @@ export const mdmSyncDevices = createServerFn({ method: "POST" })
       _subscription_id: sub.data.id,
       _devices: n,
     });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("mdm", r.error);
     await admin
       .from("admin_audit")
       .insert({

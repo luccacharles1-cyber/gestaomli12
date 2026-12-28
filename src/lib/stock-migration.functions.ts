@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Json } from "@/integrations/supabase/types";
 import type { LocalAccessory, LocalDevice, Plan, SourceDiff, SourceItem } from "./stock-migration";
+import { dbError } from "@/lib/public-error";
 
 /**
  * Migração definitiva do estoque do Mercado Phone para Aparelhos e Acessórios (só o dono da loja ligada à
@@ -28,7 +29,7 @@ async function readAll<T>(
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     const r = await read(from, from + 999);
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("stock-migration", r.error);
     out.push(...(r.data ?? []));
     if ((r.data?.length ?? 0) < 1000) return out;
   }
@@ -99,7 +100,7 @@ export const stockMigrationState = createServerFn({ method: "POST" })
       .select("stock_query_enabled, migrated_batch_id")
       .eq("store_id", data.storeId)
       .maybeSingle();
-    if (settings.error) throw new Error(settings.error.message);
+    if (settings.error) throw dbError("stock-migration", settings.error);
     let batches: MigrationBatch[] = [];
     if (owner.data) {
       const r = await db
@@ -111,7 +112,7 @@ export const stockMigrationState = createServerFn({ method: "POST" })
         .neq("status", "substituida")
         .order("created_at", { ascending: false })
         .limit(5);
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("stock-migration", r.error);
       batches = (r.data ?? []) as unknown as MigrationBatch[];
     }
     return {
@@ -171,7 +172,7 @@ export const stockMigrationPreview = createServerFn({ method: "POST" })
       _plan: plan as unknown as Json,
       _source: source.items as unknown as Json,
     });
-    if (saved.error) throw new Error(saved.error.message);
+    if (saved.error) throw dbError("stock-migration", saved.error);
     return {
       batchId: saved.data,
       storeName: store.data?.name ?? "",
@@ -202,7 +203,7 @@ export const stockMigrationApprove = createServerFn({ method: "POST" })
       _batch_id: data.batchId,
       _decisions: data.decisions as unknown as Json,
     });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("stock-migration", r.error);
     return { ok: true };
   });
 
@@ -256,7 +257,7 @@ export const stockMigrationApply = createServerFn({ method: "POST" })
         _source_hash: hash,
         _source: source.items as unknown as Json,
       });
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("stock-migration", r.error);
       return { changed: false, result: r.data as unknown as MigrationResult };
     },
   );
@@ -267,7 +268,7 @@ export const stockMigrationConclude = createServerFn({ method: "POST" })
   .inputValidator(z.object({ storeId: z.string().uuid(), batchId: z.string().uuid() }))
   .handler(async ({ data, context }) => {
     const r = await context.supabase.rpc("stock_migration_conclude", { _batch_id: data.batchId });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("stock-migration", r.error);
     return { ok: true };
   });
 
@@ -280,6 +281,6 @@ export const stockMigrationSetStockQuery = createServerFn({ method: "POST" })
       _store_id: data.storeId,
       _enabled: data.enabled,
     });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("stock-migration", r.error);
     return { ok: true };
   });

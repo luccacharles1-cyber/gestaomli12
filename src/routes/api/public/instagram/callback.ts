@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { verifyIgState } from "@/lib/instagram";
+import { dbError } from "@/lib/public-error";
 
 /** Volta do Login do Instagram: liga a conta à loja do state assinado (gerado só para o dono) e carrega o histórico. */
 export const Route = createFileRoute("/api/public/instagram/callback")({
@@ -78,14 +79,14 @@ export const Route = createFileRoute("/api/public/instagram/callback")({
             },
             { onConflict: "store_id" },
           );
-          if (c.error) throw new Error(c.error.message);
+          if (c.error) throw dbError("instagram-callback", c.error);
           const cred = await admin
             .from("instagram_credentials")
             .upsert(
               { store_id: state.s, access_token: acc.token, updated_at: now },
               { onConflict: "store_id" },
             );
-          if (cred.error) throw new Error(cred.error.message);
+          if (cred.error) throw dbError("instagram-callback", cred.error);
           const subError = await subscribeWebhooks(acc.token);
           if (subError)
             await admin

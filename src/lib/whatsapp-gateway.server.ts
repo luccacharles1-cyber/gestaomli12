@@ -1,4 +1,5 @@
 import { DEFAULT_GRAPH_VERSION, resolveGraphPath, wabaIdsFromDebugToken, type GraphIds } from "./whatsapp-meta";
+import { dbError } from "@/lib/public-error";
 
 const MAX_MEDIA = 16 * 1024 * 1024;
 
@@ -96,9 +97,9 @@ export async function storeInboundMedia(admin: any, m: { id: string; store_id: s
   const ext = String(mime).split("/")[1]?.split(";")[0] ?? "bin";
   const path = `${m.store_id}/${m.conversation_id}/${m.id}.${ext}`;
   const up = await admin.storage.from("whatsapp-media").upload(path, new Blob(chunks as BlobPart[], { type: mime }), { contentType: mime, upsert: true });
-  if (up.error) throw up.error;
+  if (up.error) throw dbError("whatsapp-gateway", up.error);
   const upd = await admin.from("messages").update({ media_path: path, media_mime: mime, media_error: null }).eq("id", m.id);
-  if (upd.error) throw upd.error;
+  if (upd.error) throw dbError("whatsapp-gateway", upd.error);
 }
 
 /** Bounded recovery: reprocess a few pending events (least-attempted first) and missing images. */

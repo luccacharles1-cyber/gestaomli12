@@ -7,6 +7,7 @@
 import type { BuildResult, MpSalePayload } from "./mercado-phone-sales";
 import { findRemoteByMarker } from "./mercado-phone-sales";
 import type { PostSaleResult } from "./mercado-phone.server";
+import { dbError } from "@/lib/public-error";
 
 export type SyncStatus = "pendente" | "enviando" | "sincronizada" | "erro" | "incerta";
 export type SyncRow = {
@@ -80,18 +81,18 @@ export function supabaseRepo(admin: any): SyncRepo {
     async ensure(saleId, storeId) {
       await admin.from("mercado_phone_sales").upsert({ sale_id: saleId, store_id: storeId }, { onConflict: "sale_id", ignoreDuplicates: true });
       const r = await admin.from("mercado_phone_sales").select(sel).eq("sale_id", saleId).single();
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("mercado-phone-sync", r.error);
       return r.data as SyncRow;
     },
     async claim(saleId, from, staleBefore) {
       const r = await admin.rpc("mercado_phone_claim", { _sale_id: saleId, _from: from, _stale_before: staleBefore });
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("mercado-phone-sync", r.error);
       const row = Array.isArray(r.data) ? r.data[0] : r.data;
       return (row as SyncRow) ?? null;
     },
     async update(saleId, patch) {
       const r = await admin.from("mercado_phone_sales").update(patch).eq("sale_id", saleId).select(sel).single();
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError("mercado-phone-sync", r.error);
       return r.data as SyncRow;
     },
   };

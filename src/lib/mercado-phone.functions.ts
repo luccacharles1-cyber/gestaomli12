@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/public-error";
 
 /**
  * A chave do Mercado Phone cobre uma loja específica. Até existir uma tabela de conexões por loja,
@@ -104,7 +105,7 @@ export const mercadoPhoneCheckDevices = createServerFn({ method: "POST" }).middl
     if (!connected || !data.deviceIds.length) return { connected, salesEnabled: salesEnabled(), results: [], error: null as string | null };
     const { unitId } = linkedStore(data.storeId);
     const devs = await context.supabase.from("devices").select("id, model, storage, imei1, imei2").eq("store_id", data.storeId).in("id", data.deviceIds);
-    if (devs.error) throw new Error(devs.error.message);
+    if (devs.error) throw dbError("mercado-phone", devs.error);
     const stock = await inventoryAll({ unitId });
     if (!stock.complete) return { connected, salesEnabled: salesEnabled(), results: [], error: `Não foi possível conferir o estoque do Mercado Phone agora. ${stock.error ?? ""}`.trim() };
     const { checkDevices } = await import("./mercado-phone-sales");
@@ -126,7 +127,7 @@ export const mercadoPhoneSyncSale = createServerFn({ method: "POST" }).middlewar
     const imported = await db.from("mercado_phone_imports").select("remote_id").eq("sale_id", data.saleId).maybeSingle();
     if (imported.data) return { status: "sincronizada", remoteId: Number(imported.data.remote_id), lastError: "Venda importada do Mercado Phone.", simulated: false, attempts: 0 };
     const sale = await db.from("sales").select("id, store_id, status, receipt_number, created_at, total, discount, trade_in_value, client_id, clients(name, document, whatsapp)").eq("id", data.saleId).eq("store_id", data.storeId).maybeSingle();
-    if (sale.error) throw new Error(sale.error.message);
+    if (sale.error) throw dbError("mercado-phone", sale.error);
     if (!sale.data) throw new Error("Venda não encontrada nesta loja.");
     if (sale.data.status !== "concluida") throw new Error("Só vendas concluídas são enviadas ao Mercado Phone.");
     const [items, prods, pays] = await Promise.all([
@@ -134,7 +135,7 @@ export const mercadoPhoneSyncSale = createServerFn({ method: "POST" }).middlewar
       db.from("sale_product_items").select("accessory_id, name, quantity, unit_price, accessories(sku)").eq("sale_id", data.saleId),
       db.from("sale_payments").select("method, amount, installments").eq("sale_id", data.saleId),
     ]);
-    for (const q of [items, prods, pays]) if (q.error) throw new Error(q.error.message);
+    for (const q of [items, prods, pays]) if (q.error) throw dbError("mercado-phone", q.error);
 
     const [{ supabaseAdmin }, mp, sales, sync] = await Promise.all([
       import("@/integrations/supabase/client.server"), import("./mercado-phone.server"), import("./mercado-phone-sales"), import("./mercado-phone-sync.server"),
@@ -176,7 +177,7 @@ export const mercadoPhoneImportSetup = createServerFn({ method: "POST" }).middle
     linkedStore(data.storeId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const r = await (supabaseAdmin as any).from("mercado_phone_import_state").upsert({ store_id: data.storeId, import_from: data.importFrom, last_run_at: null, updated_at: new Date().toISOString() });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("mercado-phone", r.error);
     return { ok: true };
   });
 

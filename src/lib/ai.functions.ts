@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { dbError } from "@/lib/public-error";
 
 // MLI AI Admin — funções do servidor (TanStack Start → função síncrona da Netlify).
 // Autenticação: requireSupabaseAuth (JWT do usuário). Autorização: has_store_permission('use_ai') + RLS.
@@ -55,7 +56,7 @@ export const aiSend = createServerFn({ method: "POST" }).middleware([requireSupa
     let conversationId = data.conversationId;
     if (!conversationId) {
       const c = await db.from("ai_conversations").insert({ store_id: data.storeId, user_id: context.userId, title: data.text.slice(0, 80) }).select("id").single();
-      if (c.error) throw new Error(c.error.message);
+      if (c.error) throw dbError("ai", c.error);
       conversationId = c.data.id as string;
     } else {
       const c = await db.from("ai_conversations").select("state, user_id").eq("id", conversationId).eq("store_id", data.storeId).maybeSingle();
@@ -63,7 +64,7 @@ export const aiSend = createServerFn({ method: "POST" }).middleware([requireSupa
       if (c.data.state === "running") throw new Error("O agente ainda está trabalhando nesta conversa. Aguarde.");
     }
     const m = await db.from("ai_messages").insert({ conversation_id: conversationId, store_id: data.storeId, role: "user", content: [{ type: "text", text: data.text }] });
-    if (m.error) throw new Error(m.error.message);
+    if (m.error) throw dbError("ai", m.error);
     const r = await step(context as any, data.storeId, conversationId);
     return { conversationId, ...r };
   });
@@ -85,6 +86,6 @@ export const aiDecideRequest = createServerFn({ method: "POST" }).middleware([re
   .inputValidator(z.object({ requestId: z.string().uuid(), approve: z.boolean(), note: z.string().max(500).optional() }))
   .handler(async ({ data, context }) => {
     const r = await (context.supabase as any).rpc("ai_request_decide", { _id: data.requestId, _approve: data.approve, _note: data.note ?? null });
-    if (r.error) throw new Error(r.error.message);
+    if (r.error) throw dbError("ai", r.error);
     return { status: r.data as string };
   });

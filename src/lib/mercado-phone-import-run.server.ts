@@ -4,6 +4,7 @@
 // no Gestão, e o banco recusa rodadas mais próximas que `minInterval` (mercado_phone_import_claim).
 import * as mp from "./mercado-phone.server";
 import * as imp from "./mercado-phone-import";
+import { dbError } from "@/lib/public-error";
 
 export type ImportSummary = {
   found: number;
@@ -38,7 +39,7 @@ export async function runMercadoPhoneImport(opts: {
     _store_id: storeId,
     _min_interval: opts.minInterval,
   });
-  if (claim.error) throw new Error(claim.error.message);
+  if (claim.error) throw dbError("mercado-phone-import-run", claim.error);
   if (!claim.data) return { ran: false, reason: "recent", summary: null };
 
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });

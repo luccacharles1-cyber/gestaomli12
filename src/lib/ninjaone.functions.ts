@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { publicDbMessage } from "@/lib/public-error";
 
 /**
  * NinjaOne no MDM — funções de servidor, SOMENTE LEITURA.
@@ -19,7 +20,7 @@ const store = z.object({ storeId: z.string().uuid() });
 
 async function linkFor(supabase: unknown, storeId: string): Promise<Link> {
   const r = await (supabase as Rpc).rpc("mdm_ninjaone_link_get", { _store_id: storeId });
-  if (r.error) throw new UserError(r.error.message);
+  if (r.error) throw new UserError(publicDbMessage(r.error));
   return (r.data as Link) ?? null;
 }
 
@@ -87,7 +88,7 @@ export const ninjaLinkOrganization = createServerFn({ method: "POST" })
         _organization_id: org.id,
         _organization_name: org.name,
       });
-      if (r.error) throw new UserError(r.error.message);
+      if (r.error) throw new UserError(publicDbMessage(r.error));
       return { organization_id: org.id, organization_name: org.name };
     }),
   );

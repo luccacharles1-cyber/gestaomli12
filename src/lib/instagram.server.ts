@@ -1,6 +1,7 @@
 // Instagram Direct — SOMENTE SERVIDOR. Fala com a Meta (graph.instagram.com) usando o token guardado em
 // instagram_credentials (lido só com service_role). Nunca devolve o token para o navegador.
 import { IG_DEFAULT_VERSION, IG_GRAPH, IG_HISTORY_LIMIT, igErrorMessage } from "./instagram";
+import { dbError } from "@/lib/public-error";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente admin do Supabase (service role)
 type Admin = any;
@@ -222,7 +223,7 @@ export async function storeMessage(admin: Admin, m: StoreMessage) {
     _client_token: m.clientToken ?? null,
     _count_unread: m.countUnread ?? true,
   });
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) throw dbError("instagram", r.error);
   return r.data as string;
 }
 

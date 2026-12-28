@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { verifyIgState } from "@/lib/instagram";
+import { dbError } from "@/lib/public-error";
 
 /** Volta do login do Google: liga a conta Google à loja do state assinado (gerado só para o dono). */
 export const Route = createFileRoute("/api/public/google/callback")({
@@ -40,12 +41,12 @@ export const Route = createFileRoute("/api/public/google/callback")({
           const cred = await admin
             .from("google_contacts_credentials")
             .upsert({ store_id: state.s, refresh_token: acc.refreshToken, access_token: acc.accessToken, access_expires_at: acc.expiresAt, updated_at: now }, { onConflict: "store_id" });
-          if (cred.error) throw new Error(cred.error.message);
+          if (cred.error) throw dbError("google-callback", cred.error);
           const c = await admin.from("google_contacts_connections").upsert(
             { store_id: state.s, google_sub: acc.sub, google_email: acc.email, status: "conectado", status_reason: null, connected_by: state.u, connected_at: now, checked_at: now, updated_at: now },
             { onConflict: "store_id" },
           );
-          if (c.error) throw new Error(c.error.message);
+          if (c.error) throw dbError("google-callback", c.error);
           return back("ok");
         } catch (e) {
           return back("erro", e instanceof Error ? e.message : "Falha ao conectar a conta Google.");

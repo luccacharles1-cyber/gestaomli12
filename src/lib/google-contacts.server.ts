@@ -13,6 +13,7 @@ import {
   indexContacts,
   type GooglePerson,
 } from "./google-contacts";
+import { dbError } from "@/lib/public-error";
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente admin do Supabase (service role)
@@ -92,7 +93,7 @@ export async function storeAccessToken(
   creds: { clientId: string; clientSecret: string },
 ): Promise<string> {
   const c = await admin.from("google_contacts_credentials").select("refresh_token, access_token, access_expires_at").eq("store_id", storeId).maybeSingle();
-  if (c.error) throw new Error(c.error.message);
+  if (c.error) throw dbError("google-contacts", c.error);
   if (!c.data) throw new GoogleAuthError("Credencial do Google ausente. O proprietário precisa conectar a conta Google.");
   const exp = c.data.access_expires_at ? Date.parse(c.data.access_expires_at) : 0;
   if (c.data.access_token && exp - Date.now() > 120_000) return c.data.access_token as string;
