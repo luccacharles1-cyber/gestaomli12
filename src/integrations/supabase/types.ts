@@ -3566,11 +3566,17 @@ export type Database = {
           display_phone: string | null
           id: string
           last_error: string | null
+          last_event: string | null
+          last_event_at: string | null
+          last_event_details: Json | null
+          last_event_received_at: string | null
           mode: string
           phone_number_id: string
           status: string
           store_id: string
           verified_name: string | null
+          validated_at: string | null
+          validation: Json | null
         }
         Insert: {
           checked_at?: string | null
@@ -3579,11 +3585,17 @@ export type Database = {
           display_phone?: string | null
           id?: string
           last_error?: string | null
+          last_event?: string | null
+          last_event_at?: string | null
+          last_event_details?: Json | null
+          last_event_received_at?: string | null
           mode?: string
           phone_number_id: string
           status?: string
           store_id: string
           verified_name?: string | null
+          validated_at?: string | null
+          validation?: Json | null
         }
         Update: {
           checked_at?: string | null
@@ -3592,11 +3604,17 @@ export type Database = {
           display_phone?: string | null
           id?: string
           last_error?: string | null
+          last_event?: string | null
+          last_event_at?: string | null
+          last_event_details?: Json | null
+          last_event_received_at?: string | null
           mode?: string
           phone_number_id?: string
           status?: string
           store_id?: string
           verified_name?: string | null
+          validated_at?: string | null
+          validation?: Json | null
         }
         Relationships: [
           {

@@ -82,7 +82,7 @@ export function verificationChallenge(url: URL, verifyToken: string | undefined)
 export type WebhookEvent = { delivery_id: string; event: string; payload: unknown };
 
 type MetaChange = { field?: string; value?: Record<string, unknown> };
-type MetaEntry = { id?: string; changes?: MetaChange[] };
+type MetaEntry = { id?: string; time?: number | string; changes?: MetaChange[] };
 
 /**
  * Uma entrega da Meta pode trazer várias entradas e mudanças. Cada uma vira um evento
@@ -97,7 +97,8 @@ export function splitMetaWebhook(payload: unknown, bodyHash: string): WebhookEve
     (entry.changes ?? []).forEach((change, j) => {
       const field = change.field ?? "unknown";
       const value = change.value ?? {};
-      const wrap = () => ({ object: root.object, entry: [{ id: entry.id, changes: [change] }] });
+      // entry.time (hora do evento na Meta) ordena desconexões e reconexões da conta.
+      const wrap = () => ({ object: root.object, entry: [{ id: entry.id, ...(entry.time != null ? { time: entry.time } : {}), changes: [change] }] });
       const push = (kind: string, event: string) =>
         out.push({ delivery_id: `meta:${bodyHash}:${i}:${j}:${kind}`, event, payload: wrap() });
 

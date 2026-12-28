@@ -97,7 +97,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
         return ok({ hoje: { total: r.hoje.length, itens: names(r.hoje) }, atrasados: { total: r.atrasados.length, itens: names(r.atrasados) }, sem_retorno: { total: r.semRetorno.length, itens: names(r.semRetorno) }, proximos: r.futuros.length });
       }
       case "status_integracoes": {
-        const conn = await ctx.db.from("whatsapp_connections").select("display_phone, mode, last_error, updated_at").eq("store_id", ctx.storeId).maybeSingle();
+        const conn = await ctx.db.from("whatsapp_connections").select("display_phone, mode, status, last_error, validated_at, last_event, last_event_at").eq("store_id", ctx.storeId).maybeSingle();
         let lastInbound: string | null = null;
         if (ctx.perms.attendChats) {
           const c = await ctx.db.from("conversations").select("last_inbound_at").eq("store_id", ctx.storeId).eq("channel", "whatsapp").order("last_inbound_at", { ascending: false, nullsFirst: false }).limit(1);
@@ -107,7 +107,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
           ? await ctx.db.from("messages").select("error, created_at").eq("store_id", ctx.storeId).eq("direction", "out").eq("status", "failed").order("created_at", { ascending: false }).limit(1)
           : { data: [] };
         return ok({
-          whatsapp: conn.data ? { conectado: true, numero: conn.data.display_phone, modo: conn.data.mode, ultimo_erro_conexao: conn.data.last_error ?? null, ultima_mensagem_recebida: lastInbound, ultimo_envio_com_falha: sendFail.data?.[0] ?? null } : { conectado: false },
+          whatsapp: conn.data ? { vinculado: true, envios_liberados: conn.data.status === "conectado", estado: conn.data.status, numero: conn.data.display_phone, modo: conn.data.mode, ultima_verificacao_confirmada: conn.data.validated_at ?? null, ultimo_erro_verificacao: conn.data.last_error ?? null, ultimo_aviso_meta: conn.data.last_event ? { evento: conn.data.last_event, em: conn.data.last_event_at } : null, ultima_mensagem_recebida: lastInbound, ultimo_envio_com_falha: sendFail.data?.[0] ?? null } : { vinculado: false },
           mercado_phone: { conectado: ctx.integrations.mercadoPhoneConnected, envio_de_vendas_ativo: ctx.integrations.mercadoPhoneSalesEnabled },
           observacao: ctx.perms.attendChats ? undefined : "Sem permissão de atendimento: detalhes de mensagens omitidos.",
         });

@@ -92,4 +92,17 @@ describe("whatsapp: mesma pessoa com ou sem o nono dígito", () => {
     expect(phoneKey("+1 415 555 0100")).toBe("551455550100");
     expect(phoneKey("123")).toBeNull();
   });
+  it("guarda a hora do evento da Meta (entry.time) para ordenar desconexão e reconexão", () => {
+    const body = {
+      object: "whatsapp_business_account",
+      entry: [{ id: "waba1", time: 1768477204, changes: [{ field: "account_update", value: { event: "ACCOUNT_RECONNECTED" } }] }],
+    };
+    const [e] = splitMetaWebhook(body, "h");
+    expect(e).toMatchObject({ event: "whatsapp.account_update" });
+    const first = (p: unknown) => (p as { entry: Array<Record<string, unknown>> }).entry[0];
+    expect(first(e!.payload)).toMatchObject({ id: "waba1", time: 1768477204 });
+    const noTime = { ...body, entry: [{ ...body.entry[0]!, time: undefined }] };
+    const [semHora] = splitMetaWebhook(noTime, "h");
+    expect(first(semHora!.payload)).not.toHaveProperty("time");
+  });
 });

@@ -53,7 +53,7 @@ function Settings() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Configurações" />
-      <Tabs defaultValue={typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aba") === "fiscal" ? "fiscal" : typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("instagram") || new URLSearchParams(window.location.search).has("google")) ? "integracoes" : "loja"}>
+      <Tabs defaultValue={typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aba") === "fiscal" ? "fiscal" : typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("instagram") || new URLSearchParams(window.location.search).has("google") || new URLSearchParams(window.location.search).get("aba") === "integracoes") ? "integracoes" : "loja"}>
         <TabsList><TabsTrigger value="loja">Loja</TabsTrigger><TabsTrigger value="equipe">Equipe</TabsTrigger><TabsTrigger value="integracoes">Integrações</TabsTrigger><TabsTrigger value="fiscal">Fiscal</TabsTrigger></TabsList>
         <TabsContent value="loja" className="mt-4">{member.role === "owner" ? <StoreForm /> : <p className="text-sm text-muted-foreground">Somente o proprietário altera os dados da loja.</p>}</TabsContent>
         <TabsContent value="equipe" className="mt-4"><Team /></TabsContent>

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dbError } from "@/lib/public-error";
-import { buildPayload, deps, dispatch, storeTarget } from "./whatsapp-send.server";
+import { assertCanSend, buildPayload, deps, dispatch, storeTarget } from "./whatsapp-send.server";
 
 async function requirePerm(db: any, storeId: string, perm: "attend_chats" | "owner") {
   const r = perm === "owner" ? await db.rpc("is_store_owner", { _store_id: storeId }) : await db.rpc("has_store_permission", { _store_id: storeId, _perm: perm });
@@ -29,34 +29,13 @@ export const whatsappDiagnostics = createServerFn({ method: "POST" }).middleware
     };
   });
 
-/** Dono vincula a esta loja um número que o token alcança (ou atualiza o estado do já vinculado). */
+/** Verifica, vincula ou reconecta o número da loja (só o dono). Ver verifyStoreConnection. */
 export const connectWhatsapp = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ storeId: z.string().uuid(), phoneNumberId: z.string().regex(/^\d{5,25}$/).optional() }))
   .handler(async ({ data, context }) => {
     await requirePerm(context.supabase, data.storeId, "owner");
-    const { admin, gw, metaError, inspectToken } = await deps();
-    const current = await admin.from("whatsapp_connections").select("phone_number_id").eq("store_id", data.storeId).maybeSingle();
-    const pnid = data.phoneNumberId ?? current.data?.phone_number_id ?? process.env["WHATSAPP_PHONE_NUMBER_ID"];
-    if (!pnid) throw new Error("Escolha o número do WhatsApp que será usado nesta loja.");
-    // Só números que o token realmente alcança; a conta (WABA) vem da própria Meta.
-    const report = await inspectToken();
-    const owner = report.accounts.find((a) => a.numbers.some((n) => n.id === pnid));
-    if (!owner) throw new Error("O token configurado não tem acesso a este número. Confira os ativos do usuário do sistema na Meta.");
-    const r = await gw("/phone_number?fields=display_phone_number,verified_name,quality_rating,is_on_biz_app,platform_type,code_verification_status,name_status,account_mode", {}, { phoneNumberId: pnid });
-    if (!r.ok || !r.json?.["id"]) throw new Error(`Não foi possível ler o número: ${metaError(r)}`);
-    const j: Record<string, any> = { ...r.json, business_account_id: owner.wabaId, app_subscribed: owner.appSubscribed };
-    const taken = await admin.from("whatsapp_connections").select("store_id").eq("phone_number_id", j["id"]).maybeSingle();
-    if (taken.data && taken.data.store_id !== data.storeId) throw new Error("Este número já está vinculado a outra loja.");
-    const mode = j["account_mode"] === "LIVE" ? "producao" : "teste";
-    const up = await admin.from("whatsapp_connections").upsert({
-      store_id: data.storeId, phone_number_id: j["id"], display_phone: j["display_phone_number"], verified_name: j["verified_name"],
-      status: "conectado", mode, details: j, last_error: null, checked_at: new Date().toISOString(),
-    }, { onConflict: "store_id" });
-    if (up.error) throw dbError("whatsapp", up.error);
-    // Events received before linking stay pending; process them now.
-    const pend = await admin.from("whatsapp_webhook_events").select("delivery_id").is("processed_at", null).limit(50);
-    for (const e of pend.data ?? []) await admin.rpc("wa_process_event", { _delivery_id: e.delivery_id });
-    return { ok: true };
+    const [{ verifyStoreConnection }, d] = await Promise.all([import("./whatsapp-connection.server"), deps()]);
+    return verifyStoreConnection(d, data);
   });
 
 export const listTemplates = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -87,10 +66,12 @@ export const sendMessage = createServerFn({ method: "POST" }).middleware([requir
     const conv = await context.supabase.from("conversations").select("id,store_id,phone,last_inbound_at").eq("id", data.conversationId).eq("store_id", data.storeId).eq("channel", "whatsapp").maybeSingle();
     if (conv.error || !conv.data) throw new Error("Conversa não encontrada nesta loja.");
     const { admin, gw, metaError } = await deps();
-    const connection = await admin.from("whatsapp_connections").select("id,phone_number_id").eq("store_id", data.storeId).maybeSingle();
+    const connection = await admin.from("whatsapp_connections").select("id,phone_number_id,status").eq("store_id", data.storeId).maybeSingle();
     if (!connection.data) throw new Error("WhatsApp não conectado nesta loja.");
     const existing = await admin.from("messages").select("id,status").eq("store_id", data.storeId).eq("client_token", data.clientToken).maybeSingle();
     if (existing.data) return { id: existing.data.id, duplicate: true };
+    // Conexão com problema: nada é gravado nem enviado (o texto continua na tela para enviar depois).
+    assertCanSend(connection.data.status);
     const open = conv.data.last_inbound_at && Date.now() - new Date(conv.data.last_inbound_at).getTime() < 86_400_000;
     if (!data.template && !open) throw new Error("Fora da janela de 24 horas: use um modelo aprovado pela Meta.");
 
@@ -131,7 +112,8 @@ export const retryMessage = createServerFn({ method: "POST" }).middleware([requi
     const visible = await context.supabase.from("messages").select("id").eq("id", data.messageId).eq("store_id", data.storeId).maybeSingle();
     if (!visible.data) throw new Error("Mensagem não encontrada.");
     const { admin, gw, metaError } = await deps();
-    const { target } = await storeTarget(admin, data.storeId);
+    const { connection, target } = await storeTarget(admin, data.storeId);
+    assertCanSend(connection.status);
     const allowed = data.confirmUncertain ? ["failed", "unknown"] : ["failed"];
     const claim = await admin.from("messages").update({ status: "pending", error: null, failed_at: null, wa_message_id: null })
       .eq("id", data.messageId).eq("store_id", data.storeId).eq("direction", "out").in("status", allowed).select("*").maybeSingle();

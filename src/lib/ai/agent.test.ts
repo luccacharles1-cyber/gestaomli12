@@ -109,7 +109,7 @@ describe("ferramentas", () => {
   it("sem permissão de atendimento, status_integracoes omite mensagens", async () => {
     const out = await runTool("status_integracoes", {}, ctx(fakeDb({ whatsapp_connections: [{ display_phone: "+55 31 9208-4578", mode: "producao", last_error: null }] })));
     const j = JSON.parse(out.content);
-    expect(j.whatsapp).toMatchObject({ conectado: true, ultima_mensagem_recebida: null });
+    expect(j.whatsapp).toMatchObject({ vinculado: true, ultima_mensagem_recebida: null });
     expect(j.observacao).toMatch(/Sem permissão/);
   });
 });

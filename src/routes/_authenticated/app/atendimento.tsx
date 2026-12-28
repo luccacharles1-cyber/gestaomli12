@@ -19,6 +19,7 @@ import { InstagramInbox } from "@/components/app/InstagramInbox";
 import { matchesSearch, queueItems, type PendingRow } from "@/lib/lead-queue";
 import { inQueue, queuesFor, type QueueKey } from "@/lib/team-access";
 import { STAGE_LABEL, type Stage } from "@/lib/crm";
+import { ATTENTION_MESSAGE, canSend } from "@/lib/whatsapp-health";
 import { LeadActions, ResponsibleControl, memberLabel, useTeam } from "@/components/app/AttendanceLead";
 
 export const Route = createFileRoute("/_authenticated/app/atendimento")({
@@ -41,7 +42,7 @@ function Atendimento() {
   const [sel, setSel] = useState<string | null>(conversa ?? null);
   useEffect(() => { if (conversa) setSel(conversa); }, [conversa]);
   const convKey = ["conversations", store.id];
-  const { data: conn } = useQuery({ queryKey: ["wa-conn", store.id], queryFn: async () => (await supabase.from("whatsapp_connections").select("display_phone,mode,last_error").eq("store_id", store.id).maybeSingle()).data });
+  const { data: conn } = useQuery({ queryKey: ["wa-conn", store.id], queryFn: async () => (await supabase.from("whatsapp_connections").select("display_phone,mode,status").eq("store_id", store.id).maybeSingle()).data });
   // Vendedor começa em "Meus leads"; a gestão, em "Todas". Abrindo pelo alerta, a conversa aparece mesmo fora da fila.
   const [filtro, setFiltro] = useState<QueueKey>(perms.attendanceOnly ? "meus" : "todas");
   // Fila "Sem resposta": mesma regra do alerta do Pushcut (lead_pending_conversations). Fica sob convKey,
@@ -95,7 +96,8 @@ function Atendimento() {
       <TabsContent value="instagram"><InstagramInbox /></TabsContent>
       <TabsContent value="whatsapp">
       {!conn ? <p className="mb-3 rounded-lg border p-3 text-sm">WhatsApp ainda não conectado nesta loja. {perms.manageTeam && <Link to="/app/configuracoes" className="underline">Conectar em Configurações → Integrações</Link>}</p>
-        : <p className="mb-3 text-xs text-muted-foreground">WhatsApp {conn.display_phone} · {conn.mode === "producao" ? "uso real" : "ambiente de teste"}{conn.last_error && <span className="text-destructive"> · {conn.last_error}</span>}</p>}
+        : <p className="mb-3 text-xs text-muted-foreground">WhatsApp {conn.display_phone} · {conn.mode === "producao" ? "uso real" : "ambiente de teste"}</p>}
+      {conn && !canSend(conn.status) && <p role="alert" className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">{ATTENTION_MESSAGE} {perms.manageTeam && <a href="/app/configuracoes?aba=integracoes" className="underline">Ver em Configurações → Integrações</a>}</p>}
       <div className="grid gap-3 md:grid-cols-[320px_1fr]">
         <div className={`rounded-xl border bg-card ${current ? "hidden md:block" : ""}`}>
           <div className="relative border-b p-2"><Search className="absolute left-4 top-4 h-4 w-4 text-muted-foreground" /><Input className="pl-8" placeholder="Buscar nome ou número" value={q} onChange={(e) => setQ(e.target.value)} /></div>

@@ -2,6 +2,7 @@
 // (whatsapp.functions.ts) e pelo envio da nota fiscal: mesma conexão da loja, mesma tabela messages e os mesmos
 // estados (pending → accepted → sent/delivered/read | failed | unknown, recalculados por wa_apply_statuses).
 import { dbError } from "@/lib/public-error";
+import { ATTENTION_MESSAGE, canSend } from "./whatsapp-health";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export async function deps() {
@@ -16,7 +17,7 @@ export async function deps() {
 export async function storeTarget(admin: any, storeId: string) {
   const c = await admin
     .from("whatsapp_connections")
-    .select("id,phone_number_id,details")
+    .select("id,phone_number_id,details,status")
     .eq("store_id", storeId)
     .maybeSingle();
   if (!c.data) throw new Error("WhatsApp não conectado nesta loja.");
@@ -28,6 +29,11 @@ export async function storeTarget(admin: any, storeId: string) {
       businessAccountId: typeof waba === "string" ? waba : undefined,
     },
   };
+}
+
+/** Envios só com a conexão validada; desconectada, restrita ou aguardando verificação, nada sai. */
+export function assertCanSend(status: string | null | undefined) {
+  if (!canSend(status)) throw new Error(ATTENTION_MESSAGE);
 }
 
 export async function dispatch(
@@ -100,7 +106,7 @@ export async function sendWhatsappToPhone(a: {
   userId: string | null;
 }): Promise<{ messageId: string; status: string }> {
   const { admin, gw, metaError } = await deps();
-  const { target } = await storeTarget(admin, a.storeId);
+  const { connection, target } = await storeTarget(admin, a.storeId);
   const existing = await admin
     .from("messages")
     .select("id,status")
@@ -108,6 +114,7 @@ export async function sendWhatsappToPhone(a: {
     .eq("client_token", a.clientToken)
     .maybeSingle();
   if (existing.data) return { messageId: existing.data.id, status: existing.data.status };
+  assertCanSend(connection.status);
   const convId = await admin.rpc("wa_conversation_for", {
     _store: a.storeId,
     _phone: a.phone,
