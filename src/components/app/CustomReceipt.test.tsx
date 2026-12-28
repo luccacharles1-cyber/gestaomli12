@@ -19,6 +19,17 @@ const state = vi.hoisted(() => ({
   tab: { location: { href: "" }, close: () => {}, opener: null },
 }));
 
+// No Node o jsPDF grava o arquivo no disco ao "baixar"; o teste não deve deixar PDF na pasta.
+vi.mock("jspdf", async (load) => {
+  const real = await load<typeof import("jspdf")>();
+  class NoDisk extends real.jsPDF {
+    constructor(...args: ConstructorParameters<typeof real.jsPDF>) {
+      super(...args);
+      this.save = (() => this) as unknown as import("jspdf").jsPDF["save"];
+    }
+  }
+  return { ...real, jsPDF: NoDisk, default: NoDisk };
+});
 vi.mock("@/lib/store-context", () => {
   const store = () => ({
     id: "loja-b",
