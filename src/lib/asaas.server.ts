@@ -1,32 +1,18 @@
 // Asaas (SOMENTE SERVIDOR). A chave da loja é cifrada com BILLING_ENCRYPTION_KEY (AES-256-GCM) e nunca volta ao navegador.
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { secretBox } from "./secret-box.server";
 
 export type AsaasEnv = "producao" | "sandbox";
 const BASE: Record<AsaasEnv, string> = { producao: "https://api.asaas.com/v3", sandbox: "https://api-sandbox.asaas.com/v3" };
 
-function secretKey(): Buffer {
-  const s = process.env["BILLING_ENCRYPTION_KEY"]?.trim() ?? "";
-  if (s.length < 32) throw new Error("A cobrança por Pix ainda não foi configurada no servidor (BILLING_ENCRYPTION_KEY, com 32 caracteres ou mais).");
-  return createHash("sha256").update(s).digest();
-}
+const box = secretBox(
+  "BILLING_ENCRYPTION_KEY",
+  "A cobrança por Pix ainda não foi configurada no servidor (BILLING_ENCRYPTION_KEY, com 32 caracteres ou mais).",
+  "Não foi possível abrir a chave do Asaas. Conecte de novo.",
+);
 /** A loja entra como dado autenticado: uma chave copiada para outra loja não abre. */
-export function encrypt(text: string, storeId: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", secretKey(), iv).setAAD(Buffer.from(storeId));
-  const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  return ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), body.toString("base64")].join(".");
-}
-export function decrypt(enc: string, storeId: string): string {
-  const [v, iv, tag, body] = enc.split(".");
-  if (v !== "v1" || !iv || !tag || !body) throw new Error("Chave do Asaas ilegível. Conecte de novo.");
-  try {
-    const d = createDecipheriv("aes-256-gcm", secretKey(), Buffer.from(iv, "base64")).setAAD(Buffer.from(storeId)).setAuthTag(Buffer.from(tag, "base64"));
-    return Buffer.concat([d.update(Buffer.from(body, "base64")), d.final()]).toString("utf8");
-  } catch (e) {
-    if (e instanceof Error && e.message.includes("BILLING_ENCRYPTION_KEY")) throw e;
-    throw new Error("Não foi possível abrir a chave do Asaas. Conecte de novo.");
-  }
-}
+export const encrypt = (text: string, storeId: string) => box.encrypt(text, storeId);
+export const decrypt = (enc: string, storeId: string) => box.decrypt(enc, storeId);
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const newToken = () => randomBytes(32).toString("hex");
 export function tokenMatches(token: string | null, hash: string): boolean {

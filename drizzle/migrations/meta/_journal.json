@@ -456,6 +456,13 @@
       "when": 1799300000000,
       "tag": "0066_seguranca_notas_mdm_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0067_nfce",
+      "breakpoints": true
     }
   ]
 }

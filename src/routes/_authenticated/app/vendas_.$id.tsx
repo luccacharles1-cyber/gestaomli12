@@ -1,5 +1,6 @@
 import { SaleDocuments } from "@/components/app/SaleDocuments";
 import { MercadoPhoneSaleStatus } from "@/components/app/MercadoPhoneSaleStatus";
+import { FiscalSection } from "@/components/app/FiscalSection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -277,6 +278,7 @@ function VendaPage() {
       </div>
 
       <div className="mt-6 print:hidden"><MercadoPhoneSaleStatus saleId={id} saleStatus={s.status} /></div>
+      <div className="mt-6"><FiscalSection saleId={id} saleStatus={s.status} /></div>
       <div className="mt-6"><SaleDocuments saleId={id} /></div>
 
       <ReceiptDialog open={receiptOpen} onClose={() => setReceiptOpen(false)} saleId={id} balanceCents={toCents(s.balance)} accounts={data.accounts} onSaved={refresh} />

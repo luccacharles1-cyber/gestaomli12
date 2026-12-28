@@ -2,24 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dbError } from "@/lib/public-error";
+import { buildPayload, deps, dispatch, storeTarget } from "./whatsapp-send.server";
 
 async function requirePerm(db: any, storeId: string, perm: "attend_chats" | "owner") {
   const r = perm === "owner" ? await db.rpc("is_store_owner", { _store_id: storeId }) : await db.rpc("has_store_permission", { _store_id: storeId, _perm: perm });
   if (r.error || !r.data) throw new Error(perm === "owner" ? "Somente o proprietário gerencia a integração." : "Sem permissão para atender conversas.");
 }
-async function deps() {
-  const [{ supabaseAdmin }, g] = await Promise.all([import("@/integrations/supabase/client.server"), import("./whatsapp-gateway.server")]);
-  return { admin: supabaseAdmin as any, ...g };
-}
-
-/** Conexão da loja: número e conta da Meta usados em envios e modelos. */
-async function storeTarget(admin: any, storeId: string) {
-  const c = await admin.from("whatsapp_connections").select("id,phone_number_id,details").eq("store_id", storeId).maybeSingle();
-  if (!c.data) throw new Error("WhatsApp não conectado nesta loja.");
-  const waba = (c.data.details as Record<string, unknown> | null)?.["business_account_id"];
-  return { connection: c.data, target: { phoneNumberId: String(c.data.phone_number_id), businessAccountId: typeof waba === "string" ? waba : undefined } };
-}
-
 /** Dono vê o que o token alcança: contas, números (e se já estão em alguma loja) e assinatura do app. Nunca expõe o token. */
 export const whatsappDiagnostics = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ storeId: z.string().uuid() }))
@@ -91,31 +79,6 @@ const sendSchema = z.object({
   image: z.object({ base64: z.string().max(7_000_000), mime: z.enum(["image/jpeg", "image/png"]), caption: z.string().max(1024).optional() }).optional(),
   template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(1000)).max(20) }).optional(),
 });
-
-async function dispatch(admin: any, gw: any, metaError: any, msgId: string, payload: Record<string, unknown>, target: { phoneNumberId: string }) {
-  let r;
-  // Sempre pelo número vinculado à loja da mensagem.
-  try { r = await gw("/messages", { method: "POST", body: JSON.stringify(payload) }, target); }
-  catch (e) {
-    // Network failure: Meta may or may not have accepted it; never resend silently.
-    await admin.from("messages").update({ status: "unknown", error: `Sem resposta da Meta: ${(e as Error).message}` }).eq("id", msgId);
-    return;
-  }
-  if (!r.ok) { await admin.from("messages").update({ status: "failed", error: metaError(r), failed_at: new Date().toISOString() }).eq("id", msgId); return; }
-  const waId = r.json?.["messages"]?.[0]?.id;
-  await admin.from("messages").update({ status: "accepted", wa_message_id: waId, error: null }).eq("id", msgId);
-  if (waId) await admin.rpc("wa_apply_statuses", { _wa_id: waId });
-}
-
-async function buildPayload(admin: any, row: any, to: string) {
-  if (row.type === "template") return { messaging_product: "whatsapp", to, type: "template", template: row.media_mime ? JSON.parse(row.media_mime) : { name: row.template_name } };
-  if (row.type === "image") {
-    const s = await admin.storage.from("whatsapp-media").createSignedUrl(row.media_path, 3600);
-    if (s.error) throw dbError("whatsapp", s.error);
-    return { messaging_product: "whatsapp", to, type: "image", image: { link: s.data.signedUrl, ...(row.body ? { caption: row.body } : {}) } };
-  }
-  return { messaging_product: "whatsapp", to, type: "text", text: { body: row.body } };
-}
 
 export const sendMessage = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(sendSchema)

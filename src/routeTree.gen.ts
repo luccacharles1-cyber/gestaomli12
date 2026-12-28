@@ -28,6 +28,7 @@ import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
 import { Route as AuthenticatedAppMdmRouteImport } from './routes/_authenticated/app/mdm'
 import { Route as AuthenticatedAppMinhasVendasRouteImport } from './routes/_authenticated/app/minhas-vendas'
+import { Route as AuthenticatedAppNotasFiscaisRouteImport } from './routes/_authenticated/app/notas-fiscais'
 import { Route as AuthenticatedAppRelatoriosRouteImport } from './routes/_authenticated/app/relatorios'
 import { Route as AuthenticatedAppReservasRouteImport } from './routes/_authenticated/app/reservas'
 import { Route as AuthenticatedAppVendasRouteImport } from './routes/_authenticated/app/vendas'
@@ -42,10 +43,12 @@ import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAppVendasImportarPdfRouteImport } from './routes/_authenticated/app/vendas_.importar-pdf'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicAsaasWebhookRouteImport } from './routes/api/public/asaas/webhook'
+import { Route as ApiPublicFiscalWebhookRouteImport } from './routes/api/public/fiscal/webhook'
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
 import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
 import { Route as ApiPublicMdmPaymentWebhookRouteImport } from './routes/api/public/mdm/payment-webhook'
+import { Route as ApiPublicNfceTokenRouteImport } from './routes/api/public/nfce/$token'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
 import { Route as AuthenticatedAppFinanceiroCrediarioIdRouteImport } from './routes/_authenticated/app/financeiro_.crediario.$id'
 import { Route as AuthenticatedAppVendasHistoricoIdRouteImport } from './routes/_authenticated/app/vendas_.historico.$id'
@@ -152,6 +155,12 @@ const AuthenticatedAppMinhasVendasRoute =
     path: '/minhas-vendas',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppNotasFiscaisRoute =
+  AuthenticatedAppNotasFiscaisRouteImport.update({
+    id: '/notas-fiscais',
+    path: '/notas-fiscais',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppRelatoriosRoute =
   AuthenticatedAppRelatoriosRouteImport.update({
     id: '/relatorios',
@@ -234,6 +243,11 @@ const ApiPublicAsaasWebhookRoute = ApiPublicAsaasWebhookRouteImport.update({
   path: '/api/public/asaas/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicFiscalWebhookRoute = ApiPublicFiscalWebhookRouteImport.update({
+  id: '/api/public/fiscal/webhook',
+  path: '/api/public/fiscal/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGoogleCallbackRoute = ApiPublicGoogleCallbackRouteImport.update({
   id: '/api/public/google/callback',
   path: '/api/public/google/callback',
@@ -257,6 +271,11 @@ const ApiPublicMdmPaymentWebhookRoute =
     path: '/api/public/mdm/payment-webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicNfceTokenRoute = ApiPublicNfceTokenRouteImport.update({
+  id: '/api/public/nfce/$token',
+  path: '/api/public/nfce/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWhatsappWebhookRoute =
   ApiPublicWhatsappWebhookRouteImport.update({
     id: '/api/public/whatsapp/webhook',
@@ -294,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/mdm': typeof AuthenticatedAppMdmRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -308,10 +328,12 @@ export interface FileRoutesByFullPath {
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
+  '/api/public/fiscal/webhook': typeof ApiPublicFiscalWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
+  '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -334,6 +356,7 @@ export interface FileRoutesByTo {
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/app/mdm': typeof AuthenticatedAppMdmRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
   '/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/app/reservas': typeof AuthenticatedAppReservasRoute
   '/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -348,10 +371,12 @@ export interface FileRoutesByTo {
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
+  '/api/public/fiscal/webhook': typeof ApiPublicFiscalWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
+  '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -377,6 +402,7 @@ export interface FileRoutesById {
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
   '/_authenticated/app/mdm': typeof AuthenticatedAppMdmRoute
   '/_authenticated/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
+  '/_authenticated/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
   '/_authenticated/app/relatorios': typeof AuthenticatedAppRelatoriosRoute
   '/_authenticated/app/reservas': typeof AuthenticatedAppReservasRoute
   '/_authenticated/app/vendas': typeof AuthenticatedAppVendasRoute
@@ -391,10 +417,12 @@ export interface FileRoutesById {
   '/_authenticated/app/vendas_/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
+  '/api/public/fiscal/webhook': typeof ApiPublicFiscalWebhookRoute
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
+  '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/_authenticated/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/_authenticated/app/financeiro_/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -420,6 +448,7 @@ export interface FileRouteTypes {
     | '/app/fornecedores'
     | '/app/mdm'
     | '/app/minhas-vendas'
+    | '/app/notas-fiscais'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -434,10 +463,12 @@ export interface FileRouteTypes {
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/asaas/webhook'
+    | '/api/public/fiscal/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
+    | '/api/public/nfce/$token'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque/'
     | '/app/financeiro/crediario/$id'
@@ -460,6 +491,7 @@ export interface FileRouteTypes {
     | '/app/fornecedores'
     | '/app/mdm'
     | '/app/minhas-vendas'
+    | '/app/notas-fiscais'
     | '/app/relatorios'
     | '/app/reservas'
     | '/app/vendas'
@@ -474,10 +506,12 @@ export interface FileRouteTypes {
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/asaas/webhook'
+    | '/api/public/fiscal/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
+    | '/api/public/nfce/$token'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque'
     | '/app/financeiro/crediario/$id'
@@ -502,6 +536,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/fornecedores'
     | '/_authenticated/app/mdm'
     | '/_authenticated/app/minhas-vendas'
+    | '/_authenticated/app/notas-fiscais'
     | '/_authenticated/app/relatorios'
     | '/_authenticated/app/reservas'
     | '/_authenticated/app/vendas'
@@ -516,10 +551,12 @@ export interface FileRouteTypes {
     | '/_authenticated/app/vendas_/importar-pdf'
     | '/_authenticated/app/vendas_/nova'
     | '/api/public/asaas/webhook'
+    | '/api/public/fiscal/webhook'
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
+    | '/api/public/nfce/$token'
     | '/api/public/whatsapp/webhook'
     | '/_authenticated/app/estoque/'
     | '/_authenticated/app/financeiro_/crediario/$id'
@@ -534,10 +571,12 @@ export interface RootRouteChildren {
   ConviteTokenRoute: typeof ConviteTokenRoute
   PTokenRoute: typeof PTokenRoute
   ApiPublicAsaasWebhookRoute: typeof ApiPublicAsaasWebhookRoute
+  ApiPublicFiscalWebhookRoute: typeof ApiPublicFiscalWebhookRoute
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
   ApiPublicInstagramCallbackRoute: typeof ApiPublicInstagramCallbackRoute
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
   ApiPublicMdmPaymentWebhookRoute: typeof ApiPublicMdmPaymentWebhookRoute
+  ApiPublicNfceTokenRoute: typeof ApiPublicNfceTokenRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
 }
 
@@ -676,6 +715,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppMinhasVendasRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/notas-fiscais': {
+      id: '/_authenticated/app/notas-fiscais'
+      path: '/notas-fiscais'
+      fullPath: '/app/notas-fiscais'
+      preLoaderRoute: typeof AuthenticatedAppNotasFiscaisRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/relatorios': {
       id: '/_authenticated/app/relatorios'
       path: '/relatorios'
@@ -774,6 +820,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAsaasWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fiscal/webhook': {
+      id: '/api/public/fiscal/webhook'
+      path: '/api/public/fiscal/webhook'
+      fullPath: '/api/public/fiscal/webhook'
+      preLoaderRoute: typeof ApiPublicFiscalWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/google/callback': {
       id: '/api/public/google/callback'
       path: '/api/public/google/callback'
@@ -800,6 +853,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/mdm/payment-webhook'
       fullPath: '/api/public/mdm/payment-webhook'
       preLoaderRoute: typeof ApiPublicMdmPaymentWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/nfce/$token': {
+      id: '/api/public/nfce/$token'
+      path: '/api/public/nfce/$token'
+      fullPath: '/api/public/nfce/$token'
+      preLoaderRoute: typeof ApiPublicNfceTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/whatsapp/webhook': {
@@ -837,6 +897,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
   AuthenticatedAppMdmRoute: typeof AuthenticatedAppMdmRoute
   AuthenticatedAppMinhasVendasRoute: typeof AuthenticatedAppMinhasVendasRoute
+  AuthenticatedAppNotasFiscaisRoute: typeof AuthenticatedAppNotasFiscaisRoute
   AuthenticatedAppRelatoriosRoute: typeof AuthenticatedAppRelatoriosRoute
   AuthenticatedAppReservasRoute: typeof AuthenticatedAppReservasRoute
   AuthenticatedAppVendasRoute: typeof AuthenticatedAppVendasRoute
@@ -866,6 +927,7 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
   AuthenticatedAppMdmRoute: AuthenticatedAppMdmRoute,
   AuthenticatedAppMinhasVendasRoute: AuthenticatedAppMinhasVendasRoute,
+  AuthenticatedAppNotasFiscaisRoute: AuthenticatedAppNotasFiscaisRoute,
   AuthenticatedAppRelatoriosRoute: AuthenticatedAppRelatoriosRoute,
   AuthenticatedAppReservasRoute: AuthenticatedAppReservasRoute,
   AuthenticatedAppVendasRoute: AuthenticatedAppVendasRoute,
@@ -914,10 +976,12 @@ const rootRouteChildren: RootRouteChildren = {
   ConviteTokenRoute: ConviteTokenRoute,
   PTokenRoute: PTokenRoute,
   ApiPublicAsaasWebhookRoute: ApiPublicAsaasWebhookRoute,
+  ApiPublicFiscalWebhookRoute: ApiPublicFiscalWebhookRoute,
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
   ApiPublicInstagramCallbackRoute: ApiPublicInstagramCallbackRoute,
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
   ApiPublicMdmPaymentWebhookRoute: ApiPublicMdmPaymentWebhookRoute,
+  ApiPublicNfceTokenRoute: ApiPublicNfceTokenRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport
