@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { forgetPushBeforeSignOut } from "@/lib/sign-out-device";
 import { Button } from "@/components/ui/button";
 
 // Rota antiga de destaques/concessões: o acesso é restrito a administradores da
@@ -52,7 +53,8 @@ function LegacyAdminRedirect() {
           onClick={async () => {
             await qc.cancelQueries();
             qc.clear();
-            await supabase.auth.signOut();
+            await forgetPushBeforeSignOut();
+              await supabase.auth.signOut();
             navigate({ to: "/auth", search: { redirect: "/admin" }, replace: true });
           }}
         >

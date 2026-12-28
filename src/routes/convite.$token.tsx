@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ROLE_LABEL } from "@/lib/store-context";
 import { Button } from "@/components/ui/button";
 import { endAccountSession } from "@/lib/account-auth";
+import { signOutThisDevice } from "@/lib/sign-out-device";
 
 export const Route = createFileRoute("/convite/$token")({
   head: () => ({
@@ -73,7 +74,7 @@ function InvitePage() {
 
   async function switchAccount() {
     try {
-      await endAccountSession(qc, () => supabase.auth.signOut({ scope: "local" }), () => {
+      await endAccountSession(qc, signOutThisDevice, () => {
         localStorage.removeItem("mli.store");
         sessionStorage.removeItem("mli.auth.recovery");
         sessionStorage.setItem("mli.auth.redirect", `/convite/${token}`);

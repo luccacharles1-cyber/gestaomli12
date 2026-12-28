@@ -5,6 +5,7 @@ import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { endAccountSession } from "@/lib/account-auth";
+import { signOutThisDevice } from "@/lib/sign-out-device";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -18,7 +19,7 @@ export function AccountMenu({ email, platformAdmin = false }: { email?: string |
     if (busy) return;
     setBusy(true);
     try {
-      await endAccountSession(queryClient, () => supabase.auth.signOut({ scope: "local" }), () => {
+      await endAccountSession(queryClient, signOutThisDevice, () => {
         localStorage.removeItem("mli.store");
         sessionStorage.removeItem("mli.auth.redirect");
         sessionStorage.removeItem("mli.auth.recovery");

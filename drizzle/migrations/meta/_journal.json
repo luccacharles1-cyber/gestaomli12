@@ -484,6 +484,13 @@
       "when": 1799700000000,
       "tag": "0070_whatsapp_account_status",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1799800000000,
+      "tag": "0071_notificacoes_push",
+      "breakpoints": true
     }
   ]
 }

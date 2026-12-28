@@ -21,6 +21,7 @@ import { AccountMenu } from "@/components/app/AccountMenu";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
+import { forgetPushBeforeSignOut, signOutThisDevice, syncPushDevice } from "@/lib/sign-out-device";
 import { clearReferral, storedReferral } from "@/lib/referral";
 import { SELLER_PATHS, redirectForRole } from "@/lib/team-access";
 
@@ -139,6 +140,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => { void syncPushDevice(ctx.userId); }, [ctx.userId]);
   const { data: sub } = useQuery({
     queryKey: ["store-access", ctx.store.id],
     queryFn: async () => (await supabase.from("store_subscriptions").select("access_status, billing_status, access_until, access_reason").eq("store_id", ctx.store.id).maybeSingle()).data,
@@ -171,7 +173,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
               <Link to="/admin" aria-label="Administração da plataforma"><ShieldCheck className="h-4 w-4 sm:mr-1" aria-hidden="true" /><span className="hidden sm:inline">Admin</span></Link>
             </Button>
           )}
-          {ctx.member.role === "owner" && <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} />}
+          <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} sellerOnly={ctx.perms.attendanceOnly} />
           <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
         </header>
         <main className="px-4 pb-24 pt-6 lg:px-8 lg:pb-10">
@@ -213,6 +215,7 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
+    await forgetPushBeforeSignOut();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
@@ -308,7 +311,7 @@ function AccessDeactivated({ email }: { email: string }) {
           className="mt-6 w-full"
           onClick={async () => {
             try {
-              await endAccountSession(qc, () => supabase.auth.signOut({ scope: "local" }), () => {
+              await endAccountSession(qc, signOutThisDevice, () => {
                 localStorage.removeItem("mli.store");
                 sessionStorage.removeItem("mli.auth.redirect");
               }, () => navigate({ to: "/auth", replace: true }));
@@ -360,7 +363,7 @@ function Onboarding({ email }: { email: string }) {
           className="mt-3 w-full text-sm text-muted-foreground hover:underline"
           onClick={async () => {
             try {
-              await endAccountSession(qc, () => supabase.auth.signOut({ scope: "local" }), () => {
+              await endAccountSession(qc, signOutThisDevice, () => {
                 localStorage.removeItem("mli.store");
                 sessionStorage.removeItem("mli.auth.redirect");
               }, () => navigate({ to: "/auth", replace: true }));

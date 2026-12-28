@@ -2308,7 +2308,9 @@ export type Database = {
       notifications: {
         Row: {
           created_at: string
+          historical_sale_id: string | null
           id: string
+          is_own: boolean
           kind: string
           payload: Json
           read_at: string | null
@@ -2318,7 +2320,9 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          historical_sale_id?: string | null
           id?: string
+          is_own?: boolean
           kind: string
           payload?: Json
           read_at?: string | null
@@ -2328,7 +2332,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          historical_sale_id?: string | null
           id?: string
+          is_own?: boolean
           kind?: string
           payload?: Json
           read_at?: string | null
@@ -3875,6 +3881,7 @@ export type Database = {
         }
         Returns: string
       }
+      mark_all_notifications_read: { Args: { _store: string }; Returns: number }
       mark_notifications_read: { Args: { _ids: string[] }; Returns: undefined }
       receive_installments: {
         Args: {

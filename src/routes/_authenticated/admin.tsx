@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { forgetPushBeforeSignOut } from "@/lib/sign-out-device";
 import { ACCESS_LABEL, BILLING_LABEL } from "@/lib/platform";
 import { formatBRL, parseBRLToCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -55,6 +56,7 @@ function AdminDenied() {
             onClick={async () => {
               await qc.cancelQueries();
               qc.clear();
+              await forgetPushBeforeSignOut();
               await supabase.auth.signOut();
               navigate({ to: "/auth", search: { redirect: "/admin" }, replace: true });
             }}
