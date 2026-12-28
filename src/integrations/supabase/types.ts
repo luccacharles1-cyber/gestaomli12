@@ -3804,7 +3804,7 @@ export type Database = {
         }
         Returns: string
       }
-      create_store: { Args: { _name: string }; Returns: string }
+      create_store: { Args: { _name: string; _referral?: string | null }; Returns: string }
       create_store_invite: {
         Args: {
           _email: string

@@ -12,15 +12,16 @@ import { useQuery } from "@tanstack/react-query";
 import { HCaptchaField, type HCaptchaHandle } from "@/components/app/HCaptchaField";
 import { captchaErrorMessage, hcaptchaSiteKey, withCaptcha } from "@/lib/hcaptcha";
 import { PasswordRules } from "@/components/app/PasswordRules";
+import { storedReferral } from "@/lib/referral";
 import { authPasswordMessage, PASSWORD_MIN, passwordError } from "@/lib/password-policy";
 
 // Site Key pública do hCaptcha (VITE_HCAPTCHA_SITE_KEY). Sem ela, o login funciona como antes, sem captcha.
 const CAPTCHA_SITE_KEY = hcaptchaSiteKey();
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string | undefined } => {
+  validateSearch: (search: Record<string, unknown>): { redirect?: string | undefined; modo?: "cadastro" | undefined } => {
     const r = search["redirect"];
-    return { redirect: safeAccountRedirect(r) };
+    return { redirect: safeAccountRedirect(r), modo: search["modo"] === "cadastro" ? "cadastro" : undefined };
   },
   head: () => ({
     meta: [
@@ -37,8 +38,8 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const { redirect: redirectTo } = Route.useSearch();
-  const [tab, setTab] = useState("login");
+  const { redirect: redirectTo, modo } = Route.useSearch();
+  const [tab, setTab] = useState(modo === "cadastro" ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -94,10 +95,12 @@ function AuthPage() {
     if (busy || captchaMissing()) return;
     sessionStorage.setItem("mli.auth.redirect", dest());
     setBusy(true);
+    // O comprovante da indicação vai com a conta: vale mesmo se o e-mail for confirmado em outro aparelho.
+    const referral = storedReferral();
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()) }, captchaToken),
+      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()), ...(referral ? { data: { referral } } : {}) }, captchaToken),
     });
     setBusy(false);
     const message = afterAuthCall(error);

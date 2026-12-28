@@ -18,6 +18,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AccountMenu } from "@/components/app/AccountMenu";
 import { MdmAdmin } from "@/components/admin/MdmAdmin";
+import { ReferralAdmin } from "@/components/admin/ReferralAdmin";
+import { StorePayments } from "@/components/admin/StorePayments";
 import { StoreContextGate } from "@/components/admin/StoreContext";
 import { AuditTab, IntegrationsTab, SettingsTab, UsersTab } from "@/components/admin/PlatformTabs";
 
@@ -97,7 +99,7 @@ function AdminPage() {
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="geral">Visão geral</TabsTrigger><TabsTrigger value="lojas">Lojas</TabsTrigger><TabsTrigger value="usuarios">Usuários</TabsTrigger>
           <TabsTrigger value="planos">Planos</TabsTrigger><TabsTrigger value="integracoes">Integrações</TabsTrigger><TabsTrigger value="config">Configurações</TabsTrigger>
-          <TabsTrigger value="auditoria">Auditoria</TabsTrigger><TabsTrigger value="mdm">MDM</TabsTrigger>
+          <TabsTrigger value="auditoria">Auditoria</TabsTrigger><TabsTrigger value="mdm">MDM</TabsTrigger><TabsTrigger value="indicacoes">Indicações</TabsTrigger>
         </TabsList>
         <TabsContent value="geral" className="mt-4"><Overview /></TabsContent>
         <TabsContent value="lojas" className="mt-4"><Stores /></TabsContent>
@@ -107,6 +109,7 @@ function AdminPage() {
         <TabsContent value="config" className="mt-4"><SettingsTab superAdmin={superAdmin} /></TabsContent>
         <TabsContent value="auditoria" className="mt-4"><AuditTab /></TabsContent>
         <TabsContent value="mdm" className="mt-4"><MdmAdmin /></TabsContent>
+        <TabsContent value="indicacoes" className="mt-4"><ReferralAdmin superAdmin={superAdmin} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -270,6 +273,7 @@ function StoreDetailBody({ id }: { id: string }) {
                 <div className="flex gap-2"><Button disabled={busy}>Confirmar</Button><Button type="button" variant="ghost" onClick={() => setAction(null)}>Cancelar</Button></div>
               </form>
             )}
+            <StorePayments storeId={id} hasPlan={!!sub?.plan_id} />
             <div>
               <p className="mb-1 font-medium">Histórico administrativo</p>
               <ul className="divide-y">

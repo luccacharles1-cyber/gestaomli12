@@ -9,6 +9,7 @@ export const SERVER_INTEGRATIONS = [
   { id: "anthropic", label: "MLI AI Admin (Claude)", keys: ["ANTHROPIC_API_KEY"] },
   { id: "mdm_vendor", label: "Fornecedor de MDM", keys: ["MDM_VENDOR", "MDM_VENDOR_API_KEY"] },
   { id: "mdm_payment", label: "Pagamento do MDM", keys: ["MDM_PAYMENT_PROVIDER", "MDM_PAYMENT_WEBHOOK_SECRET"] },
+  { id: "platform_payment", label: "Mensalidades do Gestão", keys: ["PLATFORM_PAYMENT_PROVIDER", "PLATFORM_PAYMENT_WEBHOOK_SECRET"] },
   { id: "pushcut", label: "Alerta de lead (Pushcut)", keys: ["PUSHCUT_LEAD_ALERT_WEBHOOK_URL"] },
 ] as const;
 

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedAppRouteRouteImport } from './routes/_authenticated/app/route'
@@ -26,6 +27,7 @@ import { Route as AuthenticatedAppConfiguracoesRouteImport } from './routes/_aut
 import { Route as AuthenticatedAppDocumentosRouteImport } from './routes/_authenticated/app/documentos'
 import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authenticated/app/financeiro'
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
+import { Route as AuthenticatedAppIndiqueEGanheRouteImport } from './routes/_authenticated/app/indique-e-ganhe'
 import { Route as AuthenticatedAppMdmRouteImport } from './routes/_authenticated/app/mdm'
 import { Route as AuthenticatedAppMinhasVendasRouteImport } from './routes/_authenticated/app/minhas-vendas'
 import { Route as AuthenticatedAppNotasFiscaisRouteImport } from './routes/_authenticated/app/notas-fiscais'
@@ -36,6 +38,7 @@ import { Route as AuthenticatedAppEstoqueIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedAppEstoqueIdRouteImport } from './routes/_authenticated/app/estoque/$id'
 import { Route as AuthenticatedAppEstoqueImportarPdfRouteImport } from './routes/_authenticated/app/estoque/importar-pdf'
 import { Route as AuthenticatedAppEstoqueNovoRouteImport } from './routes/_authenticated/app/estoque/novo'
+import { Route as AuthenticatedAppIndiqueEGanheLicencasRouteImport } from './routes/_authenticated/app/indique-e-ganhe_.licencas'
 import { Route as AuthenticatedAppMdmDashboardRouteImport } from './routes/_authenticated/app/mdm_.dashboard'
 import { Route as AuthenticatedAppMdmPlanosRouteImport } from './routes/_authenticated/app/mdm_.planos'
 import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authenticated/app/reservas_.$id'
@@ -49,6 +52,7 @@ import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/pub
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
 import { Route as ApiPublicMdmPaymentWebhookRouteImport } from './routes/api/public/mdm/payment-webhook'
 import { Route as ApiPublicNfceTokenRouteImport } from './routes/api/public/nfce/$token'
+import { Route as ApiPublicPlataformaPaymentWebhookRouteImport } from './routes/api/public/plataforma/payment-webhook'
 import { Route as ApiPublicWhatsappWebhookRouteImport } from './routes/api/public/whatsapp/webhook'
 import { Route as AuthenticatedAppFinanceiroCrediarioIdRouteImport } from './routes/_authenticated/app/financeiro_.crediario.$id'
 import { Route as AuthenticatedAppVendasHistoricoIdRouteImport } from './routes/_authenticated/app/vendas_.historico.$id'
@@ -65,6 +69,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CadastroRoute = CadastroRouteImport.update({
+  id: '/cadastro',
+  path: '/cadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -144,6 +153,12 @@ const AuthenticatedAppFornecedoresRoute =
     path: '/fornecedores',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppIndiqueEGanheRoute =
+  AuthenticatedAppIndiqueEGanheRouteImport.update({
+    id: '/indique-e-ganhe',
+    path: '/indique-e-ganhe',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppMdmRoute = AuthenticatedAppMdmRouteImport.update({
   id: '/mdm',
   path: '/mdm',
@@ -200,6 +215,12 @@ const AuthenticatedAppEstoqueNovoRoute =
   AuthenticatedAppEstoqueNovoRouteImport.update({
     id: '/estoque/novo',
     path: '/estoque/novo',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppIndiqueEGanheLicencasRoute =
+  AuthenticatedAppIndiqueEGanheLicencasRouteImport.update({
+    id: '/indique-e-ganhe_/licencas',
+    path: '/indique-e-ganhe/licencas',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppMdmDashboardRoute =
@@ -276,6 +297,12 @@ const ApiPublicNfceTokenRoute = ApiPublicNfceTokenRouteImport.update({
   path: '/api/public/nfce/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPlataformaPaymentWebhookRoute =
+  ApiPublicPlataformaPaymentWebhookRouteImport.update({
+    id: '/api/public/plataforma/payment-webhook',
+    path: '/api/public/plataforma/payment-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicWhatsappWebhookRoute =
   ApiPublicWhatsappWebhookRouteImport.update({
     id: '/api/public/whatsapp/webhook',
@@ -298,6 +325,7 @@ const AuthenticatedAppVendasHistoricoIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/admin': typeof AuthenticatedAdminRoute
@@ -311,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/app/indique-e-ganhe': typeof AuthenticatedAppIndiqueEGanheRoute
   '/app/mdm': typeof AuthenticatedAppMdmRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
@@ -321,6 +350,7 @@ export interface FileRoutesByFullPath {
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/indique-e-ganhe/licencas': typeof AuthenticatedAppIndiqueEGanheLicencasRoute
   '/app/mdm/dashboard': typeof AuthenticatedAppMdmDashboardRoute
   '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
@@ -334,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
+  '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -342,6 +373,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/convite/$token': typeof ConviteTokenRoute
@@ -354,6 +386,7 @@ export interface FileRoutesByTo {
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/app/indique-e-ganhe': typeof AuthenticatedAppIndiqueEGanheRoute
   '/app/mdm': typeof AuthenticatedAppMdmRoute
   '/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
@@ -364,6 +397,7 @@ export interface FileRoutesByTo {
   '/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/app/indique-e-ganhe/licencas': typeof AuthenticatedAppIndiqueEGanheLicencasRoute
   '/app/mdm/dashboard': typeof AuthenticatedAppMdmDashboardRoute
   '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
@@ -377,6 +411,7 @@ export interface FileRoutesByTo {
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
+  '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/app/estoque': typeof AuthenticatedAppEstoqueIndexRoute
   '/app/financeiro/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -387,6 +422,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/cadastro': typeof CadastroRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteRouteWithChildren
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
@@ -400,6 +436,7 @@ export interface FileRoutesById {
   '/_authenticated/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/_authenticated/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
+  '/_authenticated/app/indique-e-ganhe': typeof AuthenticatedAppIndiqueEGanheRoute
   '/_authenticated/app/mdm': typeof AuthenticatedAppMdmRoute
   '/_authenticated/app/minhas-vendas': typeof AuthenticatedAppMinhasVendasRoute
   '/_authenticated/app/notas-fiscais': typeof AuthenticatedAppNotasFiscaisRoute
@@ -410,6 +447,7 @@ export interface FileRoutesById {
   '/_authenticated/app/estoque/$id': typeof AuthenticatedAppEstoqueIdRoute
   '/_authenticated/app/estoque/importar-pdf': typeof AuthenticatedAppEstoqueImportarPdfRoute
   '/_authenticated/app/estoque/novo': typeof AuthenticatedAppEstoqueNovoRoute
+  '/_authenticated/app/indique-e-ganhe_/licencas': typeof AuthenticatedAppIndiqueEGanheLicencasRoute
   '/_authenticated/app/mdm_/dashboard': typeof AuthenticatedAppMdmDashboardRoute
   '/_authenticated/app/mdm_/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/_authenticated/app/reservas_/$id': typeof AuthenticatedAppReservasIdRoute
@@ -423,6 +461,7 @@ export interface FileRoutesById {
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
+  '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
   '/api/public/whatsapp/webhook': typeof ApiPublicWhatsappWebhookRoute
   '/_authenticated/app/estoque/': typeof AuthenticatedAppEstoqueIndexRoute
   '/_authenticated/app/financeiro_/crediario/$id': typeof AuthenticatedAppFinanceiroCrediarioIdRoute
@@ -433,6 +472,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/cadastro'
     | '/reset-password'
     | '/app'
     | '/admin'
@@ -446,6 +486,7 @@ export interface FileRouteTypes {
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
+    | '/app/indique-e-ganhe'
     | '/app/mdm'
     | '/app/minhas-vendas'
     | '/app/notas-fiscais'
@@ -456,6 +497,7 @@ export interface FileRouteTypes {
     | '/app/estoque/$id'
     | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
+    | '/app/indique-e-ganhe/licencas'
     | '/app/mdm/dashboard'
     | '/app/mdm/planos'
     | '/app/reservas/$id'
@@ -469,6 +511,7 @@ export interface FileRouteTypes {
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
+    | '/api/public/plataforma/payment-webhook'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque/'
     | '/app/financeiro/crediario/$id'
@@ -477,6 +520,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/cadastro'
     | '/reset-password'
     | '/admin'
     | '/convite/$token'
@@ -489,6 +533,7 @@ export interface FileRouteTypes {
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
+    | '/app/indique-e-ganhe'
     | '/app/mdm'
     | '/app/minhas-vendas'
     | '/app/notas-fiscais'
@@ -499,6 +544,7 @@ export interface FileRouteTypes {
     | '/app/estoque/$id'
     | '/app/estoque/importar-pdf'
     | '/app/estoque/novo'
+    | '/app/indique-e-ganhe/licencas'
     | '/app/mdm/dashboard'
     | '/app/mdm/planos'
     | '/app/reservas/$id'
@@ -512,6 +558,7 @@ export interface FileRouteTypes {
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
+    | '/api/public/plataforma/payment-webhook'
     | '/api/public/whatsapp/webhook'
     | '/app/estoque'
     | '/app/financeiro/crediario/$id'
@@ -521,6 +568,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/cadastro'
     | '/reset-password'
     | '/_authenticated/app'
     | '/_authenticated/admin'
@@ -534,6 +582,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/documentos'
     | '/_authenticated/app/financeiro'
     | '/_authenticated/app/fornecedores'
+    | '/_authenticated/app/indique-e-ganhe'
     | '/_authenticated/app/mdm'
     | '/_authenticated/app/minhas-vendas'
     | '/_authenticated/app/notas-fiscais'
@@ -544,6 +593,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/estoque/$id'
     | '/_authenticated/app/estoque/importar-pdf'
     | '/_authenticated/app/estoque/novo'
+    | '/_authenticated/app/indique-e-ganhe_/licencas'
     | '/_authenticated/app/mdm_/dashboard'
     | '/_authenticated/app/mdm_/planos'
     | '/_authenticated/app/reservas_/$id'
@@ -557,6 +607,7 @@ export interface FileRouteTypes {
     | '/api/public/instagram/webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
+    | '/api/public/plataforma/payment-webhook'
     | '/api/public/whatsapp/webhook'
     | '/_authenticated/app/estoque/'
     | '/_authenticated/app/financeiro_/crediario/$id'
@@ -567,6 +618,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  CadastroRoute: typeof CadastroRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
   PTokenRoute: typeof PTokenRoute
@@ -577,6 +629,7 @@ export interface RootRouteChildren {
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
   ApiPublicMdmPaymentWebhookRoute: typeof ApiPublicMdmPaymentWebhookRoute
   ApiPublicNfceTokenRoute: typeof ApiPublicNfceTokenRoute
+  ApiPublicPlataformaPaymentWebhookRoute: typeof ApiPublicPlataformaPaymentWebhookRoute
   ApiPublicWhatsappWebhookRoute: typeof ApiPublicWhatsappWebhookRoute
 }
 
@@ -601,6 +654,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cadastro': {
+      id: '/cadastro'
+      path: '/cadastro'
+      fullPath: '/cadastro'
+      preLoaderRoute: typeof CadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -701,6 +761,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppFornecedoresRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/indique-e-ganhe': {
+      id: '/_authenticated/app/indique-e-ganhe'
+      path: '/indique-e-ganhe'
+      fullPath: '/app/indique-e-ganhe'
+      preLoaderRoute: typeof AuthenticatedAppIndiqueEGanheRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/mdm': {
       id: '/_authenticated/app/mdm'
       path: '/mdm'
@@ -769,6 +836,13 @@ declare module '@tanstack/react-router' {
       path: '/estoque/novo'
       fullPath: '/app/estoque/novo'
       preLoaderRoute: typeof AuthenticatedAppEstoqueNovoRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/indique-e-ganhe_/licencas': {
+      id: '/_authenticated/app/indique-e-ganhe_/licencas'
+      path: '/indique-e-ganhe/licencas'
+      fullPath: '/app/indique-e-ganhe/licencas'
+      preLoaderRoute: typeof AuthenticatedAppIndiqueEGanheLicencasRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
     '/_authenticated/app/mdm_/dashboard': {
@@ -862,6 +936,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicNfceTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/plataforma/payment-webhook': {
+      id: '/api/public/plataforma/payment-webhook'
+      path: '/api/public/plataforma/payment-webhook'
+      fullPath: '/api/public/plataforma/payment-webhook'
+      preLoaderRoute: typeof ApiPublicPlataformaPaymentWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/whatsapp/webhook': {
       id: '/api/public/whatsapp/webhook'
       path: '/api/public/whatsapp/webhook'
@@ -895,6 +976,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppDocumentosRoute: typeof AuthenticatedAppDocumentosRoute
   AuthenticatedAppFinanceiroRoute: typeof AuthenticatedAppFinanceiroRoute
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
+  AuthenticatedAppIndiqueEGanheRoute: typeof AuthenticatedAppIndiqueEGanheRoute
   AuthenticatedAppMdmRoute: typeof AuthenticatedAppMdmRoute
   AuthenticatedAppMinhasVendasRoute: typeof AuthenticatedAppMinhasVendasRoute
   AuthenticatedAppNotasFiscaisRoute: typeof AuthenticatedAppNotasFiscaisRoute
@@ -905,6 +987,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppEstoqueIdRoute: typeof AuthenticatedAppEstoqueIdRoute
   AuthenticatedAppEstoqueImportarPdfRoute: typeof AuthenticatedAppEstoqueImportarPdfRoute
   AuthenticatedAppEstoqueNovoRoute: typeof AuthenticatedAppEstoqueNovoRoute
+  AuthenticatedAppIndiqueEGanheLicencasRoute: typeof AuthenticatedAppIndiqueEGanheLicencasRoute
   AuthenticatedAppMdmDashboardRoute: typeof AuthenticatedAppMdmDashboardRoute
   AuthenticatedAppMdmPlanosRoute: typeof AuthenticatedAppMdmPlanosRoute
   AuthenticatedAppReservasIdRoute: typeof AuthenticatedAppReservasIdRoute
@@ -925,6 +1008,7 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppDocumentosRoute: AuthenticatedAppDocumentosRoute,
   AuthenticatedAppFinanceiroRoute: AuthenticatedAppFinanceiroRoute,
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
+  AuthenticatedAppIndiqueEGanheRoute: AuthenticatedAppIndiqueEGanheRoute,
   AuthenticatedAppMdmRoute: AuthenticatedAppMdmRoute,
   AuthenticatedAppMinhasVendasRoute: AuthenticatedAppMinhasVendasRoute,
   AuthenticatedAppNotasFiscaisRoute: AuthenticatedAppNotasFiscaisRoute,
@@ -936,6 +1020,8 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppEstoqueImportarPdfRoute:
     AuthenticatedAppEstoqueImportarPdfRoute,
   AuthenticatedAppEstoqueNovoRoute: AuthenticatedAppEstoqueNovoRoute,
+  AuthenticatedAppIndiqueEGanheLicencasRoute:
+    AuthenticatedAppIndiqueEGanheLicencasRoute,
   AuthenticatedAppMdmDashboardRoute: AuthenticatedAppMdmDashboardRoute,
   AuthenticatedAppMdmPlanosRoute: AuthenticatedAppMdmPlanosRoute,
   AuthenticatedAppReservasIdRoute: AuthenticatedAppReservasIdRoute,
@@ -972,6 +1058,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  CadastroRoute: CadastroRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ConviteTokenRoute: ConviteTokenRoute,
   PTokenRoute: PTokenRoute,
@@ -982,6 +1069,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
   ApiPublicMdmPaymentWebhookRoute: ApiPublicMdmPaymentWebhookRoute,
   ApiPublicNfceTokenRoute: ApiPublicNfceTokenRoute,
+  ApiPublicPlataformaPaymentWebhookRoute:
+    ApiPublicPlataformaPaymentWebhookRoute,
   ApiPublicWhatsappWebhookRoute: ApiPublicWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport

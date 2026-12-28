@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Home, Boxes, ShoppingCart, Users, ClipboardCheck, Wallet, BarChart3, FileText, Truck, Settings, LogOut, Menu, Loader2,
-  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp, ShieldCheck, Receipt,
+  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp, ShieldCheck, Receipt, Gift,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { StoreContext, permsFor, ROLE_LABEL, type StoreCtx } from "@/lib/store-context";
@@ -21,6 +21,7 @@ import { AccountMenu } from "@/components/app/AccountMenu";
 import { BrandLogo } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
+import { clearReferral, storedReferral } from "@/lib/referral";
 import { SELLER_PATHS, redirectForRole } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -53,6 +54,7 @@ const NAV = [
   { to: "/app/notas-fiscais", label: "Notas fiscais", icon: Receipt },
   { to: "/app/fornecedores", label: "Fornecedores", icon: Truck },
   { to: "/app/mdm", label: "MDM", icon: ShieldCheck },
+  { to: "/app/indique-e-ganhe", label: "Indique e ganhe", icon: Gift },
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 
@@ -330,9 +332,10 @@ function Onboarding({ email }: { email: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc("create_store", { _name: name });
+    const { data, error } = await supabase.rpc("create_store", { _name: name, _referral: storedReferral() });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
+    clearReferral();
     localStorage.setItem("mli.store", data);
     toast.success("Loja criada.");
     await qc.invalidateQueries({ queryKey: ["session-bootstrap"] });

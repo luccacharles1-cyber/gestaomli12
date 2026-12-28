@@ -22,7 +22,7 @@ const ROLE_LABEL = { super_admin: "Administrador principal", admin: "Administrad
 const STORE_ROLE: Record<string, string> = { owner: "Proprietário", manager: "Gerente", seller: "Vendedor" };
 
 /** Confirmação com motivo; nas ações destrutivas pede que o e-mail da conta seja digitado. */
-function ConfirmDialog({ title, description, typed, destructive, onConfirm, onClose }: {
+export function ConfirmDialog({ title, description, typed, destructive, onConfirm, onClose }: {
   title: string; description: string; typed?: string | undefined; destructive?: boolean | undefined;
   onConfirm: (reason: string) => Promise<string | null>; onClose: () => void;
 }) {

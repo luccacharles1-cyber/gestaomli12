@@ -8,7 +8,8 @@ export function isRestrictedPreview(origin: string): boolean {
       || /\.lovableproject(?:-dev)?\.com$/.test(host));
 }
 
-export function buildInviteLink(token: string, currentOrigin: string, publishedUrl?: string): string {
+/** Endereço público do sistema: o configurado (https), senão o endereço atual. */
+export function publicOrigin(currentOrigin: string, publishedUrl?: string): string {
   let origin = new URL(currentOrigin).origin;
   if (publishedUrl) {
     try {
@@ -16,5 +17,9 @@ export function buildInviteLink(token: string, currentOrigin: string, publishedU
       if (candidate.protocol === "https:" && !candidate.username && !candidate.password && !isRestrictedPreview(candidate.origin)) origin = candidate.origin;
     } catch { /* Keep the current site when configuration is invalid. */ }
   }
-  return `${origin}/convite/${encodeURIComponent(token)}`;
+  return origin;
+}
+
+export function buildInviteLink(token: string, currentOrigin: string, publishedUrl?: string): string {
+  return `${publicOrigin(currentOrigin, publishedUrl)}/convite/${encodeURIComponent(token)}`;
 }
