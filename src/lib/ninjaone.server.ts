@@ -5,6 +5,7 @@
  *   - Token OAuth 2 (client credentials): POST {base}/ws/oauth/token, form-urlencoded, escopo "monitoring".
  *   - GET /v2/organizations            (pageSize, after = último id da página anterior)
  *   - GET /v2/organization/{id}/devices (pageSize, after = último id de dispositivo)
+ *   - GET /v2/policies                 (lista única; a API não lê nem altera as restrições de uma política)
  *
  * Segredos vêm só de variáveis de ambiente do servidor (NINJAONE_BASE_URL, NINJAONE_CLIENT_ID,
  * NINJAONE_CLIENT_SECRET). O token fica em memória e é reaproveitado até 60 s antes de expirar; nunca é
@@ -185,4 +186,16 @@ export async function ninjaOrganizationDevices(cfg: NinjaConfig, organizationId:
       lastContact: epoch(d["lastContact"]),
       created: epoch(d["created"]),
     }));
+}
+
+export type NinjaPolicy = { id: number; name: string };
+
+/** Políticas para iPhone (nodeClass APPLE_IOS). */
+export async function ninjaIosPolicies(cfg: NinjaConfig, f: typeof fetch = fetch): Promise<NinjaPolicy[]> {
+  const rows = await ninjaGet<unknown>(cfg, "/v2/policies", {}, f);
+  if (!Array.isArray(rows)) throw new NinjaError("Resposta inesperada da NinjaOne.");
+  return (rows as Array<Record<string, unknown>>)
+    .filter((p) => typeof p["id"] === "number" && p["nodeClass"] === "APPLE_IOS")
+    .map((p) => ({ id: p["id"] as number, name: str(p["name"]) ?? `Política ${p["id"]}` }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }

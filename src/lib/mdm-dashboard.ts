@@ -199,6 +199,9 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   inscricao_gerenciado: "Gerenciamento confirmado",
   inscricao_falha: "Falha na inscrição",
   inscricao_encerrado: "Gerenciamento encerrado",
+  restricoes_salvas: "Restrições do iPhone alteradas",
+  restricoes_politica: "Política da NinjaOne escolhida para as restrições",
+  restricoes_aplicadas: "Restrições informadas como aplicadas na NinjaOne",
 };
 export const FIELD_LABEL: Record<string, string> = {
   name: "nome", cpf: "CPF", birth_date: "nascimento", whatsapp: "WhatsApp", phone2: "telefone adicional", email: "e-mail",

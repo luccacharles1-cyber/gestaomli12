@@ -106,3 +106,35 @@ export const ninjaDevicesList = createServerFn({ method: "POST" })
       return { organization: link, devices, fetchedAt: new Date().toISOString() };
     }),
   );
+
+/** Políticas iOS da NinjaOne, para escolher onde as restrições da loja serão aplicadas. */
+export const ninjaPoliciesList = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(store)
+  .handler(async ({ data, context }) =>
+    safe(async () => {
+      if (!(await linkFor(context.supabase, data.storeId))) throw new UserError("Vincule uma organização da NinjaOne antes de escolher a política.");
+      const { ninjaIosPolicies } = await import("./ninjaone.server");
+      return { policies: await ninjaIosPolicies(await config()) };
+    }),
+  );
+
+/** Grava a política escolhida. O servidor confere na API que ela existe e é de iPhone. Nada é alterado na NinjaOne. */
+export const ninjaLinkPolicy = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(store.extend({ policyId: z.number().int().positive() }))
+  .handler(async ({ data, context }) =>
+    safe(async () => {
+      if (!(await linkFor(context.supabase, data.storeId))) throw new UserError("Vincule uma organização da NinjaOne antes de escolher a política.");
+      const { ninjaIosPolicies } = await import("./ninjaone.server");
+      const policy = (await ninjaIosPolicies(await config())).find((p) => p.id === data.policyId);
+      if (!policy) throw new UserError("Política de iPhone não encontrada na NinjaOne para estas credenciais.");
+      const r = await (context.supabase as unknown as Rpc).rpc("mdm_restrictions_set_policy", {
+        _store_id: data.storeId,
+        _policy_id: policy.id,
+        _policy_name: policy.name,
+      });
+      if (r.error) throw new UserError(publicDbMessage(r.error));
+      return policy;
+    }),
+  );

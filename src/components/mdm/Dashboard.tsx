@@ -23,6 +23,7 @@ import { PaybackCalculator } from "./PaybackCalculator";
 import { BillingSettings, BlockBadge, ChargeActions } from "./Billing";
 import { CourtesyNotice, TechnicalSettings } from "./Courtesy";
 import { NinjaOnePanel } from "./NinjaOne";
+import { RestrictionsButton } from "./Restrictions";
 import {
   ContractsSection, DelinquencySection, Empty, GuarantorsList, InfoTip, InstallmentsSection, IntegrationsSection, Panel, SalesSection,
   SettingsSection, useMdmFinance, type MdmFinance,
@@ -85,6 +86,8 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
       <Link to="/app/vendas/nova"><ShoppingCart className="h-4 w-4" />Nova venda</Link>
     </Button>
   );
+  // Mesmo acesso do vínculo NinjaOne: só na cortesia (o banco confere de novo em cada função).
+  const restrictions = free ? <RestrictionsButton storeId={storeId} /> : null;
   const addButton = canEdit ? (
     <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => setRegister(true)}><Plus className="h-4 w-4" />Novo cadastro</Button>
   ) : null;
@@ -156,7 +159,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
           <p>{(reg.error as Error | null)?.message}</p><Button className="mt-3" onClick={() => reg.refetch()}>Tentar novamente</Button>
         </Empty></Panel>
       ) : section === "telefones" ? (
-        <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} />
+        <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} extra={restrictions} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} />
       ) : section === "clientes" ? (
         <div className="space-y-4">
           <ClientsTab storeId={storeId} canEdit={canEdit} onNew={() => setRegister(true)} onOpenPhone={setPhone} />
@@ -184,7 +187,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
             <Filters period={period} setPeriod={setPeriod} modality={modality} setModality={setModality} />
           </div>
           <MoneyCards fin={fin.data} loading={fin.isLoading} error={fin.error} period={period} />
-          <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} search={q} filters={false} />
+          <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} extra={restrictions} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} search={q} filters={false} />
           {sub ? (
             <div className="grid gap-4 lg:grid-cols-2">
               <SubscriptionCard sub={sub} payments={payments} canConclude={canConclude} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />

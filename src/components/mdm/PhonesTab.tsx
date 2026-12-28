@@ -30,9 +30,9 @@ const PAGE = 10;
 
 /** Tabela de telefones: Cliente, Modelo, Status MDM, Próxima parcela, Vencimento e ações. O status vem só da
  *  integração/equipe ("Cadastro local" e "Inscrição pendente" até lá); parcelas vêm do crediário do Gestão. */
-export function PhonesTab({ storeId, reg, next, canEdit, onNew, onOpen, onOpenClient, search, filters = true }: {
+export function PhonesTab({ storeId, reg, next, canEdit, onNew, onOpen, onOpenClient, search, filters = true, extra }: {
   storeId: string; reg: Registry; next: Map<string, Installment> | null; canEdit: boolean; onNew: () => void;
-  onOpen: (id: string) => void; onOpenClient: (id: string) => void; search?: string; filters?: boolean;
+  onOpen: (id: string) => void; onOpenClient: (id: string) => void; search?: string; filters?: boolean; extra?: ReactNode;
 }) {
   const [own, setOwn] = useState("");
   const q = search ?? own;
@@ -107,12 +107,15 @@ export function PhonesTab({ storeId, reg, next, canEdit, onNew, onOpen, onOpenCl
         </div>
       )}
       <div className="rounded-lg border bg-card">
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold">Telefones</h2>
             <p className="text-xs text-muted-foreground">{list.length} {list.length === 1 ? "registro" : "registros"}{list.length !== reg.phones.length ? ` de ${reg.phones.length}` : ""}</p>
           </div>
-          {canEdit && <Button size="sm" onClick={onNew} className="bg-gold text-gold-foreground hover:bg-gold/90"><Plus className="h-4 w-4" />Adicionar iPhone</Button>}
+          <div className="flex flex-wrap gap-2">
+            {extra}
+            {canEdit && <Button size="sm" onClick={onNew} className="bg-gold text-gold-foreground hover:bg-gold/90"><Plus className="h-4 w-4" />Adicionar iPhone</Button>}
+          </div>
         </div>
         {reg.phones.length === 0 ? (
           <div className="p-8 text-center text-sm">

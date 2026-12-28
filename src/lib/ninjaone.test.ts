@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaOrganizationDevices, ninjaOrganizations, ninjaToken } from "./ninjaone.server";
+import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaIosPolicies, ninjaOrganizationDevices, ninjaOrganizations, ninjaToken } from "./ninjaone.server";
 
 const cfg = { baseUrl: "https://us2.ninjarmm.com", clientId: "cid", clientSecret: "segredo-teste" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -111,5 +111,20 @@ describe("leitura", () => {
     const { f, calls } = fake(() => json([]));
     await expect(ninjaOrganizationDevices(cfg, -1, f)).rejects.toThrow(NinjaError);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("políticas de iPhone", () => {
+  it("lista só as de iOS, com GET", async () => {
+    const { f, calls } = fake((c) => isToken(c) ? json({ access_token: "t", expires_in: 3600 })
+      : json([{ id: 2, name: "Z iPhone", nodeClass: "APPLE_IOS" }, { id: 3, name: "PC", nodeClass: "WINDOWS_WORKSTATION" }, { id: 1, name: "Loja", nodeClass: "APPLE_IOS" }]));
+    expect(await ninjaIosPolicies(cfg, f)).toEqual([{ id: 1, name: "Loja" }, { id: 2, name: "Z iPhone" }]);
+    const c = calls.find((x) => !isToken(x))!;
+    expect(new URL(c.url).pathname).toBe("/v2/policies");
+    expect(c.init?.method ?? "GET").toBe("GET");
+  });
+  it("resposta que não é lista vira erro claro", async () => {
+    const { f } = fake((c) => (isToken(c) ? json({ access_token: "t", expires_in: 3600 }) : json({ x: 1 })));
+    await expect(ninjaIosPolicies(cfg, f)).rejects.toThrow(/inesperada/);
   });
 });
