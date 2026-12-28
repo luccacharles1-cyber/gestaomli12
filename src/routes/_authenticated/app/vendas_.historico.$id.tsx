@@ -9,6 +9,8 @@ import { useStore } from "@/lib/store-context";
 import { centsToDecimal, centsToInput, formatBRL, parseBRLToCents, toCents } from "@/lib/money";
 import { Input } from "@/components/ui/input";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { CustomerReceipt } from "@/components/app/CustomerReceipt";
+import { StoreReceipt } from "@/components/app/CustomReceipt";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,11 +73,12 @@ function HistoricalSalePage() {
           <p className="flex justify-between font-semibold"><span>Total</span><span>{formatBRL(data.total)}</span></p>
         </div>
       </section>
+      <div className="flex flex-wrap gap-2"><CustomerReceipt source={{ sale: data }} /><StoreReceipt source={{ sale: data }} /></div>
       {!data.stock_applied_at && <ApplyStock saleId={data.id} />}
       <ProfitCard saleId={data.id} total={data.total} />
       <DeleteSale saleId={data.id} label={`${data.source_sale_id ? `venda ${data.source_sale_id}` : "esta venda"} de ${formatDate(data.sold_on)} (${formatBRL(data.total)})`} />
       {data.review_note && <p className="text-xs text-muted-foreground">{data.review_note}</p>}
-      <p className="text-xs text-muted-foreground">Venda de histórico: não gerou movimentação de estoque, caixa, contas a receber ou comissão, e não tem recibo nem cancelamento no Gestão MLI.</p>
+      <p className="text-xs text-muted-foreground">Venda de histórico: não gerou movimentação de estoque, caixa, contas a receber ou comissão, e não tem cancelamento no Gestão MLI.</p>
     </div>
   );
 }

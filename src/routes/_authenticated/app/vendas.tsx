@@ -8,6 +8,7 @@ import { PAYMENT_LABEL, SALE_STATUS_LABEL, type Sale } from "@/lib/sales";
 import { formatBRL } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
+import { CreateReceipt } from "@/components/app/CustomReceipt";
 import { MercadoPhoneImport } from "@/components/app/MercadoPhoneImport";
 import { SaleHistoryImport } from "@/components/app/SaleHistoryImport";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ function Vendas() {
       <PageHeader
         title="Vendas"
         subtitle="Vendas concluídas, trocas e recebimentos."
-        actions={<div className="flex flex-wrap gap-2"><SaleHistoryImport />{perms.manageTeam && <Button asChild variant="outline"><Link to="/app/vendas/importar-pdf"><FileText className="mr-1 h-4 w-4" />Importar vendas por PDF</Link></Button>}{perms.registerSales && <Button asChild><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}</div>}
+        actions={<div className="flex flex-wrap gap-2"><CreateReceipt /><SaleHistoryImport />{perms.manageTeam && <Button asChild variant="outline"><Link to="/app/vendas/importar-pdf"><FileText className="mr-1 h-4 w-4" />Importar vendas por PDF</Link></Button>}{perms.registerSales && <Button asChild><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}</div>}
       />
       <MercadoPhoneImport />
       <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto]">

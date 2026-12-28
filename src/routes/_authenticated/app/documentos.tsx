@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CreateReceipt } from "@/components/app/CustomReceipt";
 import { SaleDocuments } from "@/components/app/SaleDocuments";
 
 export const Route = createFileRoute("/_authenticated/app/documentos")({
@@ -57,7 +58,7 @@ function Documentos() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="Documentos e contratos" subtitle="Contratos vinculados às vendas, com emissão, assinatura externa e arquivo assinado preservado." />
+      <PageHeader title="Documentos e contratos" subtitle="Contratos vinculados às vendas, com emissão, assinatura externa e arquivo assinado preservado." actions={<CreateReceipt />} />
       <SaleDocuments />
 
       <section className="grid gap-3 sm:grid-cols-2">
