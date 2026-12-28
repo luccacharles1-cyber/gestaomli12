@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { publicDbMessage } from "@/lib/public-error";
 
 /**
- * NinjaOne no MDM — funções de servidor, SOMENTE LEITURA.
+ * NinjaOne no MDM — funções de servidor. Só leem, exceto ninjaPhoneLock, que troca a política de um iPhone.
  * Antes de qualquer chamada à NinjaOne, o banco confere (com a sessão de quem está logado) que a pessoa tem a
  * cortesia do MDM nesta loja (mdm_ninjaone_link_get → mdm_is_complimentary). Credenciais e token nunca saem do servidor.
  */
@@ -119,22 +119,66 @@ export const ninjaPoliciesList = createServerFn({ method: "POST" })
     }),
   );
 
-/** Grava a política escolhida. O servidor confere na API que ela existe e é de iPhone. Nada é alterado na NinjaOne. */
+/** Grava a política normal ou a de bloqueio. O servidor confere na API que ela existe e é de iPhone. Nada é alterado na NinjaOne. */
 export const ninjaLinkPolicy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(store.extend({ policyId: z.number().int().positive() }))
+  .inputValidator(store.extend({ policyId: z.number().int().positive(), kind: z.enum(["normal", "bloqueio"]).default("normal") }))
   .handler(async ({ data, context }) =>
     safe(async () => {
       if (!(await linkFor(context.supabase, data.storeId))) throw new UserError("Vincule uma organização da NinjaOne antes de escolher a política.");
       const { ninjaIosPolicies } = await import("./ninjaone.server");
       const policy = (await ninjaIosPolicies(await config())).find((p) => p.id === data.policyId);
       if (!policy) throw new UserError("Política de iPhone não encontrada na NinjaOne para estas credenciais.");
-      const r = await (context.supabase as unknown as Rpc).rpc("mdm_restrictions_set_policy", {
+      const r = await (context.supabase as unknown as Rpc).rpc(data.kind === "bloqueio" ? "mdm_lock_set_policy" : "mdm_restrictions_set_policy", {
         _store_id: data.storeId,
         _policy_id: policy.id,
         _policy_name: policy.name,
       });
       if (r.error) throw new UserError(publicDbMessage(r.error));
       return policy;
+    }),
+  );
+
+type LockOrder = { id: string; replay: boolean; status: string; note?: string | null; organization_id: number; serial_number: string; policy_id: number };
+
+/**
+ * Bloquear ou desbloquear um iPhone, trocando a política dele na NinjaOne. O banco confere a permissão (mdm_remote), a loja e
+ * o vínculo com a sessão de quem pediu, e registra o pedido; o aparelho é achado pelo número de série na organização vinculada.
+ */
+export const ninjaPhoneLock = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    phoneId: z.string().uuid(), action: z.enum(["bloquear", "desbloquear"]),
+    reason: z.string().trim().min(5).max(300), clientToken: z.string().uuid(),
+  }))
+  .handler(async ({ data, context }) =>
+    safe(async () => {
+      const cfg = await config();
+      const r = await (context.supabase as unknown as Rpc).rpc("mdm_phone_lock_begin", {
+        _phone_id: data.phoneId, _action: data.action, _reason: data.reason, _client_token: data.clientToken,
+      });
+      if (r.error) throw new UserError(publicDbMessage(r.error));
+      const order = r.data as LockOrder;
+      if (order.replay) {
+        if (order.status === "enviado") return { ok: true };
+        throw new UserError(order.note ?? "Este pedido ainda está em andamento. Aguarde e confira o histórico.");
+      }
+      const { NinjaError, ninjaFindPhone, ninjaSetDevicePolicy } = await import("./ninjaone.server");
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const finish = async (ok: boolean, ref: string | null, note: string | null) => {
+        const f = await (supabaseAdmin as unknown as Rpc).rpc("mdm_phone_lock_finish", { _command_id: order.id, _ok: ok, _provider_ref: ref, _note: note });
+        if (f.error) console.error("[ninjaone] resultado do pedido não gravado", order.id);
+      };
+      let ref: string | null = null;
+      try {
+        const phone = await ninjaFindPhone(cfg, Number(order.organization_id), order.serial_number);
+        ref = String(phone.id);
+        await ninjaSetDevicePolicy(cfg, phone.id, Number(order.policy_id));
+      } catch (e) {
+        await finish(false, ref, e instanceof NinjaError ? e.message : "Falha inesperada ao falar com a NinjaOne.");
+        throw e;
+      }
+      await finish(true, ref, null);
+      return { ok: true };
     }),
   );

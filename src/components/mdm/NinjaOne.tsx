@@ -9,7 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { ninjaDevicesList, ninjaLinkOrganization, ninjaOrganizationsList, ninjaStatus } from "@/lib/ninjaone.functions";
 import { Panel } from "./sections";
 
-// NinjaOne (somente leitura). Tudo passa por funções de servidor: o navegador nunca vê credenciais nem token,
+// NinjaOne: vínculo e leitura. Tudo passa por funções de servidor: o navegador nunca vê credenciais nem token,
 // e o banco confere a cortesia do MDM nesta loja antes de qualquer consulta.
 
 type Org = { id: number; name: string; description: string | null };
@@ -67,7 +67,7 @@ export function NinjaOnePanel({ storeId }: { storeId: string }) {
 
   return (
     <div className="space-y-4">
-      <Panel title="NinjaOne (somente leitura)">
+      <Panel title="NinjaOne">
         <div className="space-y-3 p-4 text-sm">
           {!s.configured ? (
             <p className="text-muted-foreground">
@@ -118,7 +118,7 @@ export function NinjaOnePanel({ storeId }: { storeId: string }) {
                   ))}
                 </>
               )}
-              <p className="text-xs text-muted-foreground">Nenhum comando (bloqueio, apagamento ou alteração) é enviado aos dispositivos nesta versão.</p>
+              <p className="text-xs text-muted-foreground">Aqui os dispositivos são só lidos. Bloquear e desbloquear ficam no cadastro de cada telefone.</p>
             </>
           )}
         </div>

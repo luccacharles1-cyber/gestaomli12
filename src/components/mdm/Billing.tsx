@@ -262,7 +262,7 @@ function RuleForm({ method, rule, canEdit }: { method: Method; rule: MethodRule;
         <div className="space-y-1">
           <Label htmlFor={`${id}-days`}>Sugerir bloqueio após (dias de atraso)</Label>
           <Input id={`${id}-days`} type="number" min={1} max={60} required className="w-28" value={limit} onChange={(e) => setLimit(e.target.value)} />
-          <p className="text-xs text-muted-foreground">Mostra "Avaliar bloqueio" na lista de clientes desta aba. Nenhum aparelho é bloqueado pelo sistema.</p>
+          <p className="text-xs text-muted-foreground">Mostra "Avaliar bloqueio" na lista de clientes desta aba. Nenhum aparelho é bloqueado automaticamente.</p>
         </div>
         {canEdit && <Button size="sm">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Salvar {METHOD_LABEL[method]}</Button>}
       </fieldset>

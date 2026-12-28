@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, Loader2, Search, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, Loader2, Lock, Search, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/format";
 import {
-  DELAY_DEFAULT, DELAY_KEY, DELAY_MAX, RESTRICTIONS, restrictionState, restrictionsPayload, searchRestrictions, type RestrictionProfile,
+  DELAY_DEFAULT, DELAY_KEY, DELAY_MAX, RESTRICTIONS, lockedPayload, restrictionState, restrictionsPayload, searchRestrictions, type RestrictionProfile,
 } from "@/lib/mdm-restrictions";
 import { ninjaLinkPolicy, ninjaPoliciesList, ninjaStatus } from "@/lib/ninjaone.functions";
 import { rpc } from "./shared";
@@ -63,7 +63,7 @@ function Editor({ storeId, profile, onClose }: { storeId: string; profile: Restr
   const [on, setOn] = useState(() => new Set(profile?.keys ?? []));
   const [delay, setDelay] = useState(String(profile?.update_delay_days ?? DELAY_DEFAULT));
   const [q, setQ] = useState("");
-  const [view, setView] = useState<"escolher" | "aplicar">("escolher");
+  const [view, setView] = useState<"escolher" | "aplicar" | "bloqueio">("escolher");
   const [busy, setBusy] = useState(false);
   const groups = useMemo(() => searchRestrictions(q), [q]);
   const days = Number(delay);
@@ -93,7 +93,7 @@ function Editor({ storeId, profile, onClose }: { storeId: string; profile: Restr
     return n;
   });
 
-  if (view === "aplicar" && profile) return <Apply storeId={storeId} profile={profile} onUpdate={update} onBack={() => setView("escolher")} onClose={onClose} />;
+  if (view !== "escolher" && profile) return <Apply key={view} storeId={storeId} lock={view === "bloqueio"} profile={profile} onUpdate={update} onBack={() => setView("escolher")} onClose={onClose} />;
 
   return (
     <>
@@ -138,6 +138,9 @@ function Editor({ storeId, profile, onClose }: { storeId: string; profile: Restr
         <p className="text-xs text-muted-foreground">Fora as marcadas, as restrições só funcionam em iPhone supervisionado (Apple Business ou Apple Configurator).</p>
       </div>
       <DialogFooter className="gap-2 sm:space-x-0">
+        {!dirty && profile && profile.policy_id !== null && (
+          <Button variant="ghost" className="sm:mr-auto" onClick={() => setView("bloqueio")}><Lock className="h-4 w-4" />Política de bloqueio</Button>
+        )}
         <Button variant="outline" onClick={onClose}>Fechar</Button>
         {!dirty && profile && profile.revision > 0 ? (
           <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={() => setView("aplicar")}>Aplicar na NinjaOne</Button>
@@ -157,8 +160,8 @@ function StateLine({ profile, state }: { profile: RestrictionProfile | null; sta
   return null;
 }
 
-function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
-  storeId: string; profile: RestrictionProfile; onUpdate: (p: RestrictionProfile) => void; onBack: () => void; onClose: () => void;
+function Apply({ storeId, lock, profile, onUpdate, onBack, onClose }: {
+  storeId: string; lock: boolean; profile: RestrictionProfile; onUpdate: (p: RestrictionProfile) => void; onBack: () => void; onClose: () => void;
 }) {
   const getStatus = useServerFn(ninjaStatus);
   const listPolicies = useServerFn(ninjaPoliciesList);
@@ -170,18 +173,22 @@ function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
     queryFn: () => listPolicies({ data: { storeId } }),
   });
   const [busy, setBusy] = useState(false);
-  const payload = restrictionsPayload(profile);
-  const empty = profile.keys.length === 0;
-  const applied = profile.applied_revision === profile.revision;
+  const payload = lock ? lockedPayload(profile) : restrictionsPayload(profile);
+  const empty = !lock && profile.keys.length === 0;
+  const policyId = lock ? profile.locked_policy_id : profile.policy_id;
+  const appliedAt = (lock ? profile.locked_applied_revision : profile.applied_revision) === profile.revision
+    ? (lock ? profile.locked_applied_at : profile.applied_at) : null;
+  const applied = appliedAt !== null;
+  const payloadName = lock ? "Gestão MLI Bloqueio" : "Gestão MLI";
   const list = policies.data?.policies ?? [];
-  const gone = policies.data && profile.policy_id !== null && !list.some((p) => p.id === profile.policy_id);
+  const gone = policies.data && policyId !== null && !list.some((p) => p.id === policyId);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try { await fn(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const choose = (id: number) => run(async () => {
-    await linkPolicy({ data: { storeId, policyId: id } });
+    await linkPolicy({ data: { storeId, policyId: id, kind: lock ? "bloqueio" : "normal" } });
     const p = await rpc<RestrictionProfile | null>("mdm_restrictions_get", { _store_id: storeId });
     if (p) onUpdate(p);
   });
@@ -194,7 +201,7 @@ function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
     }
   };
   const confirm = () => run(async () => {
-    onUpdate(await rpc<RestrictionProfile>("mdm_restrictions_confirm", { _store_id: storeId, _revision: profile.revision }));
+    onUpdate(await rpc<RestrictionProfile>(lock ? "mdm_lock_confirm" : "mdm_restrictions_confirm", { _store_id: storeId, _revision: profile.revision }));
     toast.success("Registrado como aplicado na NinjaOne.");
   });
 
@@ -202,10 +209,12 @@ function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
     <>
       <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 text-sm">
         <p className="rounded-lg border border-gold/40 bg-gold-soft/20 p-3">
-          As escolhas estão salvas, mas ainda não chegam sozinhas aos iPhones: a API da NinjaOne não permite alterar as restrições de uma política. Conclua os passos abaixo.
+          {lock
+            ? "O botão Bloquear de cada iPhone troca a política dele por esta, que deixa abrir só Telefone e Ajustes. Exige iPhone supervisionado. A Apple está substituindo esta opção desde o iOS 27: teste em um aparelho antes de usar com clientes."
+            : "As escolhas estão salvas, mas ainda não chegam sozinhas aos iPhones: a API da NinjaOne não permite alterar as restrições de uma política. Conclua os passos abaixo."}
         </p>
         <section className="space-y-2">
-          <h3 className="font-medium">1. Escolha a política de iPhone</h3>
+          <h3 className="font-medium">1. Escolha a política {lock ? "de bloqueio" : "de iPhone"}</h3>
           {status.isLoading || policies.isLoading ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
             : status.error || policies.error ? (
               <div className="space-y-2">
@@ -216,20 +225,22 @@ function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
             : list.length === 0 ? <p className="text-muted-foreground">Nenhuma política de iPhone na NinjaOne. Crie uma em Administration → Policies → MDM Policies.</p>
             : (
               <select className="h-9 w-full rounded-md border bg-background px-3 text-sm" aria-label="Política de iPhone na NinjaOne" disabled={busy}
-                value={gone ? "" : profile.policy_id ?? ""} onChange={(e) => e.target.value && void choose(Number(e.target.value))}>
+                value={gone ? "" : policyId ?? ""} onChange={(e) => e.target.value && void choose(Number(e.target.value))}>
                 <option value="">Escolha a política</option>
-                {list.map((p) => <option key={p.id} value={p.id}>{p.name} (ID {p.id})</option>)}
+                {list.filter((p) => p.id !== (lock ? profile.policy_id : profile.locked_policy_id)).map((p) => <option key={p.id} value={p.id}>{p.name} (ID {p.id})</option>)}
               </select>
             )}
-          {gone && <p className="text-xs text-destructive">A política "{profile.policy_name}" não existe mais na NinjaOne. Escolha outra.</p>}
-          <p className="text-xs text-muted-foreground">As restrições valem para todos os aparelhos dessa política, inclusive de outras organizações que a usem. Ao trocar de política, apague o payload da antiga.</p>
+          {gone && <p className="text-xs text-destructive">A política "{lock ? profile.locked_policy_name : profile.policy_name}" não existe mais na NinjaOne. Escolha outra.</p>}
+          <p className="text-xs text-muted-foreground">{lock
+            ? "Use uma política criada só para o bloqueio e não a defina como a política da organização: todo aparelho que estiver nela fica bloqueado."
+            : "As restrições valem para todos os aparelhos dessa política, inclusive de outras organizações que a usem. Ao trocar de política, apague o payload da antiga."}</p>
         </section>
         <section className="space-y-2">
           <h3 className="font-medium">2. {empty ? "Apague o payload na NinjaOne" : "Cole o perfil na NinjaOne"}</h3>
           <p className="text-muted-foreground">
             Na NinjaOne, abra Administration → Policies → MDM Policies e a política escolhida, seção Custom payload.{" "}
             {empty ? "Apague o payload \"Gestão MLI\": nenhuma restrição está ligada."
-              : "Na primeira vez, use Add payload com o nome \"Gestão MLI\". Depois, edite esse mesmo payload e troque todo o conteúdo."}
+              : `Na primeira vez, use Add payload com o nome "${payloadName}". Depois, edite esse mesmo payload e troque todo o conteúdo.`}
           </p>
           {!empty && (
             <>
@@ -241,13 +252,13 @@ function Apply({ storeId, profile, onUpdate, onBack, onClose }: {
         </section>
         <section className="space-y-2">
           <h3 className="font-medium">3. Confirme aqui</h3>
-          <p className="text-muted-foreground">{applied ? `Você informou que esta versão foi aplicada em ${formatDateTime(profile.applied_at!)}.` : "Depois de salvar na NinjaOne, marque como aplicado. O Gestão registra a sua confirmação, sem conferir nos aparelhos."}</p>
+          <p className="text-muted-foreground">{applied ? `Você informou que esta versão foi aplicada em ${formatDateTime(appliedAt)}.` : "Depois de salvar na NinjaOne, marque como aplicado. O Gestão registra a sua confirmação, sem conferir nos aparelhos."}</p>
         </section>
       </div>
       <DialogFooter className="gap-2 sm:space-x-0">
         <Button variant="ghost" onClick={onBack} disabled={busy}><ArrowLeft className="h-4 w-4" />Restrições</Button>
         {applied ? <Button variant="outline" onClick={onClose}>Fechar</Button> : (
-          <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={confirm} disabled={busy || profile.policy_id === null || !!gone}>
+          <Button className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={confirm} disabled={busy || policyId === null || !!gone}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}Já apliquei na NinjaOne
           </Button>
         )}

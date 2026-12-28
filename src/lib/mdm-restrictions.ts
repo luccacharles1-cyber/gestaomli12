@@ -120,6 +120,11 @@ export type RestrictionProfile = {
   applied_revision: number | null;
   applied_at: string | null;
   updated_at: string;
+  /** Política de bloqueio (0070): recebe o perfil de lockedPayload. */
+  locked_policy_id: number | null;
+  locked_policy_name: string | null;
+  locked_applied_revision: number | null;
+  locked_applied_at: string | null;
 };
 
 export type RestrictionState = "vazio" | "pendente" | "aplicado";
@@ -135,7 +140,23 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
  * Perfil de configuração para o "Custom payload" da política iOS na NinjaOne. Só entram as restrições ligadas.
  * Identificadores e UUIDs são fixos por loja: a NinjaOne recusa a edição de um payload quando eles mudam.
  */
-export function restrictionsPayload(p: Pick<RestrictionProfile, "keys" | "update_delay_days" | "profile_uuid" | "payload_uuid">): string {
+export function restrictionsPayload(p: PayloadInput): string {
+  return payload(p, { title: "Restrições do iPhone", id: "GestaoMLI" });
+}
+
+/** Apps que continuam abrindo no iPhone bloqueado: Telefone e Ajustes. */
+export const LOCKED_APPS = ["com.apple.mobilephone", "com.apple.Preferences"];
+/** UUID próprio do perfil de bloqueio, fixo por loja porque deriva do UUID do perfil normal. */
+const lockedUuid = (u: string) => ((parseInt(u.slice(0, 8), 16) ^ 0xb10cb10c) >>> 0).toString(16).padStart(8, "0") + u.slice(8);
+
+/** Perfil da política de bloqueio: as mesmas restrições da loja e só os apps de LOCKED_APPS (exige iPhone supervisionado). */
+export function lockedPayload(p: PayloadInput): string {
+  return payload({ ...p, profile_uuid: lockedUuid(p.profile_uuid), payload_uuid: lockedUuid(p.payload_uuid) },
+    { title: "Bloqueio do iPhone", id: "GestaoMLI.Bloqueio", apps: LOCKED_APPS });
+}
+
+type PayloadInput = Pick<RestrictionProfile, "keys" | "update_delay_days" | "profile_uuid" | "payload_uuid">;
+function payload(p: PayloadInput, o: { title: string; id: string; apps?: string[] }): string {
   const on = new Set(p.keys);
   const items = RESTRICTIONS.filter((i) => on.has(i.key));
   const keys = items.flatMap((i) => [
@@ -152,9 +173,10 @@ export function restrictionsPayload(p: Pick<RestrictionProfile, "keys" | "update
   return [
     '<plist version="1.0">', "<dict>", "  <key>PayloadContent</key>", "  <array>", "    <dict>",
     ...keys,
-    ...meta("      ", "Restrições do iPhone", "GestaoMLI.Restricoes", p.payload_uuid, "com.apple.applicationaccess"),
+    ...(o.apps ? ["      <key>allowListedAppBundleIDs</key>", "      <array>", ...o.apps.map((a) => `        <string>${a}</string>`), "      </array>"] : []),
+    ...meta("      ", o.title, `${o.id}.Restricoes`, p.payload_uuid, "com.apple.applicationaccess"),
     "    </dict>", "  </array>",
-    ...meta("  ", "Gestão MLI - Restrições do iPhone", "GestaoMLI.Perfil", p.profile_uuid, "Configuration"),
+    ...meta("  ", `Gestão MLI - ${o.title}`, `${o.id}.Perfil`, p.profile_uuid, "Configuration"),
     "</dict>", "</plist>", "",
   ].join("\n");
 }
