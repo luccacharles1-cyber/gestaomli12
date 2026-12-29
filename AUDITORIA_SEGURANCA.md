@@ -68,7 +68,7 @@ verificado".
 ## Falhas confirmadas
 
 ### A1 — Gerente com "gerenciar equipe" cria conta com permissões que ele não tem (ALTA dentro da loja)
-- **Status:** confirmado em teste local (`scripts/testes/privilegios.sql`). **Corrigido localmente na migração `0073_convites_permissoes.sql`** (ainda não aplicada em produção): com ela os 30 casos do teste dão o resultado esperado, incluindo os controles positivos (dono convida com custos e o convidado recebe; gerente convida, lê e reenvia dentro das próprias permissões).
+- **Status:** confirmado em teste local (`scripts/testes/privilegios.sql`). **Corrigido na migração `0073_convites_permissoes.sql`, aplicada em produção em 29/12/2026** (conferido: só política de leitura em `store_invites`, sem INSERT/UPDATE/DELETE para usuários, funções novas ativas): com ela os 30 casos do teste dão o resultado esperado, incluindo os controles positivos (dono convida com custos e o convidado recebe; gerente convida, lê e reenvia dentro das próprias permissões).
 - **Onde:** função `create_store_invite` (aceita qualquer `_perms`) e política `team managers manage invites` (FOR ALL) em
   `store_invites` (migrações dos convites; a política vale para INSERT/UPDATE diretos).
 - **Comportamento:** um gerente com `can_manage_team`, mas **sem** custos e financeiro, criou um convite com
