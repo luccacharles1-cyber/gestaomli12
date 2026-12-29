@@ -24,6 +24,9 @@ UPDATE mdm_plans SET active = (term_months IS NOT NULL) WHERE NOT is_custom;
 UPDATE mdm_settings SET terms_text = 'Termos de teste', terms_version = 'v1' WHERE id = 1;
 SET ROLE authenticated;
 SELECT tst.login(1); INSERT INTO v SELECT 'A', create_store('Loja A');
+SELECT tst.ok('dono da loja passa na conferência de quem pode pagar', mdm_can_manage(tst.g('A')));
+SELECT tst.login(2); SELECT tst.ok('quem é de fora da loja não passa', mdm_can_manage(tst.g('A')) IS NOT TRUE); SELECT tst.login(1);
+RESET ROLE; SET ROLE anon; SELECT tst.ok('sem login não consulta', tst.fails(format('SELECT mdm_can_manage(%L)', tst.g('A')), '%permission denied%')); RESET ROLE; SET ROLE authenticated;
 
 -- Preço de cada pacote ligado: Pix igual ao cadastrado, cartão com a taxa
 RESET ROLE;
