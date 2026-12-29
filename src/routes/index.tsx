@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { BrandMark } from "@/components/app/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Smartphone, ShieldCheck, Share2, BarChart3 } from "lucide-react";
 
@@ -28,7 +29,7 @@ function Index() {
     <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-gold">M</span>
+          <BrandMark className="h-9 w-9" />
           <span className="font-display text-lg font-semibold">MLI Gestão</span>
         </div>
         <Button asChild variant="outline">

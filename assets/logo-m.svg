@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><polygon fill="#C49A55" points="128,368 128,144 174,144 256,256 338,144 384,144 384,368 341,368 341,218 256,330 171,218 171,368"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="64 64 384 384">
+  <defs>
+    <clipPath id="m-cut"><path d="M0 0H512L512 590.8 0 78.8Z"/></clipPath>
+    <filter id="m-shade" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#7a4b00" flood-opacity="0.28"/></filter>
+  </defs>
+  <g transform="translate(0 8)">
+    <rect x="79" y="97" width="86" height="301" rx="43" fill="#F5B301"/>
+    <rect x="347" y="97" width="86" height="301" rx="43" fill="#F5B301"/>
+    <path d="M122 140L256 274" stroke="#FFC20E" stroke-width="86" stroke-linecap="round" filter="url(#m-shade)"/>
+    <g clip-path="url(#m-cut)"><path d="M390 140L190 340" stroke="#FFC20E" stroke-width="86" stroke-linecap="round" filter="url(#m-shade)"/></g>
+  </g>
+</svg>

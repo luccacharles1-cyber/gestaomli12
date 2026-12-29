@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { BrandMark } from "@/components/app/BrandLogo";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -166,7 +167,7 @@ function AuthPage() {
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-sidebar p-12 text-sidebar-foreground lg:flex">
         <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-sidebar-accent font-display text-sm font-bold text-gold">M</span>
+          <BrandMark className="h-9 w-9" />
           <span className="font-display text-lg font-semibold">MLI Gestão</span>
         </div>
         <div>
