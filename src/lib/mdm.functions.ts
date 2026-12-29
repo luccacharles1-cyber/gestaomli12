@@ -49,13 +49,19 @@ export const mdmSubscribe = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { onlinePayment, openCheckout } = await import("./mdm-asaas.server");
+    const { billingData, ensureCustomer, onlinePayment, openCheckout } = await import("./mdm-asaas.server");
     const db = context.supabase as unknown as Rpc;
     // Só pacote (valor único) paga na página do Asaas; plano mensal continua combinado com a equipe. A RLS limita a leitura à loja.
     const open = await (context.supabase as any).from("mdm_subscriptions").select("term_months").eq("store_id", data.storeId).not("status", "in", "(cancelada,recusada)").maybeSingle(); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (open.error) throw dbError("mdm", open.error);
     const online = open.data?.term_months ? await onlinePayment(data.storeId) : null;
     const mode = online ? "provedor" : "manual";
+    if (online) {
+      // Dados de cobrança conferidos pelo Asaas antes de concluir: erro no CPF/CNPJ aparece aqui, sem contratação pela metade.
+      const can = await db.rpc("mdm_can_manage", { _store_id: data.storeId });
+      if (can.error || can.data !== true) throw new Error("Só o proprietário ou quem gerencia a equipe pode contratar o MDM.");
+      await ensureCustomer(online, data.storeId, billingData(data.contact as Record<string, string | undefined>));
+    }
     const r = await db.rpc("mdm_subscribe", {
       _store_id: data.storeId,
       _plan_id: data.planId,

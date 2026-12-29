@@ -7,9 +7,10 @@ import { useMdm } from "@/components/mdm/plans";
 import { MdmDashboard, SECTIONS, type Section } from "@/components/mdm/Dashboard";
 import { MdmLoading, MdmLoadError } from "@/components/mdm/states";
 
-// Dashboard do MDM: contratação pendente ou ativa, ou cortesia do proprietário (mdm_access no banco); senão, planos.
+// Dashboard do MDM: aberta com pagamento confirmado (antes disso, só "Meu plano MDM" para concluir e pagar), ou cortesia do proprietário (mdm_access no banco); senão, planos.
 export const Route = createFileRoute("/_authenticated/app/mdm_/dashboard")({
-  validateSearch: (s: Record<string, unknown>): { secao?: Section | undefined } => ({
+  validateSearch: (s: Record<string, unknown>): { secao?: Section | undefined; pagamento?: "retorno" | undefined } => ({
+    pagamento: s["pagamento"] === "retorno" ? "retorno" : undefined, // volta da página do Asaas: só faz a tela conferir no servidor
     secao: typeof s["secao"] === "string" && s["secao"] in SECTIONS ? (s["secao"] as Section) : undefined,
   }),
   component: DashboardPage,
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/app/mdm_/dashboard")({
 
 function DashboardPage() {
   const { store } = useStore();
-  const { secao } = Route.useSearch();
+  const { secao, pagamento } = Route.useSearch();
   const navigate = useNavigate({ from: "/app/mdm/dashboard" });
   const { data, isLoading, error, refetch } = useMdm(store.id);
   const status = useServerFn(mdmServerStatus);
@@ -33,6 +34,7 @@ function DashboardPage() {
       section={secao ?? "geral"}
       onSection={(s) => navigate({ search: { secao: s === "geral" ? undefined : s } })}
       server={server}
+      returned={pagamento === "retorno"}
     />
   );
 }

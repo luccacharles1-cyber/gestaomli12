@@ -491,6 +491,13 @@
       "when": 1800100000000,
       "tag": "0074_mdm_pagamento_asaas",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1800200000000,
+      "tag": "0075_mdm_asaas_ciclo",
+      "breakpoints": true
     }
   ]
 }

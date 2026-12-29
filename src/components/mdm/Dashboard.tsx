@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { formatBRL, formatCents } from "@/lib/money";
 import { todayISO } from "@/lib/format";
-import { PAYMENT_LABEL, STATUS_LABEL, nextStepText, termsReady, type MdmPayment, type MdmSubscription } from "@/lib/mdm";
+import { PAYMENT_LABEL, STATUS_LABEL, nextStepText, termsReady, type MdmPayment, type MdmSubscription, expiryNotice, hasAccess } from "@/lib/mdm";
 import {
   MODALITY_FILTER_LABEL, PERIOD_LABEL, billingSummary, nextInstallmentByPhone, periodRange, slots, type ModalityFilter, type PeriodKey,
 } from "@/lib/mdm-dashboard";
@@ -47,11 +47,13 @@ export const SECTIONS = {
 export type Section = keyof typeof SECTIONS;
 type Server = { checkout: boolean; paymentWebhook: boolean; vendor: string | null } | undefined;
 
-/** Dashboard do MDM (contratação pendente ou ativa, ou cortesia do proprietário decidida no banco).
- *  Entrar aqui não é pagamento nem ativação. Em cortesia, `sub` é null: sem plano, mensalidade ou avisos de cobrança. */
-export function MdmDashboard({ data, sub, section, onSection, server }: {
-  data: Data; sub: MdmSubscription | null; section: Section; onSection: (s: Section) => void; server: Server;
+/** Dashboard do MDM (pagamento confirmado, ou cortesia do proprietário decidida no banco). Antes do pagamento só mostra "Meu plano MDM":
+ *  os cadastros são recusados pelo banco (mdm_access_ok). Em cortesia, `sub` é null: sem plano, mensalidade ou avisos de cobrança. */
+export function MdmDashboard({ data, sub, section: wanted, onSection, server, returned }: {
+  data: Data; sub: MdmSubscription | null; section: Section; onSection: (s: Section) => void; server: Server; returned: boolean;
 }) {
+  const locked = !!sub && !hasAccess(sub);
+  const section: Section = locked ? "mensalidade" : wanted;
   const { store, perms } = useStore();
   const storeId = store.id;
   const [register, setRegister] = useState(false);
@@ -119,15 +121,15 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
       {sub && <StatusBanner sub={sub} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />}
 
       {/* Menu interno do MDM (o menu principal do app continua na lateral para voltar aos outros módulos) */}
-      <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1" aria-label="Seções do MDM">
+      {!locked && <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1" aria-label="Seções do MDM">
         {(Object.keys(SECTIONS) as Section[]).map((s) => (free && s === "mensalidade" ? null :
           <button key={s} onClick={() => go(s)} aria-current={section === s ? "page" : undefined}
             className={cn("-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
               section === s ? "border-gold font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            {s === "mensalidade" && sub?.term_months ? "Meu plano" : SECTIONS[s]}
+            {s === "mensalidade" ? "Meu plano MDM" : SECTIONS[s]}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {free && (section === "mensalidade" || section === "integracoes") ? (
         <div className="space-y-4">
@@ -138,7 +140,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
         </div>
       ) : sub && section === "mensalidade" ? (
         <div className="space-y-4">
-          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canManage={perms.manageTeam} canConclude={canConclude} onConclude={() => setConclude(true)} />
+          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canManage={perms.manageTeam} returned={returned} canConclude={canConclude} onConclude={() => setConclude(true)} />
           <PlanPanel sub={sub} data={data} canManage={perms.manageTeam} />
         </div>
       ) : section === "integracoes" ? (
@@ -211,7 +213,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
       </div>
 
       {register && reg.data && <RegistrationDialog storeId={storeId} phones={freePhones} onClose={() => setRegister(false)} />}
-      {conclude && sub && data.settings && <ConcludeDialog sub={sub} settings={data.settings} onClose={() => setConclude(false)} />}
+      {conclude && sub && data.settings && <ConcludeDialog sub={sub} settings={data.settings} online={!!server?.checkout && !!sub.term_months} onClose={() => setConclude(false)} />}
       {phone && <PhoneDetailDialog phoneId={phone} storeId={storeId} canEdit={canEdit} canRemote={perms.mdmRemote} subActive={active}
         onClose={() => setPhone(null)} onOpenClient={(id) => { setPhone(null); setClient(id); }} />}
       {client && <ClientProfileDialog clientId={client} storeId={storeId} canEdit={canEdit} onClose={() => setClient(null)} onOpenPhone={(id) => { setClient(null); setPhone(id); }} />}
@@ -231,6 +233,14 @@ function StateBadge({ sub }: { sub: MdmSubscription }) {
 const payOnline = (s: MdmSubscription) => s.status === "aguardando_pagamento" && s.payment_mode === "provedor" && !!s.term_months;
 
 function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub: MdmSubscription; canConclude: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void }) {
+  const expiry = expiryNotice(sub, todayISO());
+  if (sub.payment_status === "estornado" || (sub.status === "ativa" && expiry))
+    return (
+      <div className="flex gap-3 rounded-lg border border-gold/40 bg-gold-soft/20 p-4 text-sm">
+        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+        <p>{sub.payment_status === "estornado" ? "O pagamento do MDM foi estornado. Fale com a equipe para regularizar. Seus dados continuam guardados e nenhum aparelho é bloqueado por isso." : expiry}</p>
+      </div>
+    );
   if (sub.status === "ativa") return null;
   const map: Partial<Record<MdmSubscription["status"], { title: string; action?: ReactNode }>> = {
     iniciada: {
@@ -241,7 +251,7 @@ function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub:
     },
     solicitada: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button> },
     aguardando_pagamento: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>{payOnline(sub) ? "Pagar" : "Ver fatura"}</Button> },
-    aguardando_ativacao: { title: "Aguardando ativação" },
+    aguardando_ativacao: { title: "Pagamento confirmado. Ativação em andamento" },
     cancelamento_solicitado: { title: "Cancelamento solicitado" },
   };
   const m = map[sub.status] ?? { title: STATUS_LABEL[sub.status] };
@@ -254,7 +264,7 @@ function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub:
           <p className="text-muted-foreground">
             {nextStepText(sub)}
             {sub.status === "iniciada" && !termsOk ? " Os termos do serviço ainda não foram publicados pela equipe." : ""}
-            {sub.status !== "cancelamento_solicitado" ? " Você já pode cadastrar clientes e iPhones; a inscrição dos telefones no MDM abre quando o serviço estiver ativo." : ""}
+            {sub.status === "aguardando_ativacao" ? " Você já pode cadastrar clientes e iPhones; a inscrição dos telefones no MDM abre quando o serviço estiver ativo." : sub.status !== "cancelamento_solicitado" ? " A dashboard abre assim que o pagamento for confirmado." : ""}
           </p>
         </div>
       </div>
@@ -352,7 +362,7 @@ function CapacityCard({ sub, use, canManage }: { sub: MdmSubscription; use: Retu
 const PAY_STATUS: Record<MdmPayment["status"], string> = { pendente: "Em aberto", pago: "Pago", falhou: "Não aprovado", estornado: "Estornado", cancelado: "Cancelada" };
 
 /** Faturas do MDM (o que a loja paga pelo serviço). Só dados lançados pelo provedor ou pela equipe. */
-function Mensalidade({ sub, payments, checkout, canManage, canConclude, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canManage: boolean; canConclude: boolean; onConclude: () => void }) {
+function Mensalidade({ sub, payments, checkout, canManage, returned, canConclude, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canManage: boolean; returned: boolean; canConclude: boolean; onConclude: () => void }) {
   const today = todayISO();
   const bill = billingSummary(payments, today);
   const next = bill.nextDue ?? sub.next_charge_date;
@@ -374,7 +384,7 @@ function Mensalidade({ sub, payments, checkout, canManage, canConclude, onConclu
           {canConclude && <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={onConclude}>Concluir contratação</Button>}
         </div>
       )}
-      {payOnline(sub) && <PayBox sub={sub} canManage={canManage} />}
+      {payOnline(sub) && <PayBox sub={sub} canManage={canManage} returned={returned} />}
       {!checkout && !payOnline(sub) && sub.status !== "iniciada" && (
         <p className="rounded-lg border p-3 text-xs text-muted-foreground">Pagamento online ainda não disponível. A equipe MLI envia os dados de pagamento e confirma aqui quando o valor for recebido; voltar de uma página de pagamento nunca confirma pagamento.</p>
       )}

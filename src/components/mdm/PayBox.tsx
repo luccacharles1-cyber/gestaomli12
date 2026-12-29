@@ -10,7 +10,7 @@ import type { MdmSubscription } from "@/lib/mdm";
 import { mdmPay, mdmPayCheck, mdmPayReset } from "@/lib/mdm-checkout.functions";
 
 /** Pacote aguardando pagamento online: abrir a página do Asaas, conferir ou trocar. O cartão é digitado só no Asaas. */
-export function PayBox({ sub, canManage }: { sub: MdmSubscription; canManage: boolean }) {
+export function PayBox({ sub, canManage, returned }: { sub: MdmSubscription; canManage: boolean; returned: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const pay = useServerFn(mdmPay);
@@ -20,11 +20,22 @@ export function PayBox({ sub, canManage }: { sub: MdmSubscription; canManage: bo
   const storeId = sub.store_id;
   const refresh = () => qc.invalidateQueries({ queryKey: ["mdm", storeId] });
 
-  // Volta da página do Asaas: confere uma vez, sem depender do aviso automático. Falha aqui não atrapalha a tela.
+  // Consulta o status real no servidor ao abrir; voltando do Asaas, repete por 1 minuto. O endereço de retorno não confirma nada.
+  const [waiting, setWaiting] = useState(returned && canManage);
   useEffect(() => {
     if (!canManage) return;
-    check({ data: { storeId } }).then((r) => { if (r.state === "pago") void qc.invalidateQueries({ queryKey: ["mdm", storeId] }); }).catch(() => {});
-  }, [canManage, check, qc, storeId]);
+    let left = returned ? 12 : 1, timer: ReturnType<typeof setTimeout> | undefined, off = false;
+    const tick = async () => {
+      left--;
+      const r = await check({ data: { storeId } }).catch(() => null);
+      if (off) return;
+      if (r?.state === "pago" || r?.state === "revisar") { setWaiting(false); void qc.invalidateQueries({ queryKey: ["mdm", storeId] }); }
+      else if (left > 0) timer = setTimeout(tick, 5000);
+      else setWaiting(false);
+    };
+    void tick();
+    return () => { off = true; clearTimeout(timer); };
+  }, [canManage, check, qc, returned, storeId]);
 
   async function run(kind: NonNullable<typeof busy>, f: () => Promise<void>) {
     if (busy) return;
@@ -53,8 +64,9 @@ export function PayBox({ sub, canManage }: { sub: MdmSubscription; canManage: bo
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-gold/40 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
       <div>
+        {waiting && <p className="mb-1 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin text-gold" />Conferindo o pagamento no Asaas…</p>}
         <p className="font-medium">Falta pagar {formatBRL(sub.monthly_price)} no {sub.pay_method === "cartao" ? "cartão" : "Pix"}</p>
-        <p className="text-muted-foreground">O pagamento é feito na página do Asaas. {canManage ? "Os dados do cartão nunca passam por este sistema." : "Só o proprietário ou quem gerencia a equipe pode pagar."}</p>
+        <p className="text-muted-foreground">O pagamento é feito na página do Asaas. {canManage ? "É um pagamento único, sem débito automático. Os dados do cartão nunca passam por este sistema." : "Só o proprietário ou quem gerencia a equipe pode pagar."}</p>
       </div>
       {canManage && (
         <div className="flex shrink-0 flex-wrap gap-2">
