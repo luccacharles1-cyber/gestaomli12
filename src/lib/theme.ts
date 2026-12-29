@@ -1,19 +1,19 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-// Tema claro/escuro do app. A preferência fica no navegador (localStorage) e é aplicada com a
-// classe `dark` no <html>; todas as telas usam as mesmas variáveis de cor de src/styles.css.
+// Tema claro/escuro do app. O padrão é o escuro (azul-marinho com dourado); a escolha fica no navegador
+// (localStorage) e é aplicada com a classe `dark` no <html>; todas as telas usam as variáveis de src/styles.css.
 
 export type Theme = "light" | "dark";
 export const THEME_KEY = "mli.theme";
 const EVENT = "mli-theme";
-const THEME_COLOR: Record<Theme, string> = { light: "#f3f1ec", dark: "#18191c" };
+const THEME_COLOR: Record<Theme, string> = { light: "#f3f1ec", dark: "#262c3b" };
 
 export function parseTheme(value: unknown): Theme {
-  return value === "dark" ? "dark" : "light";
+  return value === "light" ? "light" : "dark";
 }
 
 export function readTheme(): Theme {
-  try { return parseTheme(localStorage.getItem(THEME_KEY)); } catch { return "light"; }
+  try { return parseTheme(localStorage.getItem(THEME_KEY)); } catch { return "dark"; }
 }
 
 export function applyTheme(theme: Theme) {
@@ -29,8 +29,8 @@ export function setTheme(theme: Theme) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Script inline do <head>: aplica o tema salvo antes da primeira pintura (sem piscar no claro). */
-export const THEME_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)})==="dark"?"dark":"light";var r=document.documentElement;if(t==="dark")r.classList.add("dark");r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?${JSON.stringify(THEME_COLOR.dark)}:${JSON.stringify(THEME_COLOR.light)})}catch(e){}})();`;
+/** Script inline do <head>: aplica o tema salvo antes da primeira pintura (sem piscar). */
+export const THEME_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)})==="light"?"light":"dark";var r=document.documentElement;if(t==="dark")r.classList.add("dark");r.style.colorScheme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="dark"?${JSON.stringify(THEME_COLOR.dark)}:${JSON.stringify(THEME_COLOR.light)})}catch(e){var d=document.documentElement;d.classList.add("dark");d.style.colorScheme="dark"}})();`;
 
 function subscribe(cb: () => void) {
   const onStorage = (e: StorageEvent) => { if (e.key === THEME_KEY) { applyTheme(readTheme()); cb(); } };
@@ -41,6 +41,6 @@ function subscribe(cb: () => void) {
 
 /** Tema atual e a função para trocá-lo (outras abas abertas acompanham a troca). */
 export function useTheme(): [Theme, (t: Theme) => void] {
-  const theme = useSyncExternalStore(subscribe, readTheme, () => "light" as Theme);
+  const theme = useSyncExternalStore(subscribe, readTheme, () => "dark" as Theme);
   return [theme, useCallback((t: Theme) => setTheme(t), [])];
 }

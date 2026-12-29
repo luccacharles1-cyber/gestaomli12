@@ -1,23 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useMemo, useState } from "react";
 import {
-  ShoppingCart, Smartphone, CheckCircle2, Circle, Info,
-  TrendingUp, Coins, ClipboardList, PackageOpen, ShoppingBag, HandCoins, Percent, Sparkles,
+  ShoppingCart, Smartphone, CheckCircle2, Circle, Info, ChevronLeft, ChevronRight, MessageCircle,
+  TrendingUp, Coins, ClipboardList, PackageOpen, ShoppingBag, HandCoins, Sparkles,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { stockCapitalCents } from "@/lib/devices";
 import { accountBalanceCents, installmentStatus, type FinancialAccount, type FinancialEntry } from "@/lib/finance";
 import { formatCents, toCents } from "@/lib/money";
-import { lastMonths, latestSales, monthProjection, profitPercent, type GestaoSaleInput, type HistoricalSaleInput, type LatestSale } from "@/lib/dashboard";
+import { dailyRevenue, lastMonths, latestSales, monthGrid, monthProjection, profitPercent, shiftMonth, type GestaoSaleInput, type HistoricalSaleInput, type LatestSale } from "@/lib/dashboard";
+import { formatWhatsAppPhone } from "@/lib/lead-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { todayISO } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { safeHref } from "@/lib/safe-url";
 
 export const Route = createFileRoute("/_authenticated/app/")({
@@ -128,6 +129,17 @@ async function loadLatestSales(storeId: string, range: Range, viewCosts: boolean
     informedProfit: profitOf.has(h.id) ? profitOf.get(h.id) ?? null : null,
   }));
   return latestSales(gestao, hist, viewCosts, limit);
+}
+
+/** Faturamento por dia de um intervalo (dias de Brasília), Gestão + histórico do Mercado Phone. */
+async function loadDaily(storeId: string, from: string, to: string) {
+  const [sales, history] = await Promise.all([
+    supabase.from("sales").select("created_at, total").eq("store_id", storeId).eq("status", "concluida")
+      .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59.999-03:00`),
+    supabase.from("historical_sales").select("sold_on, total").eq("store_id", storeId).gte("sold_on", from).lte("sold_on", to),
+  ]);
+  if (sales.error || history.error) throw new Error("Não foi possível carregar o faturamento por dia.");
+  return dailyRevenue(from, to, sales.data ?? [], history.data ?? []);
 }
 
 const PERIODS = [
@@ -265,8 +277,12 @@ function Dashboard() {
     data?.noCost ? { text: `${data.noCost} aparelho(s) sem custo informado`, to: "/app/estoque" as const } : null,
   ].filter(Boolean) as Array<{ text: string; to: "/app/estoque" }>;
 
+  const fromDay = range.gte.slice(0, 10), toDay = range.lte.slice(0, 10);
+  // Gráfico por dia: "Hoje" mostra a semana até hoje (um ponto só não forma curva); períodos longos, até 92 dias.
+  const chartFrom = period === "hoje" ? addDays(today, -6) : fromDay < addDays(toDay, -91) ? addDays(toDay, -91) : fromDay;
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[90rem] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold sm:text-3xl">Visão geral</h1>
@@ -294,34 +310,44 @@ function Dashboard() {
         <MainAction icon={Smartphone} label="Cadastrar aparelho" to="/app/estoque/novo" disabled={!perms.manageInventory} variant="brand-outline" />
       </div>
 
-      <section aria-label="Indicadores do período" className="space-y-3">
-        <div className={`grid grid-cols-2 gap-3 ${perms.viewCosts ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-          <SalesCard icon={TrendingUp} label="Faturamento" value={m ? <Money cents={m.revenue} /> : "…"} projection={month ? formatCents(proj(month.revenue) ?? 0) : undefined} />
-          {perms.viewCosts && <SalesCard icon={Coins} label="Lucro" value={m?.profit != null ? <Money cents={m.profit} /> : "…"} projection={month?.profit != null ? formatCents(proj(month.profit) ?? 0) : undefined} />}
-          <SalesCard icon={ClipboardList} label="Vendas realizadas" value={m ? String(m.count) : "…"} projection={month ? String(proj(month.count) ?? 0) : undefined} />
-          <SalesCard icon={PackageOpen} label="Produtos vendidos" value={m ? String(m.units) : "…"} projection={month ? String(proj(month.units) ?? 0) : undefined} />
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section aria-label="Indicadores do período" className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm lg:col-span-8 xl:col-span-9">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-5 p-4 sm:p-5 md:flex md:flex-wrap md:gap-x-8">
+            <Stat icon={TrendingUp} label="Faturamento" value={m ? <Money cents={m.revenue} /> : "…"} projection={month ? formatCents(proj(month.revenue) ?? 0) : undefined} />
+            {perms.viewCosts && <Stat icon={Coins} label="Lucro" value={m?.profit != null ? <Money cents={m.profit} /> : "…"} projection={month?.profit != null ? formatCents(proj(month.profit) ?? 0) : undefined} />}
+            <Stat icon={ClipboardList} label="Vendas" value={m ? String(m.count) : "…"} projection={month ? String(proj(month.count) ?? 0) : undefined} />
+            <Stat icon={PackageOpen} label="Produtos vendidos" value={m ? String(m.units) : "…"} projection={month ? String(proj(month.units) ?? 0) : undefined} />
+            <Stat icon={ShoppingBag} label="Ticket médio" value={ticket != null ? <Money cents={ticket} /> : "—"} />
+            {perms.viewCosts && <Stat icon={HandCoins} label="Lucro médio" value={avgProfit != null ? <Money cents={avgProfit} /> : "—"} />}
+            {perms.viewCosts && <Stat percent={pct} label="Margem de lucro" value={pct != null ? `${pct.toFixed(1).replace(".", ",")}%` : "—"} />}
+          </div>
+          <DailyChart storeId={store.id} from={chartFrom} to={toDay} />
+        </section>
+
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm lg:col-span-4 xl:col-span-3">
+          <CardHeader title="Últimas vendas" action={<Link to="/app/vendas" className="text-xs text-muted-foreground hover:text-foreground hover:underline">Ver todas</Link>} />
+          <LatestSalesList rows={latest.data?.slice(0, 6)} loading={latest.isLoading} error={latest.error} />
+        </section>
+
+        <div className="min-w-0 lg:col-span-6"><MonthlyChart storeId={store.id} viewCosts={perms.viewCosts} today={today} /></div>
+        <div className="min-w-0 lg:col-span-3">
+          {perms.attendChats ? <InboxCard storeId={store.id} /> : <PendingCard checklist={checklist} pending={pending} showChecklist={showChecklist} />}
         </div>
-        <MonthlyChart storeId={store.id} viewCosts={perms.viewCosts} today={today} />
-        <div className={`grid grid-cols-1 gap-3 ${perms.viewCosts ? "sm:grid-cols-3" : ""}`}>
-          <SalesCard icon={ShoppingBag} label="Ticket médio" value={ticket != null ? <Money cents={ticket} /> : "—"} />
-          {perms.viewCosts && <SalesCard icon={HandCoins} label="Lucro médio por venda" value={avgProfit != null ? <Money cents={avgProfit} /> : "—"} />}
-          {perms.viewCosts && (
-            <SalesCard icon={Percent} label="Percentual de lucro" value={pct != null ? <>{pct.toFixed(1).replace(".", ",")}<span className="ml-0.5 text-base font-normal text-muted-foreground">%</span></> : "—"}>
-              <Progress value={Math.max(0, Math.min(100, pct ?? 0))} className="mt-3 h-2 bg-muted [&>div]:bg-gold" aria-label="Percentual de lucro" />
-            </SalesCard>
-          )}
+        <div className="min-w-0 lg:col-span-3">
+          <CalendarCard storeId={store.id} today={today} selected={period === "custom" && from === to ? from : period === "hoje" ? today : null}
+            onPick={(d) => { setPeriod("custom"); setFrom(d); setTo(d); }} />
         </div>
+      </div>
+
+      <div className="space-y-1.5">
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />Projeção do mês pelo ritmo de {today.slice(8, 10).replace(/^0/, "")} dia(s) de vendas.
         </p>
         {historyNote && <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />{historyNote}</p>}
-      </section>
+      </div>
 
-      <section className="rounded-xl border bg-card shadow-sm">
-        <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
-          <h2 className="font-semibold">Últimas vendas realizadas</h2>
-          <Link to="/app/vendas" className="shrink-0 text-xs text-muted-foreground hover:underline">Ver todas</Link>
-        </div>
+      <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <CardHeader title="Últimas vendas realizadas" action={<Link to="/app/vendas" className="text-xs text-muted-foreground hover:text-foreground hover:underline">Ver todas</Link>} />
         <div className="p-3 sm:p-4">
           <LatestSalesTable rows={latest.data} loading={latest.isLoading} error={latest.error} showProfit={perms.viewCosts} />
         </div>
@@ -371,8 +397,246 @@ function Dashboard() {
         </section>
       )}
 
-      <section className="rounded-xl border bg-card p-5">
-        <h2 className="mb-3 font-semibold">{showChecklist ? "Configure sua loja" : "Pendências"}</h2>
+      {perms.attendChats && <PendingCard checklist={checklist} pending={pending} showChecklist={showChecklist} />}
+    </div>
+  );
+}
+
+function addDays(iso: string, n: number) {
+  return new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+function CardHeader({ title, action }: { title: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-4 py-3 sm:px-5">
+      <h2 className="font-semibold">{title}</h2>
+      {action}
+    </div>
+  );
+}
+
+/** Indicador com anel (como na referência): o anel só mostra percentual quando o valor É um percentual. */
+function Stat({ icon: Icon, percent, label, value, projection }: { icon?: typeof TrendingUp; percent?: number | null; label: string; value: React.ReactNode; projection?: string | undefined }) {
+  const r = 20, c = 2 * Math.PI * r;
+  const p = percent == null ? null : Math.max(0, Math.min(100, percent));
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-gold">
+        <svg viewBox="0 0 48 48" className="absolute inset-0 h-12 w-12 -rotate-90" aria-hidden="true">
+          <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" className={p == null ? "opacity-70" : "opacity-20"} />
+          {p != null && <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(p / 100) * c} ${c}`} />}
+        </svg>
+        {Icon ? <Icon className="h-5 w-5" aria-hidden="true" /> : <span className="text-[11px] font-semibold text-foreground">{p != null ? `${Math.round(p)}%` : "—"}</span>}
+      </span>
+      <div className="min-w-0">
+        <p className="break-words font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{value}</p>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        {projection !== undefined && <p className="text-[11px] text-muted-foreground">Projeção do mês <b className="font-semibold text-foreground">{projection}</b></p>}
+      </div>
+    </div>
+  );
+}
+
+/** Faturamento por dia em curva (área dourada), com linhas verticais por dia como na referência. */
+function DailyChart({ storeId, from, to }: { storeId: string; from: string; to: string }) {
+  const q = useQuery({
+    queryKey: ["dashboard-daily", storeId, from, to],
+    queryFn: () => loadDaily(storeId, from, to),
+    refetchInterval: 60_000, refetchOnWindowFocus: true,
+  });
+  const rows = q.data ?? [];
+  const compact = (v: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+  return (
+    <div className="px-1 pb-2 sm:px-2">
+      <div className="flex items-center justify-between px-3 pb-1 sm:px-4">
+        <h2 className="text-sm font-semibold">Faturamento por dia</h2>
+        <span className="text-xs text-muted-foreground">{from.split("-").reverse().join("/")} a {to.split("-").reverse().join("/")}</span>
+      </div>
+      {q.isLoading ? <div className="mx-3 h-[220px] animate-pulse rounded-lg bg-muted/50 sm:h-[260px]" />
+      : q.error ? <p role="alert" className="px-4 py-10 text-sm text-destructive">Não foi possível carregar o faturamento por dia.</p>
+      : (
+        <div className="h-[220px] sm:h-[260px]" role="img" aria-label={`Faturamento por dia: ${rows.map((r) => `${r.day.split("-").reverse().join("/")} ${formatCents(r.cents)}`).join("; ")}`}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={rows.map((r) => ({ ...r, value: r.cents / 100 }))} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="dailyFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--gold)" stopOpacity={0.45} />
+                  <stop offset="100%" stopColor="var(--gold)" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical horizontal={false} stroke="var(--border)" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+              <YAxis width={44} tickLine={false} axisLine={false} tickFormatter={compact} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
+              <Tooltip
+                cursor={{ stroke: "var(--gold)", strokeOpacity: 0.4 }}
+                content={({ active, payload }) => {
+                  const row = active ? (payload?.[0]?.payload as (typeof rows)[number] | undefined) : undefined;
+                  if (!row) return null;
+                  return (
+                    <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
+                      <p className="mb-1 font-semibold">{row.day.split("-").reverse().join("/")}</p>
+                      <p>Faturamento <b>{formatCents(row.cents)}</b></p>
+                      <p>Vendas <b>{row.count}</b></p>
+                    </div>
+                  );
+                }}
+              />
+              <Area type="monotone" dataKey="value" stroke="var(--gold)" strokeWidth={2.5} fill="url(#dailyFill)"
+                activeDot={{ r: 5, fill: "var(--card)", stroke: "var(--gold)", strokeWidth: 3 }} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Lista curta das últimas vendas (coluna da direita, como "Your projects" da referência). */
+function LatestSalesList({ rows, loading, error }: { rows: LatestSale[] | undefined; loading: boolean; error: unknown }) {
+  if (error) return <p role="alert" className="p-4 text-sm text-destructive">Não foi possível carregar as últimas vendas.</p>;
+  if (loading) return <p className="p-4 text-sm text-muted-foreground">Carregando…</p>;
+  if (!rows?.length) return <p className="p-4 text-sm text-muted-foreground">Nenhuma venda no período.</p>;
+  return (
+    <ul className="divide-y">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <SaleLink row={r} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 sm:px-5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gold-soft text-xs font-semibold text-gold">{initials(r.client)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{r.client}</span>
+              <span className="block truncate text-xs text-muted-foreground">{r.products}</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block text-sm font-semibold tabular-nums">{formatCents(r.totalCents)}</span>
+              <span className="block text-[11px] text-muted-foreground">{r.dateLabel}</span>
+            </span>
+          </SaleLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function initials(name: string) {
+  const parts = name.replace(/[^\p{L}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts.at(-1)![0] : "")).toUpperCase() || "—";
+}
+
+/** Últimas conversas do WhatsApp (como a "Inbox" da referência). A RLS decide o que cada um vê. */
+function InboxCard({ storeId }: { storeId: string }) {
+  const q = useQuery({
+    queryKey: ["conversations", storeId, "dashboard"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const r = await supabase.from("conversations").select("id, contact_name, phone, last_message_preview, last_message_at, unread_count")
+        .eq("store_id", storeId).eq("channel", "whatsapp").order("last_message_at", { ascending: false, nullsFirst: false }).limit(4);
+      if (r.error) throw new Error("Não foi possível carregar as conversas.");
+      return r.data ?? [];
+    },
+  });
+  const unread = (q.data ?? []).reduce((a, c) => a + (c.unread_count > 0 ? 1 : 0), 0);
+  return (
+    <section className="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
+      <CardHeader title={<>Atendimento{unread > 0 && <span className="text-gold"> ({unread})</span>}</>} action={<Link to="/app/atendimento" className="text-xs text-muted-foreground hover:text-foreground hover:underline">Abrir</Link>} />
+      {q.error ? <p role="alert" className="p-4 text-sm text-destructive">Não foi possível carregar as conversas.</p>
+      : q.isLoading ? <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
+      : !q.data?.length ? <p className="p-4 text-sm text-muted-foreground">Nenhuma conversa ainda.</p>
+      : (
+        <ul className="divide-y">
+          {q.data.map((c) => (
+            <li key={c.id}>
+              <Link to="/app/atendimento" search={{ conversa: c.id }} className="flex gap-3 px-4 py-3 hover:bg-muted/40">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><MessageCircle className="h-4 w-4" aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-sm font-medium">{c.contact_name || formatWhatsAppPhone(c.phone)}</span>
+                    {c.last_message_at && <span className={cn("shrink-0 text-[11px]", c.unread_count > 0 ? "font-semibold text-gold" : "text-muted-foreground")}>{shortWhen(c.last_message_at)}</span>}
+                  </span>
+                  <span className="line-clamp-2 text-xs text-muted-foreground">{c.last_message_preview || "—"}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function shortWhen(iso: string) {
+  const day = new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  return day === todayISO()
+    ? new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })
+    : day.slice(8, 10) + "/" + day.slice(5, 7);
+}
+
+const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+/** Calendário do mês: dias com venda marcados; tocar num dia mostra os indicadores daquele dia. */
+function CalendarCard({ storeId, today, selected, onPick }: { storeId: string; today: string; selected: string | null; onPick: (day: string) => void }) {
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const last = monthGrid(month).flat().filter((d) => d.inMonth).at(-1)!.day;
+  const to = last > today ? today : last;
+  const q = useQuery({
+    queryKey: ["dashboard-daily", storeId, `${month}-01`, to],
+    queryFn: () => loadDaily(storeId, `${month}-01`, to),
+    enabled: `${month}-01` <= today,
+    refetchInterval: 60_000,
+  });
+  const withSales = new Set((q.data ?? []).filter((d) => d.count > 0).map((d) => d.day));
+  const [y, mm] = month.split("-").map(Number) as [number, number];
+  return (
+    <section className="h-full overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-2 py-2">
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
+        <h2 className="font-semibold">{MONTHS[mm - 1]} {y !== Number(today.slice(0, 4)) ? y : ""}</h2>
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Próximo mês" disabled={month >= today.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
+      </div>
+      <table className="w-full table-fixed text-center text-xs" aria-label={`Calendário de ${MONTHS[mm - 1]} de ${y}`}>
+        <thead>
+          <tr className="text-[10px] uppercase text-muted-foreground">{["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => <th key={d} className="py-2 font-medium">{d}</th>)}</tr>
+        </thead>
+        <tbody>
+          {monthGrid(month).map((w) => (
+            <tr key={w[0]!.day}>
+              {w.map((d) => {
+                const future = d.day > today;
+                const isToday = d.day === today, isSel = d.day === selected;
+                return (
+                  <td key={d.day} className="p-0.5">
+                    <button
+                      type="button"
+                      disabled={future || !d.inMonth}
+                      onClick={() => onPick(d.day)}
+                      aria-label={`${d.day.split("-").reverse().join("/")}${withSales.has(d.day) ? ", com vendas" : ""}`}
+                      aria-pressed={isSel}
+                      className={cn(
+                        "relative mx-auto grid h-8 w-8 place-items-center rounded-full tabular-nums transition-colors",
+                        !d.inMonth ? "text-muted-foreground/40" : future ? "text-muted-foreground/60" : "hover:bg-muted",
+                        isSel && "bg-gold font-semibold text-gold-foreground hover:bg-gold",
+                        isToday && !isSel && "ring-1 ring-gold",
+                      )}
+                    >
+                      {Number(d.day.slice(8, 10))}
+                      {d.inMonth && withSales.has(d.day) && !isSel && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-gold" aria-hidden="true" />}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="px-4 pb-3 pt-1 text-[11px] text-muted-foreground">Ponto dourado = dia com venda. Toque num dia para ver os números dele.</p>
+    </section>
+  );
+}
+
+function PendingCard({ checklist, pending, showChecklist }: { checklist: Array<{ done: boolean; label: string; to: "/app/configuracoes" | "/app/estoque/novo" }>; pending: Array<{ text: string; to: "/app/estoque" }>; showChecklist: boolean }) {
+  return (
+    <section className="h-full overflow-hidden rounded-xl border bg-card shadow-sm">
+      <CardHeader title={showChecklist ? "Configure sua loja" : "Pendências"} />
+      <div className="p-4 sm:p-5">
         {showChecklist && (
           <ul className="mb-4 space-y-2">
             {checklist.map((c) => (
@@ -388,8 +652,8 @@ function Dashboard() {
         {pending.length ? (
           <ul className="space-y-2">{pending.map((p) => <li key={p.text}><Link to={p.to} className="text-sm hover:underline">• {p.text}</Link></li>)}</ul>
         ) : !showChecklist && <p className="text-sm text-muted-foreground">Nenhuma pendência no momento.</p>}
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -415,11 +679,8 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
   const loading = results.some((r) => r.isLoading);
   const compact = (v: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
   return (
-    <div className="rounded-xl border bg-card shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b px-4 py-3 sm:px-5">
-        <h2 className="font-semibold">Faturamento por mês</h2>
-        <span className="text-xs text-muted-foreground">Últimos 6 meses · mês atual até hoje</span>
-      </div>
+    <div className="h-full overflow-hidden rounded-xl border bg-card shadow-sm">
+      <CardHeader title="Faturamento por mês" action={<span className="text-xs text-muted-foreground">Últimos 6 meses · atual até hoje</span>} />
       <div className="px-2 pb-2 pt-4 sm:px-4">
       {loading ? (
         <div className="h-[220px] animate-pulse rounded-lg bg-muted/50 sm:h-[260px]" />
@@ -445,7 +706,9 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
                   );
                 }}
               />
-              <Bar dataKey="revenue" name="Faturamento" fill="var(--gold)" radius={[4, 4, 0, 0]} maxBarSize={64} />
+              <Bar dataKey="revenue" name="Faturamento" radius={[4, 4, 0, 0]} maxBarSize={48}>
+                {rows.map((r) => <Cell key={r.label} fill={r.partial ? "var(--gold)" : "var(--chart-3)"} />)}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -460,27 +723,6 @@ function Money({ cents }: { cents: number }) {
   const text = formatCents(cents);
   const neg = text.startsWith("-");
   return <><span className="mr-1 text-[0.6em] font-semibold">{neg ? "-R$" : "R$"}</span>{text.replace(/^-?R\$\s?/, "")}</>;
-}
-
-function SalesCard({ icon: Icon, label, value, projection, children }: { icon: typeof TrendingUp; label: string; value: React.ReactNode; projection?: string | undefined; children?: React.ReactNode }) {
-  return (
-    // @container: ícone ao lado do texto quando o card é largo; em cima só nos cards estreitos (celular, 2 colunas).
-    <div className="@container min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex flex-col gap-3 @[15rem]:flex-row @[15rem]:items-start @[15rem]:gap-4">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold dark:bg-transparent"><Icon className="h-5 w-5" aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-1 break-words font-display text-xl font-bold tabular-nums sm:text-[1.75rem] sm:leading-tight">{value}</p>
-          {projection !== undefined && (
-            <span className="mt-3 inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-lg border bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">
-              <Sparkles className="h-3 w-3 shrink-0 text-gold" aria-hidden="true" />Projeção do mês <b className="font-semibold text-foreground">{projection}</b>
-            </span>
-          )}
-          {children}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function SaleLink({ row, children, className }: { row: LatestSale; children: React.ReactNode; className?: string }) {

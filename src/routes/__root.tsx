@@ -87,7 +87,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Gestão para revendedores e lojas de iPhone." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "theme-color", content: "#f3f1ec" },
+      { name: "theme-color", content: "#262c3b" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },

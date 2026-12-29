@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Home, Boxes, ShoppingCart, Users, ClipboardCheck, Wallet, BarChart3, FileText, Truck, Settings, LogOut, Menu, Loader2,
-  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp, ShieldCheck, Receipt, Gift,
+  MessageCircle, Bookmark, Store, ChevronDown, Check, TrendingUp, ShieldCheck, Receipt, Gift, Plus,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { StoreContext, permsFor, ROLE_LABEL, type StoreCtx } from "@/lib/store-context";
@@ -14,11 +14,12 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NotificationsBell } from "@/components/app/NotificationsBell";
 import { accessBlocked, BILLING_LABEL } from "@/lib/platform";
 import { formatDate } from "@/lib/format";
 import { AccountMenu } from "@/components/app/AccountMenu";
-import { BrandLogo } from "@/components/app/BrandLogo";
+import { BrandLogo, BrandMark } from "@/components/app/BrandLogo";
 import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
 import { forgetPushBeforeSignOut, signOutThisDevice, syncPushDevice } from "@/lib/sign-out-device";
@@ -151,8 +152,32 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
 
   return (
     <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col bg-sidebar text-sidebar-foreground lg:flex">
-        <SidebarContent ctx={ctx} path={path} />
+      {/* Topo e menu lateral sempre na faixa azul-marinho (classe "dark" local), nos dois temas. */}
+      <header className="dark fixed inset-x-0 top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-2 bg-sidebar px-3 pt-[env(safe-area-inset-top)] text-sidebar-foreground shadow-[0_1px_0_var(--sidebar-border)] sm:gap-3 sm:px-4 lg:pl-0 lg:pr-8">
+        <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
+          <Menu className="h-5 w-5" />
+        </Button>
+        <Link to="/app" aria-label="Gestão MLI — página inicial" className="hidden h-full shrink-0 items-center lg:flex lg:w-[4.5rem] lg:justify-center xl:w-56 xl:justify-start xl:pl-5">
+          <span className="xl:hidden"><BrandMark /></span>
+          <BrandLogo className="hidden xl:flex" />
+        </Link>
+        <StoreSwitcher ctx={ctx} />
+        {ctx.perms.registerSales && !ctx.perms.attendanceOnly && (
+          <Button asChild size="sm" variant="outline" className="hidden h-8 shrink-0 rounded-full border-gold/70 bg-transparent px-3.5 text-xs font-semibold hover:bg-gold hover:text-gold-foreground sm:inline-flex">
+            <Link to="/app/vendas/nova">Nova venda<Plus className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+          </Button>
+        )}
+        <ThemeToggle className="shrink-0" />
+        {ctx.isPlatformAdmin && (
+          <Button asChild size="sm" variant="ghost" className="shrink-0">
+            <Link to="/admin" aria-label="Administração da plataforma"><ShieldCheck className="h-4 w-4 sm:mr-1" aria-hidden="true" /><span className="hidden sm:inline">Admin</span></Link>
+          </Button>
+        )}
+        <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} sellerOnly={ctx.perms.attendanceOnly} />
+        <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
+      </header>
+      <aside className="dark fixed bottom-0 left-0 top-[calc(4rem+env(safe-area-inset-top))] z-20 hidden w-[4.5rem] flex-col bg-sidebar text-sidebar-foreground shadow-[1px_0_0_var(--sidebar-border)] lg:flex">
+        <SidebarRail ctx={ctx} path={path} />
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
@@ -163,22 +188,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           <div className="flex h-full flex-col"><SidebarContent ctx={ctx} path={path} /></div>
         </SheetContent>
       </Sheet>
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-2 border-b bg-card/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
-          <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
-            <Menu className="h-5 w-5" />
-          </Button>
-          <StoreSwitcher ctx={ctx} />
-          <ThemeToggle className="shrink-0" />
-          <div className="hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
-          {ctx.isPlatformAdmin && (
-            <Button asChild size="sm" variant="outline" className="shrink-0">
-              <Link to="/admin" aria-label="Administração da plataforma"><ShieldCheck className="h-4 w-4 sm:mr-1" aria-hidden="true" /><span className="hidden sm:inline">Admin</span></Link>
-            </Button>
-          )}
-          <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} sellerOnly={ctx.perms.attendanceOnly} />
-          <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
-        </header>
+      <div className="pt-[calc(4rem+env(safe-area-inset-top))] lg:pl-[4.5rem]">
         <main className="px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-10">
           {blocked ? (
             <div className="mx-auto max-w-lg rounded-xl border bg-card p-6">
@@ -211,17 +221,65 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
   );
 }
 
-function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
+function navFor(ctx: StoreCtx) {
+  return NAV.filter((n) => !ctx.perms.attendanceOnly || (SELLER_PATHS as readonly string[]).includes(n.to));
+}
+
+function useSignOut() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-
-  async function signOut() {
+  return async function signOut() {
     await qc.cancelQueries();
     qc.clear();
     await forgetPushBeforeSignOut();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
-  }
+  };
+}
+
+/** Menu do computador: só ícones, com o nome ao passar o mouse ou focar (como na referência). */
+function SidebarRail({ ctx, path }: { ctx: StoreCtx; path: string }) {
+  const signOut = useSignOut();
+  const item = "relative grid h-11 w-11 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring";
+  return (
+    <TooltipProvider delayDuration={150}>
+      <nav className="flex flex-1 flex-col items-center gap-1 overflow-y-auto py-4" aria-label="Menu principal">
+        {navFor(ctx).map((n) => {
+          const active = "exact" in n ? path === n.to : path.startsWith(n.to);
+          return (
+            <Tooltip key={n.to}>
+              <TooltipTrigger asChild>
+                <Link
+                  to={n.to}
+                  aria-label={n.label}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(item, active ? "bg-sidebar-accent text-sidebar-primary" : "text-sidebar-foreground/60 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground")}
+                >
+                  {active && <span className="absolute -left-3.5 h-6 w-1 rounded-r-full bg-sidebar-primary" aria-hidden="true" />}
+                  <n.icon className="h-5 w-5" aria-hidden="true" />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side="right">{n.label}</TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </nav>
+      <div className="flex flex-col items-center gap-1 border-t border-sidebar-border py-3">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button onClick={signOut} aria-label="Sair" className={cn(item, "text-sidebar-foreground/60 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground")}>
+              <LogOut className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Sair</TooltipContent>
+        </Tooltip>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
+  const signOut = useSignOut();
 
   return (
     <>
@@ -229,7 +287,7 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
         <BrandLogo />
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu principal">
-        {NAV.filter((n) => !ctx.perms.attendanceOnly || (SELLER_PATHS as readonly string[]).includes(n.to)).map((n) => {
+        {navFor(ctx).map((n) => {
           const active = "exact" in n ? path === n.to : path.startsWith(n.to);
           return (
             <Link

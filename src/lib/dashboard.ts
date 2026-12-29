@@ -122,3 +122,59 @@ export function lastMonths(today: string, n: number): Array<{ key: string; label
     return { key, label: `${names[mm - 1]}/${String(yy).slice(2)}`, from: `${key}-01`, to: partial ? today : `${key}-${String(last).padStart(2, "0")}`, partial };
   });
 }
+
+const SP_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** Dias de `from` a `to` (YYYY-MM-DD, inclusive). */
+export function daysBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  const end = Date.parse(`${to}T12:00:00Z`);
+  for (let t = Date.parse(`${from}T12:00:00Z`); t <= end && out.length < 400; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+/**
+ * Faturamento por dia (centavos) no horário de Brasília: vendas do Gestão pelo dia de `created_at`
+ * e histórico do Mercado Phone pelo `sold_on`. Dias sem venda entram com zero.
+ */
+export function dailyRevenue(
+  from: string, to: string,
+  gestao: Array<{ created_at: string; total: Money }>,
+  history: Array<{ sold_on: string; total: Money }>,
+): Array<{ day: string; label: string; cents: number; count: number }> {
+  const days = daysBetween(from, to);
+  const acc = new Map(days.map((d) => [d, { cents: 0, count: 0 }]));
+  const add = (day: string, total: Money) => { const a = acc.get(day); if (a) { a.cents += toC(total); a.count += 1; } };
+  for (const s of gestao) add(SP_DAY.format(new Date(s.created_at)), s.total);
+  for (const h of history) add(h.sold_on, h.total);
+  const short = days.length <= 7;
+  return days.map((day) => {
+    const wd = WEEKDAY[new Date(`${day}T12:00:00Z`).getUTCDay()]!;
+    const label = short ? wd : `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+    return { day, label, ...acc.get(day)! };
+  });
+}
+
+/** Calendário do mês `monthKey` (YYYY-MM) em semanas de domingo a sábado; dias de fora do mês completam as pontas. */
+export function monthGrid(monthKey: string): Array<Array<{ day: string; inMonth: boolean }>> {
+  const [y, m] = monthKey.split("-").map(Number) as [number, number];
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const last = new Date(Date.UTC(y, m, 0));
+  const start = new Date(first.getTime() - first.getUTCDay() * 86_400_000);
+  const end = new Date(last.getTime() + (6 - last.getUTCDay()) * 86_400_000);
+  const weeks: Array<Array<{ day: string; inMonth: boolean }>> = [];
+  for (let t = start.getTime(); t <= end.getTime(); t += 86_400_000) {
+    const d = new Date(t);
+    if (d.getUTCDay() === 0) weeks.push([]);
+    weeks[weeks.length - 1]!.push({ day: d.toISOString().slice(0, 10), inMonth: d.getUTCMonth() === m - 1 });
+  }
+  return weeks;
+}
+
+/** Mês anterior/seguinte de `monthKey` (YYYY-MM). */
+export function shiftMonth(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}

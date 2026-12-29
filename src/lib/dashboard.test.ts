@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gestaoSaleProfit, historicalSaleProfit, lastMonths, latestSales, monthDays, monthProjection, profitPercent, type GestaoSaleInput, type HistoricalSaleInput } from "./dashboard";
+import { dailyRevenue, daysBetween, gestaoSaleProfit, historicalSaleProfit, lastMonths, monthGrid, shiftMonth, latestSales, monthDays, monthProjection, profitPercent, type GestaoSaleInput, type HistoricalSaleInput } from "./dashboard";
 
 describe("projeção do mês", () => {
   it("conta os dias do mês e os já passados", () => {
@@ -87,5 +87,44 @@ describe("últimos meses", () => {
       { key: "2026-01", label: "jan/26", from: "2026-01-01", to: "2026-01-31", partial: false },
       { key: "2026-02", label: "fev/26", from: "2026-02-01", to: "2026-02-10", partial: true },
     ]);
+  });
+});
+
+describe("faturamento por dia", () => {
+  it("agrupa no dia de Brasília e completa dias sem venda com zero", () => {
+    const rows = dailyRevenue("2026-12-27", "2026-12-29",
+      [
+        { created_at: "2026-12-28T02:30:00Z", total: "100.10" }, // 27/12 23:30 em Brasília
+        { created_at: "2026-12-28T15:00:00Z", total: 50 },
+      ],
+      [{ sold_on: "2026-12-28", total: "0.90" }, { sold_on: "2026-11-01", total: 999 }]);
+    expect(rows.map((r) => [r.day, r.cents, r.count])).toEqual([
+      ["2026-12-27", 10010, 1], ["2026-12-28", 5090, 2], ["2026-12-29", 0, 0],
+    ]);
+    expect(rows[0]!.label).toBe("dom");
+  });
+  it("períodos longos usam dia/mês no rótulo", () => {
+    const rows = dailyRevenue("2026-12-01", "2026-12-10", [], []);
+    expect(rows).toHaveLength(10);
+    expect(rows[0]!.label).toBe("01/12");
+  });
+  it("conta os dias atravessando meses", () => {
+    expect(daysBetween("2026-02-27", "2026-03-02")).toEqual(["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"]);
+    expect(daysBetween("2026-03-02", "2026-03-01")).toEqual([]);
+  });
+});
+
+describe("calendário do mês", () => {
+  it("monta semanas de domingo a sábado com as pontas de fora do mês", () => {
+    const weeks = monthGrid("2026-12");
+    expect(weeks.every((w) => w.length === 7)).toBe(true);
+    expect(weeks[0]![0]).toEqual({ day: "2026-11-29", inMonth: false });
+    expect(weeks[0]![2]).toEqual({ day: "2026-12-01", inMonth: true });
+    expect(weeks.at(-1)!.at(-1)).toEqual({ day: "2027-01-02", inMonth: false });
+    expect(weeks.flat().filter((d) => d.inMonth)).toHaveLength(31);
+  });
+  it("anda de mês e de ano", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
   });
 });
