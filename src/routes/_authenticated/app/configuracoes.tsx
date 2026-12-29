@@ -152,6 +152,7 @@ function Team() {
   });
 
   const [lastLink, setLastLink] = useState<string | null>(null);
+  const canGrant = (k: PermKey) => isOwner || me[k] === true;
 
   function inviteLink(token: string) {
     return buildInviteLink(token, window.location.origin, import.meta.env["VITE_PUBLIC_APP_URL"]);
@@ -171,7 +172,9 @@ function Team() {
     const { data: created, error } = await supabase.rpc("create_store_invite", {
       _store_id: store.id, _email: email.trim().toLowerCase(), _role: role,
       // Vendedor: o banco só libera Atendimento + CRM do atendimento, independentemente das marcações.
-      _perms: role === "seller" ? Object.fromEntries(PERMS.map(([k]) => [k, k === "can_attend_chats"])) : newPerms,
+      // Quem não é proprietário só convida com permissões que também tem (o banco recusa o resto).
+      _perms: role === "seller" ? Object.fromEntries(PERMS.map(([k]) => [k, k === "can_attend_chats"]))
+        : Object.fromEntries(PERMS.map(([k]) => [k, newPerms[k] && canGrant(k)])),
     });
     if (error) { toast.error(error.message); return; }
     const token = (created as { token?: string } | null)?.token;
@@ -326,7 +329,7 @@ function Team() {
           {role === "owner" ? <p className="text-sm text-muted-foreground">Sócio tem acesso completo à loja, com login próprio. Ele entra ao aceitar o convite com o e-mail convidado. Ser sócio não dá acesso à administração da plataforma.</p>
           : role === "seller" ? <p className="text-sm text-muted-foreground">Vendedor entra direto no Atendimento e também usa Clientes e CRM (funil, retornos e lembretes): vê os próprios leads e os sem responsável, assume conversas, responde, anota, muda a etapa e agenda retornos. Não acessa financeiro, custos, margens, estoque, vendas, equipe nem configurações.</p> : <div className="grid gap-2 sm:grid-cols-2">
             {PERMS.map(([k, l]) => (
-              <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={newPerms[k]} onCheckedChange={(v) => setNewPerms({ ...newPerms, [k]: v === true })} />{l}</label>
+              <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={newPerms[k] && canGrant(k)} disabled={!canGrant(k)} onCheckedChange={(v) => setNewPerms({ ...newPerms, [k]: v === true })} />{l}</label>
             ))}
           </div>}
           <Button>Criar convite</Button>

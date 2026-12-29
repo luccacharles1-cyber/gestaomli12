@@ -498,6 +498,13 @@
       "when": 1799900000000,
       "tag": "0072_notificacoes_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0073_convites_permissoes",
+      "breakpoints": true
     }
   ]
 }
