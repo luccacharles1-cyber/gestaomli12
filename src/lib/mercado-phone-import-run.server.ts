@@ -4,6 +4,7 @@
 // no Gestão, e o banco recusa rodadas mais próximas que `minInterval` (mercado_phone_import_claim).
 import * as mp from "./mercado-phone.server";
 import * as imp from "./mercado-phone-import";
+import { runMirror, type MirrorSummary } from "./mercado-phone-mirror-run.server";
 import { dbError } from "@/lib/public-error";
 
 export type ImportSummary = {
@@ -16,7 +17,7 @@ export type ImportSummary = {
 };
 export type ImportRunResult =
   | { ran: false; reason: "not_configured" | "recent"; summary: null }
-  | { ran: true; reason: null; summary: ImportSummary };
+  | { ran: true; reason: null; summary: ImportSummary | MirrorSummary };
 
 export async function runMercadoPhoneImport(opts: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente admin do Supabase (service role)
@@ -31,7 +32,7 @@ export async function runMercadoPhoneImport(opts: {
   const { admin, storeId, actorId, unitId, force = false, retryRemoteId } = opts;
   const st = await admin
     .from("mercado_phone_import_state")
-    .select("import_from")
+    .select("import_from,mirror")
     .eq("store_id", storeId)
     .maybeSingle();
   if (!st.data) return { ran: false, reason: "not_configured", summary: null };
@@ -51,6 +52,21 @@ export async function runMercadoPhoneImport(opts: {
     skipped: 0,
     error: null,
   };
+  // Espelho ligado: vendas e estoque seguem o Mercado Phone (0077), sem passar pela importação abaixo.
+  if (st.data.mirror) {
+    const mirrored = await runMirror({
+      admin,
+      storeId,
+      unitId,
+      from: st.data.import_from,
+      to: today,
+    });
+    await admin
+      .from("mercado_phone_import_state")
+      .update({ last_result: { ...mirrored, at: new Date().toISOString() } })
+      .eq("store_id", storeId);
+    return { ran: true, reason: null, summary: mirrored };
+  }
   const finish = async (): Promise<ImportRunResult> => {
     await admin
       .from("mercado_phone_import_state")

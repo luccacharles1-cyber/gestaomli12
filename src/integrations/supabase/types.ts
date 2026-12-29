@@ -1989,6 +1989,7 @@ export type Database = {
         Row: {
           import_from: string
           last_result: Json | null
+          mirror: boolean
           last_run_at: string | null
           store_id: string
           updated_at: string
@@ -1996,6 +1997,7 @@ export type Database = {
         Insert: {
           import_from: string
           last_result?: Json | null
+          mirror?: boolean
           last_run_at?: string | null
           store_id: string
           updated_at?: string
@@ -2003,6 +2005,7 @@ export type Database = {
         Update: {
           import_from?: string
           last_result?: Json | null
+          mirror?: boolean
           last_run_at?: string | null
           store_id?: string
           updated_at?: string

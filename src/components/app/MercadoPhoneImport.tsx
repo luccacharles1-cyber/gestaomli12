@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
-type Result = { found: number; imported: number; errors: number; ignored: number; skipped: number; error: string | null; at?: string };
+type Result = { found: number; imported: number; errors: number; ignored: number; skipped: number; error: string | null; at?: string; mirror?: boolean; updated?: number; removed?: number; problems?: string[] };
 
 /**
  * Vendas → Mercado Phone: as vendas feitas no PDV do Mercado Phone entram sozinhas no Gestão MLI.
@@ -48,6 +48,12 @@ export function MercadoPhoneImport() {
       const r = await runFn({ data: { storeId: store.id, force, ...(retryRemoteId ? { retryRemoteId } : {}) } });
       if (r.ran && r.summary) {
         if (r.summary.error) toast.error(r.summary.error);
+        else if ("mirror" in r.summary) {
+          const n = r.summary.imported + r.summary.updated + r.summary.removed;
+          if (n) toast.success(`${n} venda(s) atualizada(s) conforme o Mercado Phone.`);
+          else if (force) toast("Vendas e estoque iguais aos do Mercado Phone.");
+          for (const k of ["sales", "historical-sales", "devices", "accessories", "accessories-count"]) qc.invalidateQueries({ queryKey: [k, store.id] });
+        }
         else if (r.summary.imported) toast.success(`${r.summary.imported} venda(s) do Mercado Phone importada(s).`);
         else if (force) toast("Nenhuma venda nova no Mercado Phone.");
         if (r.summary.imported) { qc.invalidateQueries({ queryKey: ["sales", store.id] }); qc.invalidateQueries({ queryKey: ["finance"] }); }
@@ -89,21 +95,25 @@ export function MercadoPhoneImport() {
     );
   }
 
+  const mirror = data.state.mirror;
   return (
     <section className="mb-4 rounded-xl border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-semibold">Vendas do Mercado Phone</h2>
           <p className="text-xs text-muted-foreground">
-            Importando desde {formatDate(data.state.import_from)} · {data.importedCount} importada(s)
+            {mirror ? "Espelhando vendas e estoque" : "Importando"} desde {formatDate(data.state.import_from)}{mirror ? "" : ` · ${data.importedCount} importada(s)`}
             {last?.at ? ` · última conferência ${formatDateTime(last.at)}` : ""}
-            {last && !last.error ? ` (${last.found} no período, ${last.imported} nova(s))` : ""}
+            {last && !last.error ? ` (${last.found} no período, ${last.imported} nova(s)${last.mirror ? `, ${last.updated ?? 0} alterada(s), ${last.removed ?? 0} removida(s)` : ""})` : ""}
           </p>
         </div>
-        {perms.registerSales && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(true)}><RefreshCw className={`mr-1 h-4 w-4 ${busy ? "animate-spin" : ""}`} />Importar agora</Button>}
+        {perms.registerSales && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(true)}><RefreshCw className={`mr-1 h-4 w-4 ${busy ? "animate-spin" : ""}`} />{mirror ? "Atualizar agora" : "Importar agora"}</Button>}
       </div>
       {last?.error && <p className="mt-2 text-xs text-destructive">{last.error}</p>}
-      {data.pending.length > 0 && (
+      {mirror && !!last?.problems?.length && (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-destructive">{last.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+      )}
+      {!mirror && data.pending.length > 0 && (
         <ul className="mt-3 divide-y rounded-lg border">
           {data.pending.map((p) => (
             <li key={p.remote_id} className="flex flex-wrap items-center gap-2 p-2 text-xs">
