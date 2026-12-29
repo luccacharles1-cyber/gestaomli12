@@ -1,10 +1,10 @@
 // MDM — camada de integração (SOMENTE SERVIDOR). Nada aqui é enviado ao navegador.
 //
-// Pagamento: o projeto ainda não tem provedor de pagamento. O webhook /api/public/mdm/payment-webhook aceita
+// Pagamento: os pacotes são pagos pelo Asaas (mdm-asaas.server.ts, 0074). Para outro provedor, o webhook /api/public/mdm/payment-webhook aceita
 // eventos já NORMALIZADOS (formato abaixo) assinados com HMAC-SHA256 do corpo bruto usando
-// MDM_PAYMENT_WEBHOOK_SECRET (cabeçalho X-MLI-Signature: sha256=<hex>). Quando o provedor for escolhido,
+// MDM_PAYMENT_WEBHOOK_SECRET (cabeçalho X-MLI-Signature: sha256=<hex>). Se um dia houver esse provedor,
 // escreve-se um adaptador que valida a assinatura própria dele e converte o evento para NormalizedPaymentEvent.
-// Sem MDM_PAYMENT_PROVIDER + segredo, o webhook responde 503 e a contratação fica em atendimento manual.
+// Sem MDM_PAYMENT_PROVIDER + segredo, esse webhook responde 503.
 //
 // Fornecedor de MDM: nenhum foi definido. `mdmVendor()` devolve null até existir um adaptador registrado em
 // VENDORS e as variáveis MDM_VENDOR / MDM_VENDOR_API_KEY no servidor. Esta versão só lê a quantidade de
@@ -30,12 +30,10 @@ const hex = (b: ArrayBuffer) =>
 export function paymentConfig(env: Record<string, string | undefined>) {
   const provider = env["MDM_PAYMENT_PROVIDER"]?.trim() || null;
   const secret = env["MDM_PAYMENT_WEBHOOK_SECRET"]?.trim() || null;
-  // Checkout: precisa de um adaptador do provedor escolhido. Até lá, só atendimento manual.
   return {
     provider,
     secret,
     webhookReady: !!provider && !!secret,
-    checkoutReady: false as boolean,
   };
 }
 

@@ -51,9 +51,9 @@ export function asaasClient(env: AsaasEnv, apiKey: string, f: typeof fetch = fet
 
 export const WEBHOOK_EVENTS = ["PAYMENT_CONFIRMED", "PAYMENT_RECEIVED", "PAYMENT_REFUNDED", "PAYMENT_PARTIALLY_REFUNDED", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_DELETED"];
 /** Cadastra (ou atualiza) o aviso de pagamento desta loja na conta dela. */
-export async function ensureWebhook(call: Call, url: string, email: string, authToken: string): Promise<void> {
+export async function ensureWebhook(call: Call, url: string, email: string, authToken: string, events: string[] = WEBHOOK_EVENTS): Promise<void> {
   const list = await call<{ data?: Array<{ id: string; url: string }> }>("GET", "/webhooks?limit=100");
-  const body = { name: "Gestão MLI", url, email, enabled: true, interrupted: false, apiVersion: 3, authToken, sendType: "SEQUENTIALLY", events: WEBHOOK_EVENTS };
+  const body = { name: "Gestão MLI", url, email, enabled: true, interrupted: false, apiVersion: 3, authToken, sendType: "SEQUENTIALLY", events };
   const old = list.data?.find((w) => w.url === url);
   if (old) await call("PUT", `/webhooks/${old.id}`, body);
   else await call("POST", "/webhooks", body);

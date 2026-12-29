@@ -288,6 +288,30 @@ export function validDocument(v: string): boolean {
   return d.length === 11 || d.length === 14;
 }
 
+/** CPF ou CNPJ com dígitos verificadores conferidos (só números; CNPJ alfanumérico ainda não é aceito). */
+export function validTaxId(v: string): boolean {
+  const d = v.replace(/\D/g, "");
+  if (/^(\d)\1*$/.test(d)) return false;
+  const digit = (n: string, w: number[]) => { const r = w.reduce((t, x, i) => t + x * Number(n[i]), 0) % 11; return r < 2 ? 0 : 11 - r; };
+  const cpf = (n: number) => Array.from({ length: n }, (_, i) => n + 1 - i);
+  if (d.length === 11) return digit(d, cpf(9)) === Number(d[9]) && digit(d, cpf(10)) === Number(d[10]);
+  const cnpj = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  return d.length === 14 && digit(d, cnpj.slice(1)) === Number(d[12]) && digit(d, cnpj) === Number(d[13]);
+}
+
+/** Dashboard e cadastros abertos: pagamento já confirmado. Espelha mdm_access_ok (0075), que é quem decide no banco. */
+export const hasAccess = (s: Pick<MdmSubscription, "status">) => s.status === "aguardando_ativacao" || s.status === "ativa" || s.status === "cancelamento_solicitado";
+
+/** Aviso de validade do pacote ativo: a partir de 30 dias antes. Vencer não bloqueia nada. */
+export function expiryNotice(s: Pick<MdmSubscription, "status" | "term_months" | "next_charge_date">, today: string): string | null {
+  if (s.status !== "ativa" || !s.term_months || !s.next_charge_date) return null;
+  const days = Math.round((Date.parse(`${s.next_charge_date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  const on = s.next_charge_date.split("-").reverse().join("/");
+  if (days > 30) return null;
+  return days < 0 ? `Seus certificados venceram em ${on}. Peça a renovação à equipe. Nenhum aparelho é bloqueado por isso.`
+    : `Seus certificados vencem em ${on}${days === 0 ? " (hoje)" : ` (${days} ${days === 1 ? "dia" : "dias"})`}. Peça a renovação à equipe.`;
+}
+
 /** Próximo passo explicado ao lojista para cada estado. */
 export function nextStepText(
   s: Pick<MdmSubscription, "status" | "payment_mode" | "cancel_effective_date">,
@@ -298,9 +322,9 @@ export function nextStepText(
     case "solicitada":
       return "Recebemos sua solicitação. A equipe vai entrar em contato para combinar o pagamento; o pagamento ainda não é feito pelo sistema.";
     case "aguardando_pagamento":
-      return "Aguardando a confirmação do pagamento pelo provedor. O retorno da página de pagamento não confirma o pagamento.";
+      return "Falta o pagamento. Voltar da página de pagamento não confirma o pagamento: a confirmação aparece aqui assim que o provedor avisa.";
     case "aguardando_ativacao":
-      return "Pagamento confirmado. A equipe está preparando o serviço; a assinatura fica ativa quando a ativação for concluída.";
+      return "Pagamento confirmado. Ativação em andamento: a assinatura fica ativa quando a ativação for concluída, sem nova cobrança.";
     case "ativa":
       return "Serviço ativo. Cadastre os iPhones e peça a inscrição de cada um nos detalhes do telefone.";
     case "cancelamento_solicitado":

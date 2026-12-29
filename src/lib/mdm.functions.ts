@@ -18,12 +18,15 @@ type Rpc = {
 /** O que está integrado no servidor (sem revelar chaves). */
 export const mdmServerStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .inputValidator(z.object({ storeId: z.string().uuid() }).optional())
+  .handler(async ({ data }) => {
     const { paymentConfig, mdmVendor } = await import("./mdm-provider.server");
+    const { onlinePayment } = await import("./mdm-asaas.server");
     const p = paymentConfig(process.env);
+    const checkout = !!(await onlinePayment(data?.storeId ?? null));
     return {
-      checkout: p.checkoutReady,
-      paymentWebhook: p.webhookReady,
+      checkout,
+      paymentWebhook: checkout || p.webhookReady,
       vendor: mdmVendor(process.env)?.name ?? null,
     };
   });
@@ -46,9 +49,19 @@ export const mdmSubscribe = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { paymentConfig } = await import("./mdm-provider.server");
-    const mode = paymentConfig(process.env).checkoutReady ? "provedor" : "manual";
+    const { billingData, ensureCustomer, onlinePayment, openCheckout } = await import("./mdm-asaas.server");
     const db = context.supabase as unknown as Rpc;
+    // Só pacote (valor único) paga na página do Asaas; plano mensal continua combinado com a equipe. A RLS limita a leitura à loja.
+    const open = await (context.supabase as any).from("mdm_subscriptions").select("term_months").eq("store_id", data.storeId).not("status", "in", "(cancelada,recusada)").maybeSingle(); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (open.error) throw dbError("mdm", open.error);
+    const online = open.data?.term_months ? await onlinePayment(data.storeId) : null;
+    const mode = online ? "provedor" : "manual";
+    if (online) {
+      // Dados de cobrança conferidos pelo Asaas antes de concluir: erro no CPF/CNPJ aparece aqui, sem contratação pela metade.
+      const can = await db.rpc("mdm_can_manage", { _store_id: data.storeId });
+      if (can.error || can.data !== true) throw new Error("Só o proprietário ou quem gerencia a equipe pode contratar o MDM.");
+      await ensureCustomer(online, data.storeId, billingData(data.contact as Record<string, string | undefined>));
+    }
     const r = await db.rpc("mdm_subscribe", {
       _store_id: data.storeId,
       _plan_id: data.planId,
@@ -58,11 +71,16 @@ export const mdmSubscribe = createServerFn({ method: "POST" })
       _payment_mode: mode,
     });
     if (r.error) throw dbError("mdm", r.error);
-    // Com um provedor integrado, aqui se criaria o checkout com a referência externa = id da assinatura.
-    // O retorno do checkout nunca confirma pagamento: só o webhook validado faz isso.
+    // A contratação já está gravada: se a página do Asaas não abrir agora, "Pagar agora" tenta de novo.
+    // Voltar da página nunca confirma pagamento: só a leitura das cobranças na API do Asaas faz isso.
+    const sub = r.data as { id: string; status: string; replayed: boolean };
+    let checkoutUrl: string | null = null;
+    if (online && sub.status === "aguardando_pagamento") {
+      try { checkoutUrl = await openCheckout(online, data.storeId, context.userId); } catch (e) { console.error("mdm asaas", (e as Error).message); }
+    }
     return {
-      ...(r.data as { id: string; status: string; replayed: boolean }),
-      checkoutUrl: null as string | null,
+      ...sub,
+      checkoutUrl,
       mode,
     };
   });

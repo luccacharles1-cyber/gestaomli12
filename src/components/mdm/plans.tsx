@@ -54,6 +54,7 @@ import {
   pricePerDeviceCents,
   termsReady,
   validDocument,
+  validTaxId,
   visiblePlans,
   type ContactField,
   type MdmPayment,
@@ -250,7 +251,7 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
           busy={busy === "pacote"}
           disabled={!canManage || (more && openProposal)}
           action={(c) => (more ? (openProposal ? "Pedido em análise" : "Pedir à equipe") : `Contratar ${c.qty} ${c.qty === 1 ? "certificado" : "certificados"}`)}
-          note={checkout ? "O serviço fica ativo depois do pagamento confirmado e da ativação pela equipe." : "Contratar ainda não é pagar: a equipe entra em contato para combinar o pagamento e ativa o serviço depois de confirmado. A validade conta da ativação."}
+          note={checkout ? "Depois de aceitar os termos, você paga na página do Asaas. O serviço fica ativo depois do pagamento confirmado e da ativação pela equipe; a validade conta da ativação." : "Contratar ainda não é pagar: a equipe entra em contato para combinar o pagamento e ativa o serviço depois de confirmado. A validade conta da ativação."}
           onSubmit={pickPackage}
         />
       ) : priced.length === 0 ? (
@@ -424,18 +425,23 @@ const FIELD_LABEL: Record<ContactField, string> = {
 export function ConcludeDialog({
   sub,
   settings,
+  online,
   onClose,
 }: {
   sub: MdmSubscription;
   settings: MdmSettings;
+  /** Paga na página do Asaas: todos os dados de cobrança são obrigatórios e podem ser corrigidos aqui. */
+  online: boolean;
   onClose: () => void;
 }) {
   const plan = { id: sub.plan_id, name: sub.plan_name, device_limit: sub.device_limit, monthly_price: sub.monthly_price, term: sub.term_months };
   const { store } = useStore();
   const qc = useQueryClient();
   const subscribe = useServerFn(mdmSubscribe);
-  const fields = useMemo(() => missingContact(store), [store]);
-  const [form, setForm] = useState<Record<string, string>>({});
+  const fields = useMemo<ContactField[]>(() => (online ? ["responsavel", "razao_social", "documento", "email", "telefone"] : missingContact(store)), [online, store]);
+  const [form, setForm] = useState<Record<string, string>>(() => ({
+    ...(online ? { razao_social: store.legal_name ?? "", documento: store.document ?? "", email: store.email ?? "", telefone: store.phone ?? "" } : {}),
+  }));
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [token] = useState(() => crypto.randomUUID());
@@ -443,7 +449,7 @@ export function ConcludeDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (fields.includes("documento") && form["documento"] && !validDocument(form["documento"])) {
+    if (fields.includes("documento") && (online ? !validTaxId(form["documento"] ?? "") : form["documento"] && !validDocument(form["documento"]))) {
       toast.error("CNPJ ou CPF inválido.");
       return;
     }
@@ -477,7 +483,8 @@ export function ConcludeDialog({
         window.location.href = r.checkoutUrl;
         return;
       }
-      toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
+      if (r.mode === "provedor" && r.status === "aguardando_pagamento") toast.error("Contratação registrada, mas a página de pagamento não abriu. Use Pagar agora em Meu plano MDM.");
+      else toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
       await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
       onClose();
     } catch (err) {
@@ -516,11 +523,11 @@ export function ConcludeDialog({
               <div key={f} className="space-y-1">
                 <Label htmlFor={`mdm-${f}`}>
                   {FIELD_LABEL[f]}
-                  {f === "responsavel" ? " *" : ""}
+                  {online || f === "responsavel" ? " *" : ""}
                 </Label>
                 <Input
                   id={`mdm-${f}`}
-                  required={f === "responsavel"}
+                  required={online || f === "responsavel"}
                   type={f === "email" ? "email" : "text"}
                   inputMode={f === "documento" || f === "telefone" ? "numeric" : undefined}
                   value={form[f] ?? ""}
@@ -556,7 +563,7 @@ export function ConcludeDialog({
               Voltar
             </Button>
             <Button disabled={busy || !accepted}>
-              {busy ? "Enviando…" : "Concluir contratação"}
+              {busy ? "Enviando…" : online ? "Aceitar e ir para o pagamento" : "Concluir contratação"}
             </Button>
           </DialogFooter>
         </form>

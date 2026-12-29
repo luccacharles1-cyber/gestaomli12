@@ -1,15 +1,18 @@
 /**
- * NinjaOne (MDM/RMM) — cliente SOMENTE LEITURA, executado apenas no servidor.
+ * NinjaOne (MDM/RMM) — executado apenas no servidor. Só lê, com uma única exceção: trocar a política de um iPhone.
  *
  * Conferido na especificação oficial "NinjaOne Public API 2.0" (2.0.9):
- *   - Token OAuth 2 (client credentials): POST {base}/ws/oauth/token, form-urlencoded, escopo "monitoring".
+ *   - Token OAuth 2 (client credentials): POST {base}/ws/oauth/token, form-urlencoded, escopo "monitoring"
+ *     (e "management" só para trocar a política).
  *   - GET /v2/organizations            (pageSize, after = último id da página anterior)
  *   - GET /v2/organization/{id}/devices (pageSize, after = último id de dispositivo)
  *   - GET /v2/policies                 (lista única; a API não lê nem altera as restrições de uma política)
+ *   - GET /v2/devices-detailed         (pageSize, after; traz organizationId, policyId e system.serialNumber)
+ *   - GET e PATCH /v2/device/{id}      (policyId = política do aparelho, no lugar da política da organização)
  *
  * Segredos vêm só de variáveis de ambiente do servidor (NINJAONE_BASE_URL, NINJAONE_CLIENT_ID,
  * NINJAONE_CLIENT_SECRET). O token fica em memória e é reaproveitado até 60 s antes de expirar; nunca é
- * registrado em log nem devolvido ao navegador. Nenhum comando de dispositivo é implementado aqui.
+ * registrado em log nem devolvido ao navegador. A API não tem comando de bloqueio, apagamento ou Modo Perdido.
  */
 
 export type NinjaEnv = Record<string, string | undefined>;
@@ -47,19 +50,23 @@ export function ninjaConfig(env: NinjaEnv): NinjaConfig | null {
   return { baseUrl: url.origin, clientId, clientSecret };
 }
 
-type Cached = { key: string; token: string; expiresAt: number };
-let cached: Cached | null = null;
-let pending: Promise<string> | null = null;
+type Cached = { token: string; expiresAt: number };
+/** Leitura usa só "monitoring"; o escopo de gerenciamento é pedido apenas para trocar a política de um aparelho. */
+const READ = "monitoring";
+const MANAGE = "monitoring management";
+const tokens = new Map<string, Cached>();
+const pending = new Map<string, Promise<string>>();
+const NO_MANAGE = "A aplicação NinjaOne não tem permissão para trocar a política (libere o escopo Gerenciamento).";
 const SAFETY_MS = 60_000;
 const TIMEOUT_MS = 20_000;
 
 /** Só para testes. */
 export function _resetNinjaToken() {
-  cached = null;
-  pending = null;
+  tokens.clear();
+  pending.clear();
 }
 
-async function fetchToken(cfg: NinjaConfig, f: typeof fetch): Promise<Cached> {
+async function fetchToken(cfg: NinjaConfig, f: typeof fetch, scope: string): Promise<Cached> {
   let res: Response;
   try {
     res = await f(`${cfg.baseUrl}/ws/oauth/token`, {
@@ -69,7 +76,7 @@ async function fetchToken(cfg: NinjaConfig, f: typeof fetch): Promise<Cached> {
         grant_type: "client_credentials",
         client_id: cfg.clientId,
         client_secret: cfg.clientSecret,
-        scope: "monitoring",
+        scope,
       }).toString(),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -77,7 +84,7 @@ async function fetchToken(cfg: NinjaConfig, f: typeof fetch): Promise<Cached> {
     throw new NinjaError("Não foi possível falar com a NinjaOne (rede ou tempo esgotado).");
   }
   if (res.status === 400 || res.status === 401) {
-    throw new NinjaError("A NinjaOne recusou as credenciais (Client ID, Client Secret ou escopo Monitoramento).", res.status);
+    throw new NinjaError(scope === MANAGE ? NO_MANAGE : "A NinjaOne recusou as credenciais (Client ID, Client Secret ou escopo Monitoramento).", res.status);
   }
   if (!res.ok) throw new NinjaError(`A NinjaOne não emitiu o token (HTTP ${res.status}).`, res.status);
   const j = (await res.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown } | null;
@@ -85,25 +92,29 @@ async function fetchToken(cfg: NinjaConfig, f: typeof fetch): Promise<Cached> {
     throw new NinjaError("Resposta de token inesperada da NinjaOne.");
   }
   const ttl = typeof j.expires_in === "number" && j.expires_in > 0 ? j.expires_in : 3600;
-  return { key: `${cfg.baseUrl}|${cfg.clientId}`, token: j.access_token, expiresAt: Date.now() + ttl * 1000 };
+  return { token: j.access_token, expiresAt: Date.now() + ttl * 1000 };
 }
 
 /** Token reaproveitado até perto do vencimento; chamadas simultâneas compartilham a mesma emissão. */
-export async function ninjaToken(cfg: NinjaConfig, f: typeof fetch = fetch): Promise<string> {
-  const key = `${cfg.baseUrl}|${cfg.clientId}`;
-  if (cached && cached.key === key && cached.expiresAt - SAFETY_MS > Date.now()) return cached.token;
-  if (!pending) {
-    pending = fetchToken(cfg, f)
+export async function ninjaToken(cfg: NinjaConfig, f: typeof fetch = fetch, scope: string = READ): Promise<string> {
+  const key = tokenKey(cfg, scope);
+  const cached = tokens.get(key);
+  if (cached && cached.expiresAt - SAFETY_MS > Date.now()) return cached.token;
+  let p = pending.get(key);
+  if (!p) {
+    p = fetchToken(cfg, f, scope)
       .then((c) => {
-        cached = c;
+        tokens.set(key, c);
         return c.token;
       })
       .finally(() => {
-        pending = null;
+        pending.delete(key);
       });
+    pending.set(key, p);
   }
-  return pending;
+  return p;
 }
+const tokenKey = (cfg: NinjaConfig, scope: string) => `${cfg.baseUrl}|${cfg.clientId}|${scope}`;
 
 async function ninjaGet<T>(cfg: NinjaConfig, path: string, params: Record<string, string | number | undefined>, f: typeof fetch): Promise<T> {
   const url = new URL(path, cfg.baseUrl);
@@ -117,7 +128,7 @@ async function ninjaGet<T>(cfg: NinjaConfig, path: string, params: Record<string
       throw new NinjaError("Não foi possível falar com a NinjaOne (rede ou tempo esgotado).");
     }
     if (res.status === 401 && attempt === 0) {
-      cached = null; // token revogado ou vencido antes da hora: emite outro uma única vez
+      tokens.delete(tokenKey(cfg, READ)); // token revogado ou vencido antes da hora: emite outro uma única vez
       continue;
     }
     if (res.status === 401) throw new NinjaError("A NinjaOne recusou o token de acesso.", 401);
@@ -198,4 +209,46 @@ export async function ninjaIosPolicies(cfg: NinjaConfig, f: typeof fetch = fetch
     .filter((p) => typeof p["id"] === "number" && p["nodeClass"] === "APPLE_IOS")
     .map((p) => ({ id: p["id"] as number, name: str(p["name"]) ?? `Política ${p["id"]}` }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export type NinjaPhone = { id: number; organizationId: number; policyId: number | null };
+
+/**
+ * iPhone da organização com exatamente este número de série. Nenhum, ou mais de um, recusa: na dúvida, nada é alterado.
+ */
+export async function ninjaFindPhone(cfg: NinjaConfig, organizationId: number, serial: string, f: typeof fetch = fetch): Promise<NinjaPhone> {
+  const norm = (v: unknown) => (typeof v === "string" ? v.replace(/[^a-z0-9]/gi, "").toUpperCase() : "");
+  const want = norm(serial);
+  if (!want) throw new NinjaError("Número de série inválido.");
+  const rows = await pages<Record<string, unknown>>(cfg, "/v2/devices-detailed", 500, 20, f);
+  const hits = rows.filter((d) => typeof d["id"] === "number" && d["organizationId"] === organizationId && d["nodeClass"] === "APPLE_IOS"
+    && norm((d["system"] as Record<string, unknown> | undefined)?.["serialNumber"]) === want);
+  if (hits.length === 0) throw new NinjaError("Nenhum iPhone com este número de série na organização vinculada da NinjaOne.");
+  if (hits.length > 1) throw new NinjaError("Há mais de um aparelho com este número de série na NinjaOne. Corrija lá antes de continuar.");
+  const d = hits[0]!;
+  return { id: d["id"] as number, organizationId, policyId: typeof d["policyId"] === "number" ? d["policyId"] : null };
+}
+
+/**
+ * Troca a política de um aparelho. Sem resposta clara (rede, 5xx), lê o aparelho para saber se a troca valeu:
+ * só devolve sucesso quando a NinjaOne aceitou ou já mostra a política pedida.
+ */
+export async function ninjaSetDevicePolicy(cfg: NinjaConfig, deviceId: number, policyId: number, f: typeof fetch = fetch): Promise<void> {
+  if (![deviceId, policyId].every((n) => Number.isInteger(n) && n > 0)) throw new NinjaError("Aparelho ou política inválida.");
+  const token = await ninjaToken(cfg, f, MANAGE);
+  const res = await f(new URL(`/v2/device/${deviceId}`, cfg.baseUrl), {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ policyId }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => null);
+  if (res?.ok) return;
+  if (res?.status === 401 || res?.status === 403) {
+    tokens.delete(tokenKey(cfg, MANAGE));
+    throw new NinjaError(NO_MANAGE, res.status);
+  }
+  if (res && res.status < 500) throw new NinjaError(`A NinjaOne recusou a troca de política (HTTP ${res.status}).`, res.status);
+  const now = await ninjaGet<{ policyId?: unknown }>(cfg, `/v2/device/${deviceId}`, {}, f).catch(() => null);
+  if (now?.policyId === policyId) return;
+  throw new NinjaError("A NinjaOne não confirmou a troca. Confira a política do aparelho na NinjaOne antes de tentar de novo.", res?.status ?? null);
 }

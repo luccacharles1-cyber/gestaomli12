@@ -202,6 +202,14 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   restricoes_salvas: "Restrições do iPhone alteradas",
   restricoes_politica: "Política da NinjaOne escolhida para as restrições",
   restricoes_aplicadas: "Restrições informadas como aplicadas na NinjaOne",
+  bloqueio_politica: "Política de bloqueio da NinjaOne escolhida",
+  bloqueio_aplicado: "Perfil de bloqueio informado como aplicado na NinjaOne",
+  bloqueio_pedido: "Bloqueio pedido",
+  bloqueio_enviado: "Bloqueio aceito pela NinjaOne",
+  bloqueio_falhou: "Bloqueio não concluído",
+  desbloqueio_pedido: "Desbloqueio pedido",
+  desbloqueio_enviado: "Desbloqueio aceito pela NinjaOne",
+  desbloqueio_falhou: "Desbloqueio não concluído",
 };
 export const FIELD_LABEL: Record<string, string> = {
   name: "nome", cpf: "CPF", birth_date: "nascimento", whatsapp: "WhatsApp", phone2: "telefone adicional", email: "e-mail",

@@ -17,12 +17,13 @@ import {
 } from "@/lib/mdm-dashboard";
 import { EnrollmentBadge, day, rpc, type Registry } from "./shared";
 import { PhoneFields } from "./RegistrationDialog";
+import { PhoneLock, type PhoneCommand } from "./PhoneLock";
 
 type Detail = {
   phone: MdmPhone & { provider_device_id: string | null };
   links: Array<{ id: string; status: "ativo" | "encerrado"; modality: Modality; modality_note: string | null; delivered_on: string | null; reference: string | null;
     created_at: string; ended_at: string | null; end_reason: string | null; client: { id: string; name: string }; guarantor: { name: string; relation: string | null } | null }>;
-  commands: Array<{ id: string; command: string; status: string; requested_at: string; status_at: string | null; result_note: string | null }>;
+  commands: PhoneCommand[];
   history: Array<{ action: string; fields: string[]; note: string | null; created_at: string; actor: string }>;
 };
 
@@ -266,10 +267,7 @@ export function PhoneDetailDialog({ phoneId, storeId, canEdit, canRemote, subAct
             </Box>
 
             <Box title="Ações remotas">
-              <p className="text-muted-foreground">Nenhuma ação remota disponível: ainda não há fornecedor de MDM integrado com suporte confirmado.{canRemote ? "" : " Sua permissão também não inclui ações remotas."} Bloqueio, apagamento ou remoção do gerenciamento nunca acontecem automaticamente por inadimplência ou cancelamento.</p>
-              {data.commands.length > 0 && (
-                <ul className="mt-2 divide-y">{data.commands.map((c) => <li key={c.id} className="py-1.5">{c.command} · <b>{c.status}</b> · pedido em {formatDateTime(c.requested_at)}{c.status_at ? ` · atualizado em ${formatDateTime(c.status_at)}` : ""}{c.result_note ? ` · ${c.result_note}` : ""}</li>)}</ul>
-              )}
+              <PhoneLock phoneId={phoneId} serial={p.serial_number} canRemote={canRemote} commands={data.commands} onDone={refresh} />
             </Box>
 
             <Box title="Histórico">

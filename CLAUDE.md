@@ -81,7 +81,7 @@ As regras de arquitetura estão em @AGENTS.md — siga-as sempre.
     - Tarefas agendadas autenticadas: nenhuma rota fica pública só porque um agendador a chama (Netlify
       scheduled functions não têm URL pública; a Edge Function `mercado-phone-sync` exige `x-cron-token` do Vault).
     - Comandos MDM: permissão do operador e vínculo do aparelho com a loja conferidos antes; ação registrada sem
-      segredos. Hoje não há comandos remotos.
+      segredos. O único comando é bloquear/desbloquear iPhone (0070), sempre pedido por uma pessoa.
     - Responda só o necessário; erros sem detalhes internos. HTTPS sempre; CORS só para origens necessárias (hoje
       nenhuma resposta libera outra origem) — CORS não substitui autenticação.
     - Teste sem autenticação, com token inválido, sem permissão e tentando outra loja. Antes de mudar como uma

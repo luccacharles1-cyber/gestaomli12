@@ -319,7 +319,7 @@ export function DelinquencySection({ fin, actions, badge }: { fin: MdmFinance | 
         )}
       </Panel>
       <p className="rounded-lg border p-3 text-xs text-muted-foreground">
-        Inadimplência nunca dispara bloqueio, apagamento ou remoção do gerenciamento. Comandos nos aparelhos só existirão com integração real do fornecedor e permissão própria.
+        Inadimplência nunca dispara bloqueio, apagamento ou remoção do gerenciamento. Bloquear ou desbloquear um iPhone é sempre pedido por uma pessoa com permissão, no cadastro do telefone.
       </p>
     </div>
   );
@@ -348,7 +348,7 @@ export function IntegrationsSection({ sub, server, providerOrgId }: { sub: MdmSu
         </Row>
         {sub && (
           <>
-            <Row ok={server?.checkout ? true : false} title="Pagamento online da mensalidade">
+            <Row ok={server?.checkout ? true : false} title="Pagamento online">
               {server?.checkout ? "Disponível." : "Ainda não disponível: a equipe combina o pagamento e confirma aqui."}
             </Row>
             <Row ok={server?.paymentWebhook ? true : false} title="Confirmação automática de pagamento">
@@ -356,8 +356,8 @@ export function IntegrationsSection({ sub, server, providerOrgId }: { sub: MdmSu
             </Row>
           </>
         )}
-        <Row ok={false} title="Comandos remotos (bloqueio, localização, remoção)">
-          Indisponíveis nesta versão. Só serão liberados com integração real, suporte do fornecedor e permissão própria.
+        <Row ok={null} title="Bloquear e desbloquear iPhone">
+          Em cada telefone, para quem tem permissão, com a NinjaOne vinculada e a política de bloqueio configurada em Restrições do iPhone. Localização e remoção não estão disponíveis.
         </Row>
       </ul>
     </Panel>
@@ -370,7 +370,7 @@ export function SettingsSection({ perms, settings, support }: { perms: Perms; se
     ["Cadastrar e editar clientes, fiadores e iPhones", perms.mdmClients],
     ["Ver CPF completo, nascimento e endereço", perms.mdmFullData],
     ["Ver valores, parcelas e inadimplência", perms.viewFinance],
-    ["Comandos remotos (quando existirem)", perms.mdmRemote],
+    ["Bloquear e desbloquear iPhone", perms.mdmRemote],
   ];
   return (
     <div className="grid gap-3 lg:grid-cols-2">

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaIosPolicies, ninjaOrganizationDevices, ninjaOrganizations, ninjaToken } from "./ninjaone.server";
+import { NinjaError, _resetNinjaToken, ninjaConfig, ninjaFindPhone, ninjaIosPolicies, ninjaOrganizationDevices, ninjaOrganizations, ninjaSetDevicePolicy, ninjaToken } from "./ninjaone.server";
 
 const cfg = { baseUrl: "https://us2.ninjarmm.com", clientId: "cid", clientSecret: "segredo-teste" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -126,5 +126,48 @@ describe("políticas de iPhone", () => {
   it("resposta que não é lista vira erro claro", async () => {
     const { f } = fake((c) => (isToken(c) ? json({ access_token: "t", expires_in: 3600 }) : json({ x: 1 })));
     await expect(ninjaIosPolicies(cfg, f)).rejects.toThrow(/inesperada/);
+  });
+});
+
+describe("bloqueio por troca de política", () => {
+  const tok = () => json({ access_token: "t", expires_in: 3600 });
+  const phone = (o: object) => ({ id: 7, organizationId: 1, nodeClass: "APPLE_IOS", policyId: 30, system: { serialNumber: "ABC123" }, ...o });
+  const find = (rows: unknown[]) => ninjaFindPhone(cfg, 1, "abc 123", fake((c) => (isToken(c) ? tok() : json(rows))).f);
+
+  it("acha só o iPhone da organização com o mesmo número de série", async () => {
+    expect(await find([phone({ id: 5, organizationId: 2 }), phone({ id: 6, nodeClass: "MAC" }), phone({ id: 8, system: { serialNumber: "ABC1234" } }), phone({})]))
+      .toEqual({ id: 7, organizationId: 1, policyId: 30 });
+  });
+  it("nenhum ou mais de um aparelho recusa", async () => {
+    await expect(find([phone({ organizationId: 2 }), phone({ system: undefined })])).rejects.toThrow(/Nenhum iPhone/);
+    await expect(find([phone({}), phone({ id: 9 })])).rejects.toThrow(/mais de um/);
+  });
+  it("envia só a política, com o escopo de gerenciamento", async () => {
+    const { f, calls } = fake((c) => (isToken(c) ? tok() : new Response(null, { status: 204 })));
+    await ninjaSetDevicePolicy(cfg, 7, 40, f);
+    expect(new URLSearchParams(String(calls[0]!.init?.body)).get("scope")).toBe("monitoring management");
+    expect(new URL(calls[1]!.url).pathname).toBe("/v2/device/7");
+    expect(calls[1]!.init?.method).toBe("PATCH");
+    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ policyId: 40 });
+  });
+  it("sem o escopo, explica o que liberar e não atrapalha a leitura", async () => {
+    const denied = fake(() => json({ error: "invalid_scope" }, 400));
+    await expect(ninjaSetDevicePolicy(cfg, 7, 40, denied.f)).rejects.toThrow(/escopo Gerenciamento/);
+    const forbid = fake((c) => (isToken(c) ? tok() : json({}, 403)));
+    await expect(ninjaSetDevicePolicy(cfg, 7, 40, forbid.f)).rejects.toThrow(/escopo Gerenciamento/);
+  });
+  it("sem resposta clara, vale o que a NinjaOne mostra", async () => {
+    const run = (policyId: number) => ninjaSetDevicePolicy(cfg, 7, 40, fake((c) => {
+      if (isToken(c)) return tok();
+      if (c.init?.method === "PATCH") throw new Error("timeout");
+      return json({ id: 7, policyId });
+    }).f);
+    await expect(run(40)).resolves.toBeUndefined();
+    await expect(run(30)).rejects.toThrow(/não confirmou/);
+  });
+  it("recusa pela NinjaOne vira erro, sem repetir", async () => {
+    const { f, calls } = fake((c) => (isToken(c) ? tok() : json({}, 404)));
+    await expect(ninjaSetDevicePolicy(cfg, 7, 40, f)).rejects.toThrow(/HTTP 404/);
+    expect(calls.filter((c) => !isToken(c))).toHaveLength(1);
   });
 });
