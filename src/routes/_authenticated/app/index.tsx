@@ -436,18 +436,19 @@ function Stat({ icon: Icon, percent, label, value, projection }: { icon?: typeof
   const r = 20, c = 2 * Math.PI * r;
   const p = percent == null ? null : Math.max(0, Math.min(100, percent));
   return (
-    <div className="flex min-w-0 items-center gap-3 border-border p-4 odd:border-r sm:p-5 xl:border-r xl:last:border-r-0 [&:nth-child(-n+2)]:border-b xl:[&:nth-child(-n+2)]:border-b-0">
-      <span className="relative grid h-12 w-12 shrink-0 place-items-center text-gold">
-        <svg viewBox="0 0 48 48" className="absolute inset-0 h-12 w-12 -rotate-90" aria-hidden="true">
+    // No celular o anel fica em cima do número, para o valor usar a largura toda da coluna e nunca quebrar no meio.
+    <div className="flex min-w-0 flex-col items-start gap-2 border-border p-3 odd:border-r sm:flex-row sm:items-center sm:gap-3 sm:p-5 xl:border-r xl:last:border-r-0 [&:nth-child(-n+2)]:border-b xl:[&:nth-child(-n+2)]:border-b-0">
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center text-gold sm:h-12 sm:w-12">
+        <svg viewBox="0 0 48 48" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
           <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" className={p == null ? "opacity-70" : "opacity-20"} />
           {p != null && <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(p / 100) * c} ${c}`} />}
         </svg>
         {Icon ? <Icon className="h-5 w-5" aria-hidden="true" /> : <span className="text-[11px] font-semibold text-foreground">{p != null ? `${Math.round(p)}%` : "—"}</span>}
       </span>
-      <div className="min-w-0">
-        <p className="break-words font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{value}</p>
+      <div className="min-w-0 max-w-full">
+        <p className="font-display text-[clamp(0.95rem,4.6vw,1.125rem)] font-bold leading-tight tabular-nums sm:text-xl">{value}</p>
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-        {projection !== undefined && <p className="text-[11px] text-muted-foreground">Projeção do mês <b className="font-semibold text-foreground">{projection}</b></p>}
+        {projection !== undefined && <p className="text-[11px] text-muted-foreground">Projeção do mês <b className="whitespace-nowrap font-semibold text-foreground">{projection}</b></p>}
       </div>
     </div>
   );
@@ -761,7 +762,8 @@ function MonthlyChart({ storeId, viewCosts, today }: { storeId: string; viewCost
 function Money({ cents }: { cents: number }) {
   const text = formatCents(cents);
   const neg = text.startsWith("-");
-  return <><span className="mr-1 text-[0.6em] font-semibold">{neg ? "-R$" : "R$"}</span>{text.replace(/^-?R\$\s?/, "")}</>;
+  // "R$" e número juntos: o valor nunca é quebrado no meio.
+  return <span className="whitespace-nowrap"><span className="mr-1 text-[0.6em] font-semibold">{neg ? "-R$" : "R$"}</span>{text.replace(/^-?R\$\s?/, "")}</span>;
 }
 
 function SaleLink({ row, children, className }: { row: LatestSale; children: React.ReactNode; className?: string }) {
