@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emailReturnUrl, normalizeEmailCode, passwordLogin, safeAccountRedirect } from "@/lib/account-auth";
+import { authLinkOrigin, isNativeApp } from "@/lib/native-app";
 import { useQuery } from "@tanstack/react-query";
 import { HCaptchaField, type HCaptchaHandle } from "@/components/app/HCaptchaField";
 import { captchaErrorMessage, hcaptchaSiteKey, withCaptcha } from "@/lib/hcaptcha";
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const navigate = useNavigate();
   const { redirect: redirectTo, modo } = Route.useSearch();
+  const native = isNativeApp();
   const [tab, setTab] = useState(modo === "cadastro" ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -100,13 +102,13 @@ function AuthPage() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()), ...(referral ? { data: { referral } } : {}) }, captchaToken),
+      options: withCaptcha({ emailRedirectTo: emailReturnUrl(authLinkOrigin(), dest()), ...(referral ? { data: { referral } } : {}) }, captchaToken),
     });
     setBusy(false);
     const message = afterAuthCall(error);
     if (error) { toast.error(authPasswordMessage(error) ?? message); return; }
     if (data.session) navigate({ href: dest() });
-    else setNotice("Enviamos um link de confirmação para o seu e-mail. Confirme para entrar.");
+    else setNotice(native ? "Enviamos um link de confirmação para o seu e-mail. Ele abre no navegador; depois de confirmar, volte aqui e entre." : "Enviamos um link de confirmação para o seu e-mail. Confirme para entrar.");
   }
 
   async function onForgot(e: FormEvent) {
@@ -114,12 +116,12 @@ function AuthPage() {
     if (busy || captchaMissing()) return;
     setBusy(true);
     const { error } = await supabase.auth.resetPasswordForEmail(email, withCaptcha({
-      redirectTo: `${window.location.origin}/reset-password?redirect=${encodeURIComponent(dest())}`,
+      redirectTo: `${authLinkOrigin()}/reset-password?redirect=${encodeURIComponent(dest())}`,
     }, captchaToken));
     setBusy(false);
     const message = afterAuthCall(error);
     if (error) { toast.error(message); return; }
-    setNotice("Se houver uma conta com este e-mail, você receberá um link para criar nova senha.");
+    setNotice(native ? "Se houver uma conta com este e-mail, você receberá um link para criar nova senha. Ele abre no navegador; depois entre aqui com a nova senha." : "Se houver uma conta com este e-mail, você receberá um link para criar nova senha.");
   }
 
   // Login por e-mail sem senha: o link volta para a mesma origem (/auth → /app); o código do e-mail
@@ -131,13 +133,13 @@ function AuthPage() {
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
-      options: withCaptcha({ emailRedirectTo: emailReturnUrl(window.location.origin, dest()), shouldCreateUser: false }, captchaToken),
+      options: withCaptcha({ emailRedirectTo: emailReturnUrl(authLinkOrigin(), dest()), shouldCreateUser: false }, captchaToken),
     });
     setBusy(false);
     const message = afterAuthCall(error);
     if (error) { toast.error(error.message.includes("Signups not allowed") ? "Não há conta com este e-mail." : message); return; }
     setCodeSent(true);
-    setNotice("Enviamos um e-mail de acesso. Toque no link neste mesmo aparelho ou digite abaixo o código do e-mail.");
+    setNotice(native ? "Enviamos um e-mail de acesso. Digite abaixo o código do e-mail." : "Enviamos um e-mail de acesso. Toque no link neste mesmo aparelho ou digite abaixo o código do e-mail.");
   }
 
   async function onEmailCode(e: FormEvent) {
@@ -247,10 +249,13 @@ function AuthPage() {
               </form>
             </TabsContent>
           </Tabs>
+          {/* No app, o Google recusa login dentro do app; volta quando houver o retorno por link universal. */}
+          {!native && <>
           <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground"><div className="h-px flex-1 bg-border" />ou<div className="h-px flex-1 bg-border" /></div>
           <div className="space-y-2">
             <Button variant="outline" className="w-full" onClick={() => oauth("google")}>Continuar com Google</Button>
           </div>
+          </>}
         </div>
       </div>
     </div>

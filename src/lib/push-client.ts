@@ -1,5 +1,12 @@
 // Web Push no navegador: service worker, permissão (só depois de um clique), inscrição e marca da conta aberta.
+import { Capacitor } from "@capacitor/core";
 import { deviceSupport, pushUserTag, type DeviceSupport } from "./sale-push";
+
+const NATIVE_KEY = "mli-push-native";
+const isNative = () => typeof window !== "undefined" && Capacitor.isNativePlatform();
+
+/** O que as telas usam de uma inscrição (Web Push ou aparelho do app). */
+export type DeviceSubscription = { endpoint: string; unsubscribe: () => Promise<boolean> };
 
 const SESSION_CACHE = "mli-push-session";
 const SESSION_KEY = "/__mli_push_user";
@@ -7,6 +14,8 @@ const OWNER_KEY = "mli-push-user";
 
 export function currentSupport(): DeviceSupport {
   if (typeof window === "undefined") return { ok: false, reason: "sem_suporte" };
+  // No app instalado (iPhone/Android) o push é nativo: não depende de Tela de Início nem de service worker.
+  if (isNative()) return { ok: true };
   return deviceSupport({
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints ?? 0,
@@ -20,13 +29,32 @@ export function currentSupport(): DeviceSupport {
   });
 }
 
-export const permissionState = (): NotificationPermission | "indisponivel" =>
-  typeof Notification === "undefined" ? "indisponivel" : Notification.permission;
+export async function permissionState(): Promise<NotificationPermission | "indisponivel"> {
+  if (isNative()) {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    const p = (await PushNotifications.checkPermissions()).receive;
+    return p === "granted" ? "granted" : p === "denied" ? "denied" : "default";
+  }
+  return typeof Notification === "undefined" ? "indisponivel" : Notification.permission;
+}
 
 async function registration() {
   return navigator.serviceWorker.register("/sw.js", { scope: "/" });
 }
-export async function existingSubscription(): Promise<PushSubscription | null> {
+export async function existingSubscription(): Promise<DeviceSubscription | null> {
+  if (isNative()) {
+    const endpoint = readLocal(NATIVE_KEY);
+    if (!endpoint) return null;
+    return {
+      endpoint,
+      unsubscribe: async () => {
+        writeLocal(NATIVE_KEY, null);
+        const { PushNotifications } = await import("@capacitor/push-notifications");
+        await PushNotifications.unregister().catch(() => undefined);
+        return true;
+      },
+    };
+  }
   if (!("serviceWorker" in navigator)) return null;
   const reg = await navigator.serviceWorker.getRegistration("/");
   return (await reg?.pushManager.getSubscription()) ?? null;
@@ -153,4 +181,55 @@ export async function forgetThisDevice(removeOnServer: (endpoint: string) => Pro
     /* modo privado */
   }
   await markSessionUser(null).catch(() => undefined);
+}
+
+function readLocal(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+function writeLocal(k: string, v: string | null) {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+/**
+ * App (iPhone/Android): pede a permissão do sistema (só a partir de um clique), registra no APNs/FCM e envia o token
+ * ao servidor. Também usado em silêncio ao abrir o app, para renovar um token que o sistema trocou.
+ */
+export async function nativeRegister(
+  save: (platform: "ios" | "android", token: string) => Promise<{ endpoint: string }>,
+  opts: { ask: boolean },
+): Promise<{ ok: true; endpoint: string } | { ok: false; reason: "negada" | "fechada" | "falhou" }> {
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  let perm = (await PushNotifications.checkPermissions()).receive;
+  if (perm !== "granted" && opts.ask) perm = (await PushNotifications.requestPermissions()).receive;
+  if (perm === "denied") return { ok: false, reason: "negada" };
+  if (perm !== "granted") return { ok: false, reason: "fechada" };
+  // Remove só os próprios ouvintes (o toque na notificação tem o dele, instalado ao abrir o app).
+  const handles: Array<{ remove: () => Promise<void> }> = [];
+  const token = await new Promise<string | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), 15_000);
+    void PushNotifications.addListener("registration", (t) => {
+      clearTimeout(timer);
+      resolve(t.value);
+    }).then((h) => handles.push(h));
+    void PushNotifications.addListener("registrationError", () => {
+      clearTimeout(timer);
+      resolve(null);
+    }).then((h) => handles.push(h));
+    void PushNotifications.register();
+  });
+  await Promise.all(handles.map((h) => h.remove().catch(() => undefined)));
+  if (!token) return { ok: false, reason: "falhou" };
+  const platform = Capacitor.getPlatform() === "ios" ? "ios" : "android";
+  const { endpoint } = await save(platform, token);
+  writeLocal(NATIVE_KEY, endpoint);
+  return { ok: true, endpoint };
 }

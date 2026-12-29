@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dbError } from "@/lib/public-error";
-import { isPushEndpoint, PUSH_TITLE } from "./sale-push";
+import { isDeviceAddress, nativeDeviceAddress, PUSH_TITLE } from "./sale-push";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function server() {
@@ -17,15 +17,44 @@ async function server() {
 const endpointSchema = z
   .string()
   .max(1000)
-  .refine(isPushEndpoint, "Endereço de notificação não reconhecido.");
+  .refine(isDeviceAddress, "Endereço de notificação não reconhecido.");
 
 /** Chave pública VAPID (não é segredo) e se o servidor está configurado para enviar. */
 export const pushConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async () => {
     const { vapidConfig } = await server();
+    const { apnsConfig, fcmConfig } = await import("./native-push.server");
     const cfg = vapidConfig();
-    return { configured: Boolean(cfg), publicKey: cfg?.publicKey ?? null };
+    // Só diz se cada tipo de envio está configurado; nenhuma chave privada sai do servidor.
+    return { configured: Boolean(cfg), publicKey: cfg?.publicKey ?? null, ios: Boolean(apnsConfig()), android: Boolean(fcmConfig()) };
+  });
+
+/** Cadastra este aparelho do aplicativo (token do APNs no iPhone, do FCM no Android) para o usuário logado. */
+export const pushRegisterNative = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      platform: z.enum(["ios", "android"]),
+      token: z.string().min(20).max(900),
+      label: z.string().trim().max(120).default(""),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { admin } = await server();
+    const { apnsConfig, fcmConfig } = await import("./native-push.server");
+    if (!(data.platform === "ios" ? apnsConfig() : fcmConfig()))
+      throw new Error("O envio de notificações para este aplicativo ainda não foi configurado no servidor.");
+    const endpoint = nativeDeviceAddress(data.platform, data.token);
+    if (!endpoint) throw new Error("Token do aparelho inválido.");
+    const r = await admin.rpc("push_subscribe_native", {
+      _user: context.userId,
+      _platform: data.platform,
+      _token: data.token,
+      _label: data.label || null,
+    });
+    if (r.error) throw dbError("push", r.error);
+    return { endpoint };
   });
 
 /** Cadastra este aparelho para o usuário logado (o mesmo aparelho passa a ser só desta conta). */
@@ -96,9 +125,9 @@ export const pushSendTest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ endpoint: endpointSchema }))
   .handler(async ({ data, context }) => {
-    const { admin, vapidConfig, webPushSender } = await server();
-    const cfg = vapidConfig();
-    if (!cfg) throw new Error("O envio de notificações ainda não foi configurado no servidor.");
+    const { admin, deviceSender, outcomeFor } = await server();
+    const send = deviceSender();
+    if (!send) throw new Error("O envio de notificações ainda não foi configurado no servidor.");
     const start = await admin.rpc("push_test_start", {
       _user: context.userId,
       _endpoint: data.endpoint,
@@ -106,13 +135,13 @@ export const pushSendTest = createServerFn({ method: "POST" })
     if (start.error) throw dbError("push", start.error);
     const sub = await admin
       .from("push_subscriptions")
-      .select("endpoint,p256dh,auth")
+      .select("endpoint,p256dh,auth,platform")
       .eq("endpoint", data.endpoint)
       .eq("user_id", context.userId)
       .single();
     if (sub.error) throw dbError("push", sub.error);
-    const { pushOutcome, pushUserTag } = await import("./sale-push");
-    const res = await webPushSender(cfg)(
+    const { pushUserTag } = await import("./sale-push");
+    const res = await send(
       sub.data,
       {
         title: PUSH_TITLE,
@@ -123,7 +152,7 @@ export const pushSendTest = createServerFn({ method: "POST" })
       },
       300,
     );
-    const outcome = pushOutcome(res.status);
+    const outcome = outcomeFor(data.endpoint, res);
     await admin.rpc("push_finish", {
       _id: start.data,
       _outcome: outcome,

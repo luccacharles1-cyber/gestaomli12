@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { isNativeApp, nativeAuthStorage } from '@/lib/native-app';
 import type { Database } from './types';
 
 function isNewSupabaseApiKey(value: string): boolean {
@@ -70,7 +71,8 @@ function createSupabaseClient() {
       fetch: createSupabaseFetch(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY),
     },
     auth: {
-      storage: typeof window !== 'undefined' ? window.localStorage : undefined,
+      // No app (iOS/Android) a sessão fica no Keychain/Keystore; no navegador, no localStorage.
+      storage: typeof window === 'undefined' ? undefined : isNativeApp() ? nativeAuthStorage() : window.localStorage,
       persistSession: true,
       autoRefreshToken: true,
     },

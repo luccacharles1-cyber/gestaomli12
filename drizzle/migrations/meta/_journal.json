@@ -491,6 +491,13 @@
       "when": 1799800000000,
       "tag": "0071_notificacoes_push",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1799900000000,
+      "tag": "0072_notificacoes_apps",
+      "breakpoints": true
     }
   ]
 }

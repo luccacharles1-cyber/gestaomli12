@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { securityHeaders } from "./lib/security-headers";
+import { corsHeadersFor } from "./lib/app-origins";
 
 function withSecurityHeaders(request: Request, response: Response): Response {
   const add = securityHeaders(new URL(request.url).protocol === "https:");
@@ -61,6 +62,9 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // Aplicativos (Capacitor): pré-verificação CORS das server functions, só para as origens dos apps.
+    const cors = corsHeadersFor(request);
+    if (cors && request.method === "OPTIONS") return withSecurityHeaders(request, new Response(null, { status: 204, headers: cors }));
     let response: Response;
     try {
       const handler = await getServerEntry();
@@ -72,6 +76,13 @@ export default {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+    if (cors) response = withHeaders(response, cors);
     return withSecurityHeaders(request, response);
   },
 };
+
+function withHeaders(response: Response, add: Record<string, string>): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(add)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}

@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportClientError } from "../lib/error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { NativeShell, OfflineBanner } from "@/components/app/NativeShell";
 import { supabase } from "@/integrations/supabase/client";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -161,6 +162,8 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <NativeShell queryClient={queryClient} />
+      <OfflineBanner queryClient={queryClient} />
       <Outlet />
       <Toaster richColors position="top-center" />
     </QueryClientProvider>

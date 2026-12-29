@@ -4,8 +4,10 @@ import {
   existingSubscription,
   forgetThisDevice,
   markSessionUser,
+  nativeRegister,
 } from "./push-client";
-import { pushUnsubscribe } from "./sale-push.functions";
+import { isNativeApp } from "./native-app";
+import { pushRegisterNative, pushUnsubscribe } from "./sale-push.functions";
 
 /**
  * Sai da conta neste aparelho. Antes, tira o aparelho das notificações de vendas (servidor + navegador), para que
@@ -29,8 +31,20 @@ export async function syncPushDevice(userId: string) {
   try {
     await markSessionUser(userId);
     const owner = deviceOwner();
-    if (owner && owner !== userId && (await existingSubscription()))
+    const sub = await existingSubscription();
+    if (owner && owner !== userId && sub) {
       await forgetPushBeforeSignOut().then(() => markSessionUser(userId));
+      return;
+    }
+    // App: o sistema pode trocar o token (reinstalação, restauração); renova em silêncio, sem pedir permissão.
+    if (isNativeApp() && sub && owner === userId) {
+      const r = await nativeRegister(
+        (platform, token) => pushRegisterNative({ data: { platform, token, label: platform === "ios" ? "iPhone (app)" : "Android (app)" } }),
+        { ask: false },
+      );
+      // Token trocado: o endereço antigo sai do servidor (não fica recebendo nem tentando envios).
+      if (r.ok && r.endpoint !== sub.endpoint) await pushUnsubscribe({ data: { endpoint: sub.endpoint } }).catch(() => undefined);
+    }
   } catch {
     /* sem suporte a push ou cache: nada a fazer */
   }

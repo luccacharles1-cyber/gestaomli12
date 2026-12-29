@@ -13,10 +13,13 @@ import viteReact from "@vitejs/plugin-react";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
 export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
+  // Build das telas para os aplicativos (Capacitor): SPA estática; o servidor continua sendo o site publicado.
+  const mobile = process.env["MOBILE_BUILD"] === "1";
   const plugins: PluginOption[] = [
     tailwindcss(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
     tanstackStart({
+      ...(mobile ? { spa: { enabled: true } } : {}),
       // Redireciona o entry de servidor do TanStack Start para src/server.ts (wrapper de erros de SSR).
       server: { entry: "server" },
       importProtection: {
@@ -26,7 +29,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
     }),
   ];
 
-  if (command === "build") {
+  // No build dos apps o Start gera dist/client + dist/server sozinho (o prerender do shell usa esse servidor local).
+  if (command === "build" && !mobile) {
     const { nitro } = await import("nitro/vite");
     // NITRO_PRESET explícito vence; na Netlify (NETLIFY=true no build) usa o formato dela; senão, Cloudflare.
     const preset = process.env["NITRO_PRESET"] || (process.env["NETLIFY"] ? "netlify" : "cloudflare-module");
@@ -48,6 +52,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), "VITE_"))) {
     define[`import.meta.env.${key}`] = JSON.stringify(value);
   }
+  // Marca o build dos aplicativos (o mesmo código decide em tempo de execução se está no app nativo).
+  define["import.meta.env.VITE_MOBILE_APP"] = JSON.stringify(mobile ? "1" : "");
 
   return {
     define,

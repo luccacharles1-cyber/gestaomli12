@@ -3,11 +3,13 @@ import { formatBRL } from "./money";
 
 export const PUSH_TITLE = "Nova venda! 💰";
 
+export type PushPlatform = "web" | "ios" | "android";
 export type ClaimedPush = {
   id: string;
+  platform?: PushPlatform;
   endpoint: string;
-  p256dh: string;
-  auth: string;
+  p256dh: string | null;
+  auth: string | null;
   user_id: string;
   kind: "sale_completed" | "mp_sale" | string;
   sale_id: string | null;
@@ -111,4 +113,23 @@ export function deviceSupport(env: {
   if (!env.hasServiceWorker || !env.hasPushManager || !env.hasNotification)
     return { ok: false, reason: "sem_suporte" };
   return { ok: true };
+}
+
+/** Endereço de um aparelho dos aplicativos: "apns:<token hex>" (iPhone) ou "fcm:<token>" (Android). */
+export function nativeDeviceAddress(platform: "ios" | "android", token: string): string | null {
+  if (platform === "ios") return /^[0-9a-fA-F]{32,200}$/.test(token) ? `apns:${token.toLowerCase()}` : null;
+  return /^[A-Za-z0-9_:-]{20,900}$/.test(token) ? `fcm:${token}` : null;
+}
+export function isNativeDeviceAddress(endpoint: string): boolean {
+  return /^apns:[0-9a-f]{32,200}$/.test(endpoint) || /^fcm:[A-Za-z0-9_:-]{20,900}$/.test(endpoint);
+}
+/** Qualquer aparelho aceito: Web Push dos navegadores ou aplicativo. */
+export const isDeviceAddress = (endpoint: string) => isPushEndpoint(endpoint) || isNativeDeviceAddress(endpoint);
+
+/** Resultado de um envio nativo: só o "morto" documentado (APNs 410, FCM UNREGISTERED) desativa o aparelho. */
+export function nativeOutcome(r: { status: number | null; dead?: boolean }): PushOutcome {
+  if (r.dead) return "inscricao_invalida";
+  if (r.status === 200) return "aceita";
+  if (r.status == null || r.status === 429 || r.status >= 500) return "temporaria";
+  return "permanente";
 }

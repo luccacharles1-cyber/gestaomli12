@@ -42,3 +42,12 @@ dist-ssr
 *.zip
 *.bundle
 entregas/
+
+# Aplicativos (Capacitor): telas geradas e saídas de build nativo
+mobile/www
+ios/App/App/public
+android/app/src/main/assets/public
+ios/App/build
+android/app/build
+android/.gradle
+android/build

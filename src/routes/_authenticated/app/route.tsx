@@ -41,7 +41,7 @@ export const Route = createFileRoute("/_authenticated/app")({
 });
 
 const NAV = [
-  { to: "/app", label: "Início", icon: Home, exact: true },
+  { to: "/app", label: "Página inicial", icon: Home, exact: true },
   { to: "/app/estoque", label: "Estoque", icon: Boxes },
   { to: "/app/vendas", label: "Vendas", icon: ShoppingCart },
   { to: "/app/reservas", label: "Reservas", icon: Bookmark },
@@ -155,13 +155,16 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
         <SidebarContent ctx={ctx} path={path} />
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-72 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
+        <SheetContent
+          side="left"
+          className="w-72 border-sidebar-border bg-sidebar p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground"
+        >
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <div className="flex h-full flex-col"><SidebarContent ctx={ctx} path={path} /></div>
         </SheetContent>
       </Sheet>
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-card/90 px-3 backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-2 border-b bg-card/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:gap-3 sm:px-4 lg:px-8">
           <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
             <Menu className="h-5 w-5" />
           </Button>
@@ -176,7 +179,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           <NotificationsBell storeId={ctx.store.id} userId={ctx.userId} sellerOnly={ctx.perms.attendanceOnly} />
           <AccountMenu email={ctx.email} platformAdmin={ctx.isPlatformAdmin} />
         </header>
-        <main className="px-4 pb-24 pt-6 lg:px-8 lg:pb-10">
+        <main className="px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-10">
           {blocked ? (
             <div className="mx-auto max-w-lg rounded-xl border bg-card p-6">
               <h1 className="text-lg font-semibold">Acesso da loja suspenso</h1>
@@ -196,7 +199,7 @@ function Shell({ ctx }: { ctx: StoreCtx }) {
           return (
             <Link key={n.to} to={n.to} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", active ? "text-foreground" : "text-muted-foreground")}>
               <n.icon className={cn("h-5 w-5", active && "text-gold")} aria-hidden="true" />
-              {n.label.split(" ")[0]}
+              {n.to === "/app" ? "Início" : n.label.split(" ")[0]}
             </Link>
           );
         })}

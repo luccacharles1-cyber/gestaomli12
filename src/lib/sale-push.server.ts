@@ -1,6 +1,8 @@
 // Envio das notificações de vendas (Web Push com VAPID) — SOMENTE SERVIDOR. A chave privada fica só no ambiente.
+import { apnsConfig, fcmConfig, sendApns, sendFcm } from "./native-push.server";
 import {
   isPushEndpoint,
+  nativeOutcome,
   pushMessage,
   pushOutcome,
   pushUserTag,
@@ -20,8 +22,8 @@ export function vapidConfig(
   return { publicKey, privateKey, subject };
 }
 
-export type Target = { endpoint: string; p256dh: string; auth: string };
-export type SendResult = { status: number | null; error: string | null };
+export type Target = { endpoint: string; p256dh: string | null; auth: string | null; platform?: string };
+export type SendResult = { status: number | null; error: string | null; dead?: boolean };
 export type Sender = (
   target: Target,
   message: PushMessage,
@@ -31,7 +33,7 @@ export type Sender = (
 /** Envia um push cifrado (RFC 8291) com a biblioteca web-push. Nunca registra chaves nem o endereço completo. */
 export function webPushSender(cfg: VapidConfig): Sender {
   return async (target, message, ttl) => {
-    if (!isPushEndpoint(target.endpoint))
+    if (!isPushEndpoint(target.endpoint) || !target.p256dh || !target.auth)
       return { status: 400, error: "Endereço de push não reconhecido" };
     const webpush = (await import("web-push")).default;
     try {
@@ -49,6 +51,27 @@ export function webPushSender(cfg: VapidConfig): Sender {
       return { status, error: status ? `HTTP ${status}` : "Sem resposta do serviço de push" };
     }
   };
+}
+
+/** Escolhe o envio pelo tipo de aparelho: navegador (Web Push), iPhone (APNs) ou Android (FCM). */
+export function deviceSender(env: Record<string, string | undefined> = process.env): Sender | null {
+  const vapid = vapidConfig(env);
+  const apns = apnsConfig(env);
+  const fcm = fcmConfig(env);
+  if (!vapid && !apns && !fcm) return null;
+  const web = vapid ? webPushSender(vapid) : null;
+  return async (target, message, ttl) => {
+    if (target.endpoint.startsWith("apns:"))
+      return apns ? sendApns(apns, target.endpoint.slice(5), message, ttl) : { status: null, error: "APNs não configurado" };
+    if (target.endpoint.startsWith("fcm:"))
+      return fcm ? sendFcm(fcm, target.endpoint.slice(4), message, ttl) : { status: null, error: "FCM não configurado" };
+    return web ? web(target, message, ttl) : { status: null, error: "Web Push não configurado" };
+  };
+}
+
+/** Resultado conforme o tipo de aparelho (Web Push usa os códigos HTTP do RFC 8030). */
+export function outcomeFor(endpoint: string, r: SendResult): PushOutcome {
+  return /^(apns|fcm):/.test(endpoint) ? nativeOutcome(r) : pushOutcome(r.status);
 }
 
 type Rpc = (
@@ -79,7 +102,7 @@ export async function runSalePush(d: {
       ttl > 0
         ? await d.send(row, pushMessage(row, await pushUserTag(row.user_id)), ttl)
         : { status: null, error: "Expirada" };
-    const outcome: PushOutcome = ttl > 0 ? pushOutcome(r.status) : "permanente";
+    const outcome: PushOutcome = ttl > 0 ? outcomeFor(row.endpoint, r) : "permanente";
     count[outcome]++;
     const fin = await d.rpc("push_finish", {
       _id: row.id,

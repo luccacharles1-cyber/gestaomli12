@@ -21,26 +21,31 @@ const s = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/push-client", () => ({
   currentSupport: () => s.support,
-  permissionState: () => s.permission,
+  permissionState: async () => s.permission,
+  nativeRegister: vi.fn(),
   existingSubscription: async () => s.sub,
   subscribeThisDevice: vi.fn(async () => s.subscribeResult),
   forgetThisDevice: vi.fn(),
   markSessionUser: vi.fn(),
   rememberDeviceOwner: vi.fn(),
 }));
+// No navegador (não no app): os testes cobrem o fluxo Web Push.
+vi.mock("@/lib/native-app", () => ({ isNativeApp: () => false, nativePlatform: () => "web" }));
 vi.mock("@/lib/sale-push.functions", () => ({
   pushConfig: "config",
   pushSubscribe: "subscribe",
   pushUnsubscribe: "unsubscribe",
   pushDeviceStatus: "status",
   pushSendTest: "test",
+  pushRegisterNative: "native",
   salePushPrefs: "prefs",
   saveSalePushPrefs: "savePrefs",
 }));
 vi.mock("@tanstack/react-start", () => ({
   useServerFn: (fn: string) =>
     ({
-      config: async () => ({ configured: s.configured, publicKey: s.configured ? "BKEY" : null }),
+      config: async () => ({ configured: s.configured, publicKey: s.configured ? "BKEY" : null, ios: false, android: false }),
+      native: vi.fn(),
       subscribe: s.serverSubscribe,
       unsubscribe: async () => ({ removed: true }),
       status: async () => s.status,

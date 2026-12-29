@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MLI Gestão</string>
+    <string name="title_activity_main">MLI Gestão</string>
+    <string name="package_name">com.example.gestaomli</string>
+    <string name="custom_url_scheme">com.example.gestaomli</string>
+</resources>

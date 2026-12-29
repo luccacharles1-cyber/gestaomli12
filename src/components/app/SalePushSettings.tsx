@@ -13,10 +13,13 @@ import {
   forgetThisDevice,
   markSessionUser,
   permissionState,
+  nativeRegister,
   rememberDeviceOwner,
   subscribeThisDevice,
 } from "@/lib/push-client";
+import { isNativeApp, nativePlatform } from "@/lib/native-app";
 import {
+  pushRegisterNative,
   pushConfig,
   pushDeviceStatus,
   pushSendTest,
@@ -49,26 +52,36 @@ export function SalePushSettings({ storeId, userId }: { storeId: string; userId:
   const subFn = useServerFn(pushSubscribe);
   const unsubFn = useServerFn(pushUnsubscribe);
   const statusFn = useServerFn(pushDeviceStatus);
+  const nativeFn = useServerFn(pushRegisterNative);
   const testFn = useServerFn(pushSendTest);
   const prefsFn = useServerFn(salePushPrefs);
   const savePrefsFn = useServerFn(saveSalePushPrefs);
   const [device, setDevice] = useState<DeviceState>({ kind: "carregando" });
   const [busy, setBusy] = useState<null | "ativar" | "desativar" | "teste" | "prefs">(null);
 
-  const cfg = useQuery({
+  const cfgQuery = useQuery({
     queryKey: ["push-config"],
     queryFn: () => cfgFn(),
     staleTime: 5 * 60_000,
   });
+  // "Configurado" depende do tipo de aparelho: Web Push (navegador), APNs (app iPhone) ou FCM (app Android).
+  const platform = nativePlatform();
+  const cfg = {
+    data: cfgQuery.data && {
+      ...cfgQuery.data,
+      configured: platform === "ios" ? cfgQuery.data.ios : platform === "android" ? cfgQuery.data.android : cfgQuery.data.configured,
+    },
+  };
   const prefsKey = ["sale-push-prefs", storeId, userId];
   const prefs = useQuery({ queryKey: prefsKey, queryFn: () => prefsFn({ data: { storeId } }) });
 
   async function refreshDevice() {
     const support = currentSupport();
     if (!support.ok) return setDevice({ kind: "sem_suporte", reason: support.reason });
-    if (permissionState() === "denied") return setDevice({ kind: "negada" });
+    const perm = await permissionState().catch(() => "indisponivel" as const);
+    if (perm === "denied") return setDevice({ kind: "negada" });
     const sub = await existingSubscription().catch(() => null);
-    if (!sub || permissionState() !== "granted") return setDevice({ kind: "inativo" });
+    if (!sub || perm !== "granted") return setDevice({ kind: "inativo" });
     try {
       const st = await statusFn({ data: { endpoint: sub.endpoint } });
       if (st.state === "ativo") setDevice({ kind: "ativo", lastAcceptedAt: st.lastAcceptedAt });
@@ -83,6 +96,25 @@ export function SalePushSettings({ storeId, userId }: { storeId: string; userId:
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function activate() {
+    if (isNativeApp()) {
+      setBusy("ativar");
+      try {
+        const r = await nativeRegister((platform, token) => nativeFn({ data: { platform, token, label: platform === "ios" ? "iPhone (app)" : "Android (app)" } }), { ask: true });
+        if (!r.ok) {
+          if (r.reason === "negada") setDevice({ kind: "negada" });
+          else toast.error(r.reason === "fechada" ? "A permissão não foi concedida. Toque em “Ativar neste celular” de novo e escolha Permitir." : "Não foi possível ativar neste aparelho. Tente de novo.");
+          return;
+        }
+        rememberDeviceOwner(userId);
+        toast.success("Notificações ativadas neste aparelho.");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Não foi possível ativar.");
+      } finally {
+        setBusy(null);
+        await refreshDevice();
+      }
+      return;
+    }
     const key = cfg.data?.publicKey;
     if (!key) {
       toast.error("O envio de notificações ainda não foi configurado no servidor.");
