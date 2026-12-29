@@ -21,7 +21,7 @@ function DashboardPage() {
   const navigate = useNavigate({ from: "/app/mdm/dashboard" });
   const { data, isLoading, error, refetch } = useMdm(store.id);
   const status = useServerFn(mdmServerStatus);
-  const { data: server } = useQuery({ queryKey: ["mdm-server"], queryFn: () => status(), staleTime: 300_000 });
+  const { data: server } = useQuery({ queryKey: ["mdm-server", store.id], queryFn: () => status({ data: { storeId: store.id } }), staleTime: 300_000 });
   if (isLoading) return <MdmLoading />;
   if (error || !data) return <MdmLoadError error={error} onRetry={() => refetch()} />;
   const free = data.access.complimentary;

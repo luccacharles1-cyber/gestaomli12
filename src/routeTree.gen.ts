@@ -50,6 +50,7 @@ import { Route as ApiPublicFiscalWebhookRouteImport } from './routes/api/public/
 import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public/google/callback'
 import { Route as ApiPublicInstagramCallbackRouteImport } from './routes/api/public/instagram/callback'
 import { Route as ApiPublicInstagramWebhookRouteImport } from './routes/api/public/instagram/webhook'
+import { Route as ApiPublicMdmAsaasWebhookRouteImport } from './routes/api/public/mdm/asaas-webhook'
 import { Route as ApiPublicMdmPaymentWebhookRouteImport } from './routes/api/public/mdm/payment-webhook'
 import { Route as ApiPublicNfceTokenRouteImport } from './routes/api/public/nfce/$token'
 import { Route as ApiPublicPlataformaPaymentWebhookRouteImport } from './routes/api/public/plataforma/payment-webhook'
@@ -286,6 +287,12 @@ const ApiPublicInstagramWebhookRoute =
     path: '/api/public/instagram/webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMdmAsaasWebhookRoute =
+  ApiPublicMdmAsaasWebhookRouteImport.update({
+    id: '/api/public/mdm/asaas-webhook',
+    path: '/api/public/mdm/asaas-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMdmPaymentWebhookRoute =
   ApiPublicMdmPaymentWebhookRouteImport.update({
     id: '/api/public/mdm/payment-webhook',
@@ -362,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
+  '/api/public/mdm/asaas-webhook': typeof ApiPublicMdmAsaasWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
@@ -409,6 +417,7 @@ export interface FileRoutesByTo {
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
+  '/api/public/mdm/asaas-webhook': typeof ApiPublicMdmAsaasWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
@@ -459,6 +468,7 @@ export interface FileRoutesById {
   '/api/public/google/callback': typeof ApiPublicGoogleCallbackRoute
   '/api/public/instagram/callback': typeof ApiPublicInstagramCallbackRoute
   '/api/public/instagram/webhook': typeof ApiPublicInstagramWebhookRoute
+  '/api/public/mdm/asaas-webhook': typeof ApiPublicMdmAsaasWebhookRoute
   '/api/public/mdm/payment-webhook': typeof ApiPublicMdmPaymentWebhookRoute
   '/api/public/nfce/$token': typeof ApiPublicNfceTokenRoute
   '/api/public/plataforma/payment-webhook': typeof ApiPublicPlataformaPaymentWebhookRoute
@@ -509,6 +519,7 @@ export interface FileRouteTypes {
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
+    | '/api/public/mdm/asaas-webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
     | '/api/public/plataforma/payment-webhook'
@@ -556,6 +567,7 @@ export interface FileRouteTypes {
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
+    | '/api/public/mdm/asaas-webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
     | '/api/public/plataforma/payment-webhook'
@@ -605,6 +617,7 @@ export interface FileRouteTypes {
     | '/api/public/google/callback'
     | '/api/public/instagram/callback'
     | '/api/public/instagram/webhook'
+    | '/api/public/mdm/asaas-webhook'
     | '/api/public/mdm/payment-webhook'
     | '/api/public/nfce/$token'
     | '/api/public/plataforma/payment-webhook'
@@ -627,6 +640,7 @@ export interface RootRouteChildren {
   ApiPublicGoogleCallbackRoute: typeof ApiPublicGoogleCallbackRoute
   ApiPublicInstagramCallbackRoute: typeof ApiPublicInstagramCallbackRoute
   ApiPublicInstagramWebhookRoute: typeof ApiPublicInstagramWebhookRoute
+  ApiPublicMdmAsaasWebhookRoute: typeof ApiPublicMdmAsaasWebhookRoute
   ApiPublicMdmPaymentWebhookRoute: typeof ApiPublicMdmPaymentWebhookRoute
   ApiPublicNfceTokenRoute: typeof ApiPublicNfceTokenRoute
   ApiPublicPlataformaPaymentWebhookRoute: typeof ApiPublicPlataformaPaymentWebhookRoute
@@ -922,6 +936,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicInstagramWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mdm/asaas-webhook': {
+      id: '/api/public/mdm/asaas-webhook'
+      path: '/api/public/mdm/asaas-webhook'
+      fullPath: '/api/public/mdm/asaas-webhook'
+      preLoaderRoute: typeof ApiPublicMdmAsaasWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mdm/payment-webhook': {
       id: '/api/public/mdm/payment-webhook'
       path: '/api/public/mdm/payment-webhook'
@@ -1067,6 +1088,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicGoogleCallbackRoute: ApiPublicGoogleCallbackRoute,
   ApiPublicInstagramCallbackRoute: ApiPublicInstagramCallbackRoute,
   ApiPublicInstagramWebhookRoute: ApiPublicInstagramWebhookRoute,
+  ApiPublicMdmAsaasWebhookRoute: ApiPublicMdmAsaasWebhookRoute,
   ApiPublicMdmPaymentWebhookRoute: ApiPublicMdmPaymentWebhookRoute,
   ApiPublicNfceTokenRoute: ApiPublicNfceTokenRoute,
   ApiPublicPlataformaPaymentWebhookRoute:

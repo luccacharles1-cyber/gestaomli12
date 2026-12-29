@@ -17,6 +17,7 @@ import { day, useMdmRegistry } from "./shared";
 import { RegistrationDialog } from "./RegistrationDialog";
 import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
+import { PayBox } from "./PayBox";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
 import { priceLabel } from "@/lib/mdm-packages";
 import { PaybackCalculator } from "./PaybackCalculator";
@@ -137,7 +138,7 @@ export function MdmDashboard({ data, sub, section, onSection, server }: {
         </div>
       ) : sub && section === "mensalidade" ? (
         <div className="space-y-4">
-          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canConclude={canConclude} onConclude={() => setConclude(true)} />
+          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canManage={perms.manageTeam} canConclude={canConclude} onConclude={() => setConclude(true)} />
           <PlanPanel sub={sub} data={data} canManage={perms.manageTeam} />
         </div>
       ) : section === "integracoes" ? (
@@ -226,6 +227,9 @@ function StateBadge({ sub }: { sub: MdmSubscription }) {
   );
 }
 
+/** Pacote que se paga na página do Asaas (contratado com o pagamento online ligado). */
+const payOnline = (s: MdmSubscription) => s.status === "aguardando_pagamento" && s.payment_mode === "provedor" && !!s.term_months;
+
 function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub: MdmSubscription; canConclude: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void }) {
   if (sub.status === "ativa") return null;
   const map: Partial<Record<MdmSubscription["status"], { title: string; action?: ReactNode }>> = {
@@ -236,7 +240,7 @@ function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub:
       ) : undefined,
     },
     solicitada: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button> },
-    aguardando_pagamento: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button> },
+    aguardando_pagamento: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>{payOnline(sub) ? "Pagar" : "Ver fatura"}</Button> },
     aguardando_ativacao: { title: "Aguardando ativação" },
     cancelamento_solicitado: { title: "Cancelamento solicitado" },
   };
@@ -348,7 +352,7 @@ function CapacityCard({ sub, use, canManage }: { sub: MdmSubscription; use: Retu
 const PAY_STATUS: Record<MdmPayment["status"], string> = { pendente: "Em aberto", pago: "Pago", falhou: "Não aprovado", estornado: "Estornado", cancelado: "Cancelada" };
 
 /** Faturas do MDM (o que a loja paga pelo serviço). Só dados lançados pelo provedor ou pela equipe. */
-function Mensalidade({ sub, payments, checkout, canConclude, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canConclude: boolean; onConclude: () => void }) {
+function Mensalidade({ sub, payments, checkout, canManage, canConclude, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canManage: boolean; canConclude: boolean; onConclude: () => void }) {
   const today = todayISO();
   const bill = billingSummary(payments, today);
   const next = bill.nextDue ?? sub.next_charge_date;
@@ -370,7 +374,8 @@ function Mensalidade({ sub, payments, checkout, canConclude, onConclude }: { sub
           {canConclude && <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={onConclude}>Concluir contratação</Button>}
         </div>
       )}
-      {!checkout && sub.status !== "iniciada" && (
+      {payOnline(sub) && <PayBox sub={sub} canManage={canManage} />}
+      {!checkout && !payOnline(sub) && sub.status !== "iniciada" && (
         <p className="rounded-lg border p-3 text-xs text-muted-foreground">Pagamento online ainda não disponível. A equipe MLI envia os dados de pagamento e confirma aqui quando o valor for recebido; voltar de uma página de pagamento nunca confirma pagamento.</p>
       )}
       <Panel title="Faturas do MDM">

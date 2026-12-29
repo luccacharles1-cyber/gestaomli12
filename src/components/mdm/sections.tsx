@@ -348,7 +348,7 @@ export function IntegrationsSection({ sub, server, providerOrgId }: { sub: MdmSu
         </Row>
         {sub && (
           <>
-            <Row ok={server?.checkout ? true : false} title="Pagamento online da mensalidade">
+            <Row ok={server?.checkout ? true : false} title="Pagamento online">
               {server?.checkout ? "Disponível." : "Ainda não disponível: a equipe combina o pagamento e confirma aqui."}
             </Row>
             <Row ok={server?.paymentWebhook ? true : false} title="Confirmação automática de pagamento">

@@ -298,7 +298,7 @@ export function nextStepText(
     case "solicitada":
       return "Recebemos sua solicitação. A equipe vai entrar em contato para combinar o pagamento; o pagamento ainda não é feito pelo sistema.";
     case "aguardando_pagamento":
-      return "Aguardando a confirmação do pagamento pelo provedor. O retorno da página de pagamento não confirma o pagamento.";
+      return "Falta o pagamento. Voltar da página de pagamento não confirma o pagamento: a confirmação aparece aqui assim que o provedor avisa.";
     case "aguardando_ativacao":
       return "Pagamento confirmado. A equipe está preparando o serviço; a assinatura fica ativa quando a ativação for concluída.";
     case "ativa":

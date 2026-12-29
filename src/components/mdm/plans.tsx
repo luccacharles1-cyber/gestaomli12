@@ -250,7 +250,7 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
           busy={busy === "pacote"}
           disabled={!canManage || (more && openProposal)}
           action={(c) => (more ? (openProposal ? "Pedido em análise" : "Pedir à equipe") : `Contratar ${c.qty} ${c.qty === 1 ? "certificado" : "certificados"}`)}
-          note={checkout ? "O serviço fica ativo depois do pagamento confirmado e da ativação pela equipe." : "Contratar ainda não é pagar: a equipe entra em contato para combinar o pagamento e ativa o serviço depois de confirmado. A validade conta da ativação."}
+          note={checkout ? "Depois de aceitar os termos, você paga na página do Asaas. O serviço fica ativo depois do pagamento confirmado e da ativação pela equipe; a validade conta da ativação." : "Contratar ainda não é pagar: a equipe entra em contato para combinar o pagamento e ativa o serviço depois de confirmado. A validade conta da ativação."}
           onSubmit={pickPackage}
         />
       ) : priced.length === 0 ? (
@@ -477,7 +477,8 @@ export function ConcludeDialog({
         window.location.href = r.checkoutUrl;
         return;
       }
-      toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
+      if (r.mode === "provedor" && r.status === "aguardando_pagamento") toast.error("Contratação concluída, mas a página de pagamento não abriu. Use Pagar agora em Minha mensalidade.");
+      else toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
       await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
       onClose();
     } catch (err) {

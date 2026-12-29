@@ -82,9 +82,9 @@ describe("cancelamento e contratação", () => {
 });
 
 describe("integrações", () => {
-  it("sem configuração: webhook e checkout desligados, sem fornecedor", () => {
-    expect(paymentConfig({})).toMatchObject({ webhookReady: false, checkoutReady: false });
-    expect(paymentConfig({ MDM_PAYMENT_PROVIDER: "x", MDM_PAYMENT_WEBHOOK_SECRET: "s" })).toMatchObject({ webhookReady: true, checkoutReady: false });
+  it("sem configuração: webhook desligado, sem fornecedor", () => {
+    expect(paymentConfig({})).toMatchObject({ webhookReady: false });
+    expect(paymentConfig({ MDM_PAYMENT_PROVIDER: "x", MDM_PAYMENT_WEBHOOK_SECRET: "s" })).toMatchObject({ webhookReady: true });
     expect(mdmVendor({ MDM_VENDOR: "qualquer", MDM_VENDOR_API_KEY: "k" })).toBeNull();
   });
   it("assinatura HMAC do webhook", async () => {

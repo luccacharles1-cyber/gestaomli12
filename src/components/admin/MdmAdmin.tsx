@@ -15,6 +15,7 @@ import { priceLabel } from "@/lib/mdm-packages";
 import { formatBRL, parseBRLToCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { mdmServerStatus, mdmSyncDevices } from "@/lib/mdm.functions";
+import { MdmAsaas } from "@/components/admin/MdmAsaas";
 import { StoreContextGate, ensureStoreContext } from "@/components/admin/StoreContext";
 import {
   PAYMENT_LABEL,
@@ -77,7 +78,7 @@ export function MdmAdmin() {
         </p>
         {!server?.checkout && (
           <p className="mt-1 text-muted-foreground">
-            Sem pagamento integrado, cada contratação chega como solicitação para atendimento
+            Para receber os pacotes pelo Asaas, conecte em Configuração. Sem pagamento integrado, cada contratação chega como solicitação para atendimento
             manual: confirme o pagamento aqui com a referência e só depois ative.
           </p>
         )}
@@ -95,7 +96,10 @@ export function MdmAdmin() {
         ))}
       </div>
       {tab === "config" ? (
-        <Settings />
+        <div className="space-y-4">
+          <MdmAsaas />
+          <Settings />
+        </div>
       ) : tab === "planos" ? (
         <Plans />
       ) : (

@@ -484,6 +484,13 @@
       "when": 1799700000000,
       "tag": "0070_mdm_bloqueio",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1800100000000,
+      "tag": "0074_mdm_pagamento_asaas",
+      "breakpoints": true
     }
   ]
 }
