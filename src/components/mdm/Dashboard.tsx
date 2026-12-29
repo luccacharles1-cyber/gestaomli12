@@ -140,7 +140,7 @@ export function MdmDashboard({ data, sub, section: wanted, onSection, server, re
         </div>
       ) : sub && section === "mensalidade" ? (
         <div className="space-y-4">
-          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canManage={perms.manageTeam} returned={returned} canConclude={canConclude} onConclude={() => setConclude(true)} />
+          <Mensalidade sub={sub} payments={payments} checkout={!!server?.checkout} canManage={perms.manageTeam} returned={returned} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} />
           <PlanPanel sub={sub} data={data} canManage={perms.manageTeam} />
         </div>
       ) : section === "integracoes" ? (
@@ -193,7 +193,7 @@ export function MdmDashboard({ data, sub, section: wanted, onSection, server, re
           <PhonesTab storeId={storeId} reg={reg.data} next={next} canEdit={canEdit} extra={restrictions} onNew={() => setRegister(true)} onOpen={setPhone} onOpenClient={setClient} search={q} filters={false} />
           {sub ? (
             <div className="grid gap-4 lg:grid-cols-2">
-              <SubscriptionCard sub={sub} payments={payments} canConclude={canConclude} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />
+              <SubscriptionCard sub={sub} payments={payments} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />
               <CapacityCard sub={sub} use={use} canManage={perms.manageTeam} />
             </div>
           ) : (
@@ -232,6 +232,11 @@ function StateBadge({ sub }: { sub: MdmSubscription }) {
 /** Pacote que se paga na página do Asaas (contratado com o pagamento online ligado). */
 const payOnline = (s: MdmSubscription) => s.status === "aguardando_pagamento" && s.payment_mode === "provedor" && !!s.term_months;
 
+/** Só abre a conclusão com os termos publicados: sem eles não há o que aceitar nem como pagar. */
+export function ConcludeButton({ termsOk, onClick }: { termsOk: boolean; onClick: () => void }) {
+  return <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!termsOk} onClick={onClick} title={termsOk ? undefined : "Os termos do serviço ainda não foram publicados"}>Concluir contratação</Button>;
+}
+
 function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub: MdmSubscription; canConclude: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void }) {
   const expiry = expiryNotice(sub, todayISO());
   if (sub.payment_status === "estornado" || (sub.status === "ativa" && expiry))
@@ -246,7 +251,7 @@ function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub:
     iniciada: {
       title: "Contratação pendente",
       action: canConclude ? (
-        <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!termsOk} onClick={onConclude} title={termsOk ? undefined : "Os termos do serviço ainda não foram publicados"}>Concluir contratação</Button>
+        <ConcludeButton termsOk={termsOk} onClick={onConclude} />
       ) : undefined,
     },
     solicitada: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button> },
@@ -319,8 +324,8 @@ function MoneyCards({ fin, loading, error, period }: { fin: MdmFinance | undefin
   );
 }
 
-function SubscriptionCard({ sub, payments, canConclude, onConclude, onBills }: {
-  sub: MdmSubscription; payments: MdmPayment[]; canConclude: boolean; onConclude: () => void; onBills: () => void;
+function SubscriptionCard({ sub, payments, canConclude, termsOk, onConclude, onBills }: {
+  sub: MdmSubscription; payments: MdmPayment[]; canConclude: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void;
 }) {
   const bill = billingSummary(payments, todayISO());
   const next = bill.nextDue ?? sub.next_charge_date;
@@ -328,7 +333,7 @@ function SubscriptionCard({ sub, payments, canConclude, onConclude, onBills }: {
   return (
     <Panel title="Assinatura MDM" action={
       sub.status === "iniciada"
-        ? canConclude ? <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={onConclude}>Concluir contratação</Button> : undefined
+        ? canConclude ? <ConcludeButton termsOk={termsOk} onClick={onConclude} /> : undefined
         : <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button>
     }>
       <dl className="grid grid-cols-2 gap-4 p-4 text-sm">
@@ -362,7 +367,7 @@ function CapacityCard({ sub, use, canManage }: { sub: MdmSubscription; use: Retu
 const PAY_STATUS: Record<MdmPayment["status"], string> = { pendente: "Em aberto", pago: "Pago", falhou: "Não aprovado", estornado: "Estornado", cancelado: "Cancelada" };
 
 /** Faturas do MDM (o que a loja paga pelo serviço). Só dados lançados pelo provedor ou pela equipe. */
-function Mensalidade({ sub, payments, checkout, canManage, returned, canConclude, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canManage: boolean; returned: boolean; canConclude: boolean; onConclude: () => void }) {
+function Mensalidade({ sub, payments, checkout, canManage, returned, canConclude, termsOk, onConclude }: { sub: MdmSubscription; payments: MdmPayment[]; checkout: boolean; canManage: boolean; returned: boolean; canConclude: boolean; termsOk: boolean; onConclude: () => void }) {
   const today = todayISO();
   const bill = billingSummary(payments, today);
   const next = bill.nextDue ?? sub.next_charge_date;
@@ -381,7 +386,7 @@ function Mensalidade({ sub, payments, checkout, canManage, returned, canConclude
       {sub.status === "iniciada" && (
         <div className="flex flex-col gap-2 rounded-lg border border-gold/40 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <span>A contratação ainda não foi concluída. Nenhuma fatura é emitida antes disso.</span>
-          {canConclude && <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" onClick={onConclude}>Concluir contratação</Button>}
+          {canConclude && <ConcludeButton termsOk={termsOk} onClick={onConclude} />}
         </div>
       )}
       {payOnline(sub) && <PayBox sub={sub} canManage={canManage} returned={returned} />}

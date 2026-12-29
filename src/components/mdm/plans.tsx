@@ -457,6 +457,10 @@ export function ConcludeDialog({
       toast.error("Este plano não está mais disponível. Escolha outro em Ver planos.");
       return;
     }
+    if (!termsReady(settings)) {
+      toast.error("Os termos do serviço ainda não foram publicados. A contratação abre assim que forem.");
+      return;
+    }
     if (!accepted) {
       toast.error("Leia e aceite os termos do serviço.");
       return;
