@@ -56,14 +56,14 @@ export function parsePayments(text: string): TextPayment[] {
   const chunks = t.includes(";") ? t.split(";") : / \+ /.test(t) ? t.split(" + ") : t.includes("R$") ? [t] : t.split(/, | e /);
   return chunks.map((c) => c.trim()).filter(Boolean).map((c) => {
     const amount = c.match(/R\$\s*([\d.]+,\d{2})/);
-    const times = c.match(/\((\d{1,2})x\)/i);
-    const rest = c.replace(/R\$\s*[\d.]+,\d{2}/, "").replace(/\(\d{1,2}x\)/i, "").replace(/\s+/g, " ").trim();
+    const times = c.match(/\(?\b(\d{1,2})x\b\)?/i);
+    const rest = c.replace(/R\$\s*[\d.]+,\d{2}/, "").replace(/\(?\b\d{1,2}x\b\)?/i, "").replace(/\s+/g, " ").trim();
     const known = TEXT_METHODS.find((m) => plain(rest) === m || plain(rest).startsWith(`${m} `));
     return { method: known ?? (rest || "OUTRO"), amountCents: amount ? parseBRLToCents(amount[1]!) : null, installments: times?.[1] ?? "", details: known ? rest.slice(known.length).trim() : "" };
   });
 }
 export function paymentsText(list: TextPayment[]): string {
   return list
-    .map((p) => [p.method, p.details.replace(/[;+]|R\$|\(\d{1,2}x\)/gi, " ").replace(/\s+/g, " ").trim(), p.amountCents == null ? "" : formatCents(p.amountCents).replace(/\s/g, " "), Number(p.installments) > 1 ? `(${p.installments}x)` : ""].filter(Boolean).join(" "))
+    .map((p) => [p.method, p.details.replace(/[;+]|R\$|\(?\b\d{1,2}x\b\)?/gi, " ").replace(/\s+/g, " ").trim(), p.amountCents == null ? "" : formatCents(p.amountCents).replace(/\s/g, " "), Number(p.installments) > 1 ? `(${p.installments}x)` : ""].filter(Boolean).join(" "))
     .join("; ");
 }

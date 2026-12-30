@@ -34,6 +34,7 @@ describe("pagamentos em texto das vendas importadas", () => {
     expect(short("PIX R$ 1.500,00 + Aparelho R$ 3.300,00 (venda com upgrade)")).toEqual([["PIX", 150000, "", ""], ["APARELHO", 330000, "", ""]]);
     expect(short("Cartão de crédito R$ 1.950,00 (10x); Pix R$ 35,00; APARELHO IPHONE 11 R$ 150,00")).toEqual([["CARTAO DE CREDITO", 195000, "10", ""], ["PIX", 3500, "", ""], ["APARELHO", 15000, "", "IPHONE 11"]]);
   });
+  it("parcela sem parênteses", () => expect(short("Cartão de crédito 12x R$ 10.600,00")).toEqual([["CARTAO DE CREDITO", 1060000, "12", ""]]));
   it("grava e lê de volta sem perder nada", () => {
     const list = [{ method: "PIX", amountCents: 100000, installments: "", details: "conta de João e Maria" }, { method: "CARTAO DE CREDITO", amountCents: 830000, installments: "12", details: "" }];
     expect(parsePayments(paymentsText(list))).toEqual(list);

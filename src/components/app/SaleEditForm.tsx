@@ -67,9 +67,7 @@ export function SaleEditForm({ id, gestao, loaded, options }: SaleEditProps) {
 
   const [initialPays] = useState<Pay[]>(() => {
     if (gestao) return loaded.payments.map((p) => ({ key: p.id, id: p.id, method: p.method, amountCents: p.amountCents, installments: p.installments ? String(p.installments) : "", details: "" }));
-    const list = parsePayments(loaded.paymentText);
-    // Uma forma só, sem valor: é o total da venda.
-    return list.map((p, n) => ({ ...p, key: `t${n}`, amountCents: list.length === 1 && p.amountCents == null ? loaded.netReceivedCents : p.amountCents }));
+    return parsePayments(loaded.paymentText).map((p, n) => ({ ...p, key: `t${n}` }));
   });
   const [pays, setPays] = useState(initialPays);
   const [payDraft, setPayDraft] = useState(EMPTY_PAYMENT);
