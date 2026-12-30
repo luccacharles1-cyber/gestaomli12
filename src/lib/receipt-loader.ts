@@ -14,7 +14,13 @@ export function useReceiptDoc(source: ReceiptSource, storeId: string) {
   return useQuery({
     queryKey: ["receipt-draft", storeId, key, clientId, imeis],
     gcTime: 0,
-    queryFn: async (): Promise<ReceiptDoc> => {
+    queryFn: () => loadReceiptDoc(source, storeId),
+  });
+}
+
+export async function loadReceiptDoc(source: ReceiptSource, storeId: string): Promise<ReceiptDoc> {
+  const imeis = sourceImeis(source);
+  const clientId = "sale" in source ? source.sale.client_id : null;
       const c = clientId
         ? await supabase
             .from("clients")
@@ -38,6 +44,4 @@ export function useReceiptDoc(source: ReceiptSource, storeId: string) {
       return "sale" in source
         ? fromHistorical(source.sale, c?.data ?? null, devices)
         : fromSale(source.receipt, devices);
-    },
-  });
 }

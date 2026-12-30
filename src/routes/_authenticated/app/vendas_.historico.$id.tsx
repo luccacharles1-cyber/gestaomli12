@@ -9,6 +9,7 @@ import { useStore } from "@/lib/store-context";
 import { centsToDecimal, centsToInput, formatBRL, parseBRLToCents, toCents } from "@/lib/money";
 import { Input } from "@/components/ui/input";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { SaleActionsMenu, SaleInvoiceMenu } from "@/components/app/SaleActions";
 import { CustomerReceipt } from "@/components/app/CustomerReceipt";
 import { StoreReceipt } from "@/components/app/CustomReceipt";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -24,6 +25,11 @@ export const Route = createFileRoute("/_authenticated/app/vendas_/historico/$id"
 function HistoricalSalePage() {
   const { id } = Route.useParams();
   const { store } = useStore();
+  const navigate = useNavigate();
+  const events = useQuery({
+    queryKey: ["historical-sale-events", id],
+    queryFn: async () => (await supabase.from("historical_sale_events").select("id, event, detail, created_at").eq("store_id", store.id).eq("historical_sale_id", id).order("created_at")).data ?? [],
+  });
   const { data, isLoading, error } = useQuery({
     queryKey: ["historical-sales", store.id, id],
     queryFn: async () => {
@@ -44,7 +50,7 @@ function HistoricalSalePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       {back}
-      <PageHeader title={data.clients?.name ?? data.client_name} subtitle={`Venda de ${formatDate(data.sold_on)} · importada do Mercado Phone`} actions={<Badge variant="outline">Mercado Phone · histórico</Badge>} />
+      <PageHeader title={data.clients?.name ?? data.client_name} subtitle={`Venda de ${formatDate(data.sold_on)} · importada do Mercado Phone`} actions={<div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Mercado Phone · histórico</Badge><SaleActionsMenu onCancelled={() => void navigate({ to: "/app/vendas" })} row={{ kind: "mercado_phone", id, code: data.source_sale_id ?? "—", client: data.clients?.name ?? data.client_name, balanceCents: 0, status: "concluida" }} /><SaleInvoiceMenu row={{ kind: "mercado_phone", id, code: data.source_sale_id ?? "—", client: data.client_name, balanceCents: 0, status: "concluida" }} /></div>} />
       <section className="grid gap-3 rounded-xl border bg-card p-4 text-sm sm:grid-cols-2">
         <Info label="Vendedor" value={data.seller_name ?? "Não informado"} />
         <Info label="Canal" value={data.channel ?? "Não informado"} />
@@ -78,7 +84,8 @@ function HistoricalSalePage() {
       <ProfitCard saleId={data.id} total={data.total} />
       <DeleteSale saleId={data.id} label={`${data.source_sale_id ? `venda ${data.source_sale_id}` : "esta venda"} de ${formatDate(data.sold_on)} (${formatBRL(data.total)})`} />
       {data.review_note && <p className="text-xs text-muted-foreground">{data.review_note}</p>}
-      <p className="text-xs text-muted-foreground">Venda de histórico: não gerou movimentação de estoque, caixa, contas a receber ou comissão, e não tem cancelamento no Gestão MLI.</p>
+      <p className="text-xs text-muted-foreground">Venda de histórico: não gerou caixa, contas a receber ou comissão.</p>
+      {!!events.data?.length && <section className="rounded-xl border bg-card p-4 text-sm"><h2 className="mb-2 font-semibold">Histórico de alterações</h2><ul className="space-y-1">{events.data.map((e) => { const reason = (e.detail as { reason?: string } | null)?.reason; return <li key={e.id} className="flex justify-between gap-2"><span>{e.event === "troca" ? "Troca/devolução" : "Venda editada"}{reason ? ` · ${reason}` : ""}</span><span className="shrink-0 text-muted-foreground">{formatDateTime(e.created_at)}</span></li>; })}</ul></section>}
     </div>
   );
 }

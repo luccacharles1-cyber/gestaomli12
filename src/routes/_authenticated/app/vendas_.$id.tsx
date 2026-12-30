@@ -1,5 +1,6 @@
 import { SaleDocuments } from "@/components/app/SaleDocuments";
 import { MercadoPhoneSaleStatus } from "@/components/app/MercadoPhoneSaleStatus";
+import { SaleActionsMenu } from "@/components/app/SaleActions";
 import { FiscalSection } from "@/components/app/FiscalSection";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -124,6 +125,7 @@ function VendaPage() {
           {s.status === "concluida" && perms.cancelSales && (
             <Button variant="destructive" onClick={() => setCancelOpen(true)}><Ban className="mr-1 h-4 w-4" />Cancelar venda</Button>
           )}
+          <SaleActionsMenu row={{ kind: "gestao", id, code: String(s.receipt_number ?? "—"), client: s.clients?.name ?? "Cliente não identificado", balanceCents: toCents(s.balance), status: s.status }} />
         </div>
       </div>
 
@@ -267,7 +269,7 @@ function VendaPage() {
           <ul className="space-y-1">
             {data.events.map((e) => (
               <li key={e.id} className="flex justify-between gap-2">
-                <span>{e.event === "concluida" ? "Venda concluída" : e.event === "cancelada" ? "Venda cancelada" : e.event}</span>
+                <span>{e.event === "concluida" ? "Venda concluída" : e.event === "cancelada" ? "Venda cancelada" : e.event === "editada" ? "Venda editada" : e.event === "troca" ? "Troca/devolução" : e.event}</span>
                 <span className="text-muted-foreground">{formatDateTime(e.created_at)}</span>
               </li>
             ))}

@@ -18,7 +18,7 @@ export const saleDocuments = createServerFn({method:"POST"}).middleware([require
   if(invoices.error)throw dbError("sale-documents", invoices.error);
   const rows=[];
   for(const sale of sales){
-    const events=await db.from("sale_events").select("detail").eq("store_id",data.storeId).eq("sale_id",sale.id).eq("event","concluida").order("created_at").limit(1);
+    const events=await db.from("sale_events").select("detail").eq("store_id",data.storeId).eq("sale_id",sale.id).in("event",["concluida","editada","troca"]).order("created_at",{ascending:false}).limit(1);
     if(events.error) throw dbError("sale-documents", events.error);
     const event=(events.data?.[0]?.detail ?? {}) as Record<string,unknown>;
     const snapshot=(sale.receipt_snapshot ?? {}) as ReceiptSnapshot;

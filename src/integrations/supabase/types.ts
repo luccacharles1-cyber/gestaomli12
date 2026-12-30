@@ -2009,8 +2009,39 @@ export type Database = {
         }
         Relationships: []
       }
+      historical_sale_events: {
+        Row: {
+          actor: string | null
+          created_at: string
+          detail: Json
+          event: string
+          historical_sale_id: string
+          id: string
+          store_id: string
+        }
+        Insert: {
+          actor?: string | null
+          created_at?: string
+          detail?: Json
+          event?: string
+          historical_sale_id?: string
+          id?: string
+          store_id?: string
+        }
+        Update: {
+          actor?: string | null
+          created_at?: string
+          detail?: Json
+          event?: string
+          historical_sale_id?: string
+          id?: string
+          store_id?: string
+        }
+        Relationships: []
+      }
       historical_sale_items: {
         Row: {
+          accessory_id: string | null
           battery_health: number | null
           condition: string | null
           description: string
@@ -2028,6 +2059,7 @@ export type Database = {
           unit_price: number
         }
         Insert: {
+          accessory_id?: string | null
           battery_health?: number | null
           condition?: string | null
           description: string
@@ -2045,6 +2077,7 @@ export type Database = {
           unit_price: number
         }
         Update: {
+          accessory_id?: string | null
           battery_health?: number | null
           condition?: string | null
           description?: string
@@ -2138,6 +2171,7 @@ export type Database = {
           client_phone_key: string | null
           created_at: string
           discount: number
+          edited_at: string | null
           fingerprint: string
           id: string
           import_id: string
@@ -2160,6 +2194,7 @@ export type Database = {
           client_phone_key?: string | null
           created_at?: string
           discount?: number
+          edited_at?: string | null
           fingerprint: string
           id?: string
           import_id: string
@@ -2182,6 +2217,7 @@ export type Database = {
           client_phone_key?: string | null
           created_at?: string
           discount?: number
+          edited_at?: string | null
           fingerprint?: string
           id?: string
           import_id?: string
@@ -2220,6 +2256,51 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      historical_sales_cancelled: {
+        Row: {
+          cancelled_at: string
+          cancelled_by: string | null
+          client_name: string
+          id: string
+          items: Json
+          lead_source: string | null
+          reason: string
+          seller_name: string | null
+          sold_on: string
+          source_sale_id: string | null
+          store_id: string
+          total: number
+        }
+        Insert: {
+          cancelled_at?: string
+          cancelled_by?: string | null
+          client_name?: string
+          id?: string
+          items?: Json
+          lead_source?: string | null
+          reason?: string
+          seller_name?: string | null
+          sold_on?: string
+          source_sale_id?: string | null
+          store_id?: string
+          total?: number
+        }
+        Update: {
+          cancelled_at?: string
+          cancelled_by?: string | null
+          client_name?: string
+          id?: string
+          items?: Json
+          lead_source?: string | null
+          reason?: string
+          seller_name?: string | null
+          sold_on?: string
+          source_sale_id?: string | null
+          store_id?: string
+          total?: number
+        }
+        Relationships: []
       }
       mercado_phone_imports: {
         Row: {
@@ -2970,6 +3051,7 @@ export type Database = {
           channel: string | null
           delivery_type: string | null
           discount: number
+          edited_at: string | null
           internal_note: string | null
           sale_type: string | null
           id: string
@@ -2997,6 +3079,7 @@ export type Database = {
           channel?: string | null
           delivery_type?: string | null
           discount?: number
+          edited_at?: string | null
           internal_note?: string | null
           sale_type?: string | null
           id?: string
@@ -3024,6 +3107,7 @@ export type Database = {
           channel?: string | null
           delivery_type?: string | null
           discount?: number
+          edited_at?: string | null
           internal_note?: string | null
           sale_type?: string | null
           id?: string
@@ -3815,6 +3899,10 @@ export type Database = {
       }
       sale_history_fingerprint: { Args: { _s: Json }; Returns: string }
       sale_history_imeis: { Args: { _s: Json }; Returns: string[] }
+      sale_edit: {
+        Args: { _data: Json; _mode?: string; _sale_id: string }
+        Returns: Json
+      }
       sale_history_import: {
         Args: { _client_token: string; _file: Json; _sales: Json; _store_id: string }
         Returns: Json
@@ -4021,8 +4109,16 @@ export type Database = {
         Args: { _id: string }
         Returns: Json
       }
+      historical_sale_cancel: {
+        Args: { _id: string; _reason: string }
+        Returns: Json
+      }
       historical_sale_delete: {
         Args: { _id: string }
+        Returns: Json
+      }
+      historical_sale_edit: {
+        Args: { _data: Json; _id: string; _mode?: string }
         Returns: Json
       }
       historical_sale_set_profits: {

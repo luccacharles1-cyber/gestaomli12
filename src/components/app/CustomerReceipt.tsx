@@ -79,6 +79,24 @@ export function CustomerReceipt({ source }: { source: ReceiptSource }) {
   );
 }
 
+/** O mesmo recibo do cliente, aberto pelo menu Ações da lista de vendas (ver, baixar, WhatsApp e e-mail). */
+export function CustomerReceiptDialog({ source, title, onClose }: { source: ReceiptSource; title: string; onClose: () => void }) {
+  const { store } = useStore();
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            Confira os dados. Nada é enviado sozinho: use os botões no fim da tela.
+          </DialogDescription>
+        </DialogHeader>
+        <Loader source={source} storeId={store.id} logoPath={store.logo_path} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * "Criar recibo" da DeLucca: o mesmo editor e o mesmo PDF do "Recibo do cliente", em branco e com a
  * data de hoje. Só gera o PDF: não registra venda nem mexe em estoque ou caixa.
