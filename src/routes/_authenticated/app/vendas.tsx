@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { PAYMENT_LABEL, SALE_STATUS_LABEL, type Sale } from "@/lib/sales";
 import { formatBRL } from "@/lib/money";
+import { showGestaoSale } from "@/lib/sales-list";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/app/PageHeader";
 import { CreateReceipt } from "@/components/app/CustomReceipt";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/app/vendas")({
 });
 
 type SaleRow = Sale & { clients: { name: string } | null; sale_payments: Array<{ method: keyof typeof PAYMENT_LABEL; amount: string | number }> };
-type HistoryRow = { id: string; sold_on: string; client_name: string; total: number; seller_name: string | null; clients: { name: string } | null };
+type HistoryRow = { id: string; sold_on: string; client_name: string; total: number; seller_name: string | null; source_sale_id: string | null; clients: { name: string } | null };
 // Data de ordenação comum: vendas do Gestão pelo horário; histórico pelo meio-dia do dia da venda.
 const sortKey = (r: { kind: "gestao"; sale: SaleRow } | { kind: "historico"; sale: HistoryRow }) =>
   r.kind === "gestao" ? new Date(r.sale.created_at).getTime() : new Date(`${r.sale.sold_on}T12:00:00-03:00`).getTime();
@@ -52,18 +53,34 @@ function Vendas() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("historical_sales")
-        .select("id, sold_on, client_name, total, seller_name, clients(name)")
+        .select("id, sold_on, client_name, total, seller_name, source_sale_id, clients(name)")
         .eq("store_id", store.id)
         .order("sold_on", { ascending: false });
       if (error) throw error;
       return (data ?? []) as HistoryRow[];
     },
   });
+  // Vendas do Mercado Phone que entraram como venda do PDV (caminho antigo): liga a venda ao número de origem.
+  const mpImports = useQuery({
+    queryKey: ["mercado-phone-imports", store.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("mercado_phone_imports")
+        .select("sale_id, remote_id")
+        .eq("store_id", store.id)
+        .not("sale_id", "is", null);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
+    const remoteBySale = new Map((mpImports.data ?? []).map((m) => [m.sale_id as string, String(m.remote_id)]));
+    const historySourceIds = new Set((history.data ?? []).flatMap((h) => (h.source_sale_id ? [h.source_sale_id] : [])));
     const gestao = origin === "mercado_phone" ? [] : (data ?? []).filter((s) => {
-      if (status !== "todas" && s.status !== status) return false;
+      // Cópia cancelada de venda do Mercado Phone já presente no histórico: só no filtro "Canceladas".
+      if (!showGestaoSale(s, status, remoteBySale, historySourceIds)) return false;
       if (term) {
         const hay = [s.clients?.name, s.receipt_number?.toString()].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(term)) return false;
@@ -75,7 +92,7 @@ function Vendas() {
       !term || [h.client_name, h.clients?.name, h.seller_name].filter(Boolean).join(" ").toLowerCase().includes(term),
     ).map((sale) => ({ kind: "historico" as const, sale }));
     return [...gestao, ...hist].sort((a, b) => sortKey(b) - sortKey(a));
-  }, [data, history.data, q, status, origin]);
+  }, [data, history.data, mpImports.data, q, status, origin]);
   const total = (data?.length ?? 0) + (history.data?.length ?? 0);
 
   return (
@@ -130,6 +147,7 @@ function Vendas() {
                 </p>
               </div>
               <Badge variant="outline">Mercado Phone</Badge>
+              <Badge variant="secondary">{SALE_STATUS_LABEL.concluida}</Badge>
               <p className="font-display font-semibold">{formatBRL(r.sale.total)}</p>
             </Link>
           ) : (
