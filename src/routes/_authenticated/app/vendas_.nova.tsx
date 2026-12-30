@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Calculator, Check, ChevronDown, CreditCard, Eraser, Loader2, Pencil, Plus, Scale, ShoppingCart, Trash2 } from "lucide-react";
+import { ArrowLeft, Calculator, Check, ChevronDown, CreditCard, Eraser, Gift, Loader2, Pencil, Plus, Scale, ShoppingCart, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { normalizeImei, validateImeiPair } from "@/lib/imei";
@@ -191,8 +191,9 @@ function NovaVenda() {
     const quantity = device ? 1 : Number(draft.quantity);
     const qtyError = product ? validateProductQuantity(quantity, product.quantity) : null;
     if (qtyError) { toast.error(qtyError); return; }
-    const priceCents = parseBRLToCents(draft.price) ?? 0;
-    if (priceCents <= 0) { toast.error("Informe o valor unitário."); return; }
+    const priceCents = parseBRLToCents(draft.price);
+    if (priceCents == null || (device && priceCents <= 0)) { toast.error(product ? "Informe o valor unitário (0,00 para brinde)." : "Informe o valor unitário."); return; }
+    if (product && !priceCents && toCents(product.sale_price) > 0 && !perms.giveDiscounts) { toast.error("Você não tem permissão para dar este produto como brinde."); return; }
     const lineDiscount = draft.discount.trim() ? parseBRLToCents(draft.discount) : 0;
     if (lineDiscount == null) { toast.error("Desconto inválido."); return; }
     if (lineDiscount > priceCents * quantity) { toast.error("O desconto não pode ser maior que o valor do item."); return; }
@@ -404,7 +405,12 @@ function NovaVenda() {
               </div>
             </Field>
             <Field label="Quantidade" id="quantidade" required className="md:col-span-2"><Input id="quantidade" type="number" min="1" step="1" value={draftDevice ? "1" : draft.quantity} disabled={draftDevice} onChange={(e) => setDraft({ ...draft, quantity: e.target.value })} /></Field>
-            <Field label="Valor unitário (R$)" id="valor-unitario" required className="md:col-span-3"><Input id="valor-unitario" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></Field>
+            <Field label="Valor unitário (R$)" id="valor-unitario" required className="md:col-span-3">
+              <div className="flex gap-2">
+                <Input id="valor-unitario" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
+                {draft.id.startsWith("p:") && <Button type="button" variant="outline" className="shrink-0" onClick={() => setDraft({ ...draft, price: "0,00", discount: "" })}><Gift className="mr-1 h-4 w-4" />Brinde</Button>}
+              </div>
+            </Field>
             <Field label={`Desconto (R$)${perms.giveDiscounts ? "" : " — sem permissão"}`} id="desconto-item" className="md:col-span-3">
               <div className="flex gap-2">
                 <Input id="desconto-item" inputMode="decimal" value={draft.discount} disabled={!perms.giveDiscounts} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
@@ -422,7 +428,7 @@ function NovaVenda() {
                   const reserved = l.kind === "device" && l.device.id === reservedDeviceId;
                   return (
                     <tr key={lineId(l)} className="border-b">
-                      <td className="py-2"><p className="font-medium">{lineName(l)}</p>{l.kind === "device" && <p className="text-xs text-muted-foreground">{deviceDetail(l.device)}</p>}<p className="text-xs text-muted-foreground sm:hidden">{l.quantity} × {formatCents(l.priceCents)}{l.discountCents > 0 && ` · desconto ${formatCents(l.discountCents)}`}</p></td>
+                      <td className="py-2"><p className="font-medium">{lineName(l)}{l.priceCents === 0 && <Badge variant="secondary" className="ml-2">Brinde</Badge>}</p>{l.kind === "device" && <p className="text-xs text-muted-foreground">{deviceDetail(l.device)}</p>}<p className="text-xs text-muted-foreground sm:hidden">{l.quantity} × {formatCents(l.priceCents)}{l.discountCents > 0 && ` · desconto ${formatCents(l.discountCents)}`}</p></td>
                       <td className="hidden px-2 text-right tabular-nums sm:table-cell">{l.quantity}</td>
                       <td className="hidden px-2 text-right tabular-nums sm:table-cell">{formatCents(l.priceCents)}</td>
                       <td className="hidden px-2 text-right tabular-nums sm:table-cell">{formatCents(l.discountCents)}</td>

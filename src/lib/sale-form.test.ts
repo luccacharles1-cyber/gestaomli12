@@ -6,6 +6,7 @@ describe("formulário de nova venda", () => {
     expect(distributeDiscount([10000, 10000, 10000], 1000).reduce((a, b) => a + b, 0)).toBe(1000);
     expect(distributeDiscount([730000, 10000], 74000)).toEqual([73000, 1000]);
     expect(distributeDiscount([100, 1], 500)).toEqual([100, 1]);
+    expect(distributeDiscount([333, 0, 334], 100)).toEqual([50, 0, 50]);
     expect(distributeDiscount([0, 0], 500)).toEqual([0, 0]);
     expect(distributeDiscount([], 500)).toEqual([]);
   });

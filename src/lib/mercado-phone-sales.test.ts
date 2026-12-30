@@ -53,6 +53,7 @@ describe("montagem da venda para o Mercado Phone", () => {
   it("desconto distribuído em centavos sem perder valor", () => {
     expect(distributeDiscount([100000, 50000], 1001)).toEqual([667, 334]);
     expect(distributeDiscount([100], 0)).toEqual([0]);
+    expect(distributeDiscount([100000, 50000, 0], 1001)).toEqual([667, 334, 0]);
   });
   it("validação antes de finalizar", () => {
     const r = checkDevices([{ ...STOCK[0]!, quantidade: 0 }], [{ deviceId: "d1", imei1: "355901946895257", imei2: null, label: "iPhone" }, { deviceId: "d2", imei1: "351111111111111", imei2: null, label: "Outro" }]);

@@ -47,12 +47,12 @@ export function checkDevices(stock: MpStockItem[], devices: { deviceId: string; 
   });
 }
 
-/** Distribui o desconto da venda entre os itens, em centavos, proporcional ao valor (o resto vai no último). */
+/** Distribui o desconto da venda entre os itens, em centavos, proporcional ao valor (o resto vai no último item com valor, nunca em brinde). */
 export function distributeDiscount(lineCents: number[], discountCents: number): number[] {
   const total = lineCents.reduce((a, b) => a + b, 0);
   if (!total || discountCents <= 0) return lineCents.map(() => 0);
   const parts = lineCents.map((c) => Math.floor((c * discountCents) / total));
-  parts[parts.length - 1]! += discountCents - parts.reduce((a, b) => a + b, 0);
+  parts[lineCents.reduce((last, c, i) => (c > 0 ? i : last), 0)]! += discountCents - parts.reduce((a, b) => a + b, 0);
   return parts;
 }
 

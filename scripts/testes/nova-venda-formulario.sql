@@ -19,11 +19,12 @@ SELECT tst.login(1); INSERT INTO v SELECT 'A', create_store('Loja A');
 SELECT tst.login(2); INSERT INTO v SELECT 'B', create_store('Loja B');
 RESET ROLE;
 INSERT INTO store_members (store_id, user_id, email, role) VALUES (tst.g('A'), tst.u(3), 'n3@teste.local', 'seller'), (tst.g('A'), tst.u(4), 'n4@teste.local', 'manager');
+INSERT INTO store_members (store_id, user_id, email, role, can_register_sales, can_give_discounts) VALUES (tst.g('A'), tst.u(5), 'n5@teste.local', 'manager', true, false);
 SET ROLE authenticated; SELECT tst.login(1);
 SELECT set_member_active((SELECT id FROM store_members WHERE user_id = tst.u(4)), false);
 RESET ROLE;
-INSERT INTO v SELECT k, gen_random_uuid() FROM unnest(ARRAY['D1','D2','P1']) k;
-INSERT INTO devices (id, store_id, category, brand, model, condition, status, sale_price) SELECT tst.g(k), tst.g('A'), 'iPhone', 'Apple', 'iPhone ' || k, 'seminovo', 'disponivel', 1000 FROM unnest(ARRAY['D1','D2']) k;
+INSERT INTO v SELECT k, gen_random_uuid() FROM unnest(ARRAY['D1','D2','D3','P1']) k;
+INSERT INTO devices (id, store_id, category, brand, model, condition, status, sale_price) SELECT tst.g(k), tst.g('A'), 'iPhone', 'Apple', 'iPhone ' || k, 'seminovo', 'disponivel', 1000 FROM unnest(ARRAY['D1','D2','D3']) k;
 INSERT INTO accessories (id, store_id, name, quantity, sale_price) VALUES (tst.g('P1'), tst.g('A'), 'Capa', 5, 100);
 CREATE FUNCTION tst.venda(_token text, _dev text, _det jsonb, _loja text DEFAULT 'A') RETURNS text LANGUAGE sql AS $$
   SELECT format('SELECT complete_sale_form(%L, NULL, %L, 100, ''[{"method":"pix","amount":"1100","installments":null}]'', NULL, ''obs'', %L, NULL, %L)', tst.g(_loja),
@@ -49,6 +50,17 @@ SELECT tst.ok('repetir o token devolve a mesma venda', complete_sale_form(tst.g(
 SELECT complete_sale_evaluated(tst.g('A'), NULL, jsonb_build_array(jsonb_build_object('device_id', tst.g('D2'), 'price', '1000.00')), 0, '[]', NULL, NULL, 'tok-2', NULL) AS id2 \gset
 SELECT tst.ok('caminho antigo intacto', (SELECT sale_type IS NULL AND internal_note IS NULL AND seller_id = tst.u(1) FROM sales WHERE id = :'id2'));
 SELECT tst.ok('reserva inexistente recusada', tst.fails(format('SELECT complete_sale_form(%L, NULL, ''[]'', 0, ''[]'', NULL, NULL, ''t9'', NULL, ''{}'', %L)', tst.g('A'), gen_random_uuid()), '%Reserva não encontrada%'));
+-- Brindes (0080)
+SELECT tst.ok('aparelho a zero recusado', tst.fails(format('SELECT complete_sale_form(%L, NULL, %L, 0, ''[]'', NULL, NULL, ''b1'', NULL, ''{}'')', tst.g('A'), jsonb_build_array(jsonb_build_object('device_id', tst.g('D3'), 'price', '0'))), '%Preço inválido%'));
+SELECT tst.ok('venda só com brinde recusada', tst.fails(format('SELECT complete_sale_form(%L, NULL, %L, 0, ''[]'', NULL, NULL, ''b2'', NULL, ''{}'')', tst.g('A'), jsonb_build_array(jsonb_build_object('accessory_id', tst.g('P1'), 'quantity', 1, 'price', '0'))), '%ao menos um item com valor%'));
+SELECT tst.ok('preço negativo recusado', tst.fails(format('SELECT complete_sale_form(%L, NULL, %L, 0, ''[]'', NULL, NULL, ''b3'', NULL, ''{}'')', tst.g('A'), jsonb_build_array(jsonb_build_object('accessory_id', tst.g('P1'), 'quantity', 1, 'price', '-1'))), '%Preço inválido%'));
+SELECT tst.login(5);
+SELECT tst.ok('sem permissão de desconto não dá brinde de produto com preço', tst.fails(format('SELECT complete_sale_form(%L, NULL, %L, 0, ''[]'', NULL, NULL, ''b4'', NULL, ''{}'')', tst.g('A'), jsonb_build_array(jsonb_build_object('device_id', tst.g('D3'), 'price', '1000'), jsonb_build_object('accessory_id', tst.g('P1'), 'quantity', 1, 'price', '0'))), '%Sem permissão para reduzir%'));
+SELECT tst.login(1);
+SELECT complete_sale_form(tst.g('A'), NULL, jsonb_build_array(jsonb_build_object('device_id', tst.g('D3'), 'price', '1000'), jsonb_build_object('accessory_id', tst.g('P1'), 'quantity', 2, 'price', '0')), 0, '[{"method":"pix","amount":"1000"}]', NULL, NULL, 'b5', NULL, '{}') AS idb \gset
+SELECT tst.ok('brinde não muda o total, baixa o estoque e sai no recibo', (SELECT total = 1000 AND balance = 0 AND receipt_snapshot::text LIKE '%Capa%' FROM sales WHERE id = :'idb') AND (SELECT quantity = 1 FROM accessories WHERE id = tst.g('P1')));
+SELECT cancel_sale(:'idb', 'teste');
+SELECT tst.ok('cancelar devolve o brinde ao estoque', (SELECT quantity = 3 FROM accessories WHERE id = tst.g('P1')));
 -- Reserva
 RESET ROLE; UPDATE devices SET status = 'disponivel' WHERE id = tst.g('D2'); DELETE FROM sale_items WHERE device_id = tst.g('D2');
 INSERT INTO v SELECT 'R', gen_random_uuid(); UPDATE devices SET status = 'reservado' WHERE id = tst.g('D2');

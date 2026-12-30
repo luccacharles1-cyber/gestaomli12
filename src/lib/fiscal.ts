@@ -564,6 +564,13 @@ export function buildNfce({ input, settings, rules, accessoryRules, options }: B
     const over = (p.accessory_id && accessoryRules[p.accessory_id]) || null;
     const qty = Math.max(1, Math.round(p.quantity));
     const unit = toCents(p.unit_price);
+    if (unit === 0)
+      pend.push({
+        code: `brinde:${p.id}`,
+        area: "operacao",
+        blocking: true,
+        message: `"${p.name}" saiu como brinde (R$ 0,00): o contador precisa definir como o brinde entra na nota antes da emissão.`,
+      });
     if (unit * qty !== toCents(p.subtotal))
       venda(`subtotal:${p.id}`, `O subtotal de "${p.name}" não fecha com quantidade × preço.`);
     items.push(
