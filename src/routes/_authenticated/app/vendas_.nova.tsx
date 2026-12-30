@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Calculator, Check, ChevronDown, CreditCard, Eraser, Gift, Loader2, Pencil, Plus, Scale, ShoppingCart, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +12,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { validateProductQuantity } from "@/lib/sales";
 import { DELIVERY_OPTIONS, channelOptions, distributeDiscount, internalNote, percentOf, saleTypeOptions } from "@/lib/sale-form";
 import { formatDateTime } from "@/lib/format";
+import { Field, Section, Total, hasInstallments } from "@/components/app/SaleFormParts";
 import { SearchSelect } from "@/components/app/SearchSelect";
 import { STATUS_LABEL, STORAGE_OPTIONS, type Device } from "@/lib/devices";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useServerFn } from "@tanstack/react-start";
 import { mercadoPhoneCheckDevices, mercadoPhoneStatus, mercadoPhoneSyncSale } from "@/lib/mercado-phone.functions";
@@ -568,25 +568,6 @@ function NovaVenda() {
           <p className="text-lg font-semibold">Troco: {formatCents(Math.max(0, (parseBRLToCents(cashGiven) ?? 0) - Math.max(0, totals.balanceCents)))}</p>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-const hasInstallments = (method: string) => method === "cartao_credito" || method === "crediario";
-
-function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
-  return <section {...(id ? { id } : {})} className="rounded-xl border bg-card"><h2 className="border-b px-5 py-3 font-semibold">{title}</h2><div className="p-5">{children}</div></section>;
-}
-
-function Field({ label, id, required, className, children }: { label: string; id: string; required?: boolean; className?: string; children: ReactNode }) {
-  return <div className={cn("min-w-0 space-y-1.5", className)}><Label htmlFor={id}>{required && <span className="mr-0.5 text-destructive" aria-hidden>*</span>}{label}</Label>{children}</div>;
-}
-
-function Total({ icon, label, cents, alert }: { icon: ReactNode; label: string; cents: number; alert?: boolean }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-2 sm:p-3">
-      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md bg-success/15 text-success sm:flex">{icon}</span>
-      <div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className={cn("truncate text-sm font-semibold tabular-nums sm:text-lg", alert && "text-destructive")}>{formatCents(cents)}</dd></div>
     </div>
   );
 }

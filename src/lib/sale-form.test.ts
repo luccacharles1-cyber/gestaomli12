@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributeDiscount, internalNote, percentOf, saleTypeOptions, usedOptions } from "./sale-form";
+import { distributeDiscount, internalNote, percentOf, saleTypeOptions, usedOptions, parsePayments, paymentsText } from "./sale-form";
 
 describe("formulário de nova venda", () => {
   it("reparte o desconto sem perder centavos e sem passar do valor da linha", () => {
@@ -23,5 +23,20 @@ describe("formulário de nova venda", () => {
   it("junta os detalhes dos pagamentos na observação interna", () => {
     expect(internalNote(" ligar amanhã ", [{ label: "Pix", details: "conta Inter" }, { label: "Dinheiro", details: " " }])).toBe("ligar amanhã\nPagamento Pix: conta Inter");
     expect(internalNote("", [])).toBe("");
+  });
+});
+
+describe("pagamentos em texto das vendas importadas", () => {
+  const short = (t: string) => parsePayments(t).map((p) => [p.method, p.amountCents, p.installments, p.details]);
+  it("lê os formatos que já existem no histórico", () => {
+    expect(parsePayments("")).toEqual([]);
+    expect(short("PIX, CARTAO DE CREDITO e APARELHO")).toEqual([["PIX", null, "", ""], ["CARTAO DE CREDITO", null, "", ""], ["APARELHO", null, "", ""]]);
+    expect(short("PIX R$ 1.500,00 + Aparelho R$ 3.300,00 (venda com upgrade)")).toEqual([["PIX", 150000, "", ""], ["APARELHO", 330000, "", ""]]);
+    expect(short("Cartão de crédito R$ 1.950,00 (10x); Pix R$ 35,00; APARELHO IPHONE 11 R$ 150,00")).toEqual([["CARTAO DE CREDITO", 195000, "10", ""], ["PIX", 3500, "", ""], ["APARELHO", 15000, "", "IPHONE 11"]]);
+  });
+  it("grava e lê de volta sem perder nada", () => {
+    const list = [{ method: "PIX", amountCents: 100000, installments: "", details: "conta de João e Maria" }, { method: "CARTAO DE CREDITO", amountCents: 830000, installments: "12", details: "" }];
+    expect(parsePayments(paymentsText(list))).toEqual(list);
+    expect(parsePayments(paymentsText(list.slice(0, 1)))).toEqual(list.slice(0, 1));
   });
 });
