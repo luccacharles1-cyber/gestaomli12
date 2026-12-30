@@ -272,6 +272,8 @@ function VendaPage() {
               </li>
             ))}
           </ul>
+          {(s.sale_type || s.channel || s.delivery_type) && <p className="mt-3 border-t pt-2 text-muted-foreground">{[s.sale_type && `Tipo: ${s.sale_type}`, s.channel && `Canal: ${s.channel}`, s.delivery_type && `Entrega: ${s.delivery_type}`].filter(Boolean).join(" · ")}</p>}
+          {s.internal_note && <p className="mt-3 whitespace-pre-line border-t pt-2 text-muted-foreground">Observação interna: {s.internal_note}</p>}
           {s.notes && <p className="mt-3 border-t pt-2 text-muted-foreground">Obs.: {s.notes}</p>}
           {data.evaluations.map(e => <div key={e.id} className="mt-3 border-t pt-3"><p className="font-semibold">Avaliação do usado{e.archived ? " · Arquivada" : ""}</p><p>{e.model} {e.storage} · Valor acordado: {formatBRL(e.offered_value)}</p><p>Referência: {e.reference_value == null ? "Sem referência" : formatBRL(e.reference_value)} · Sugerido: {e.suggested_value == null ? "—" : formatBRL(e.suggested_value)}</p><p>{(e.adjustments as Array<{kind:string;label:string;amount:number}>).map(a=>`${a.kind}: ${a.label} (${formatBRL(a.amount)})`).join(" · ") || "Sem ajustes"}</p>{e.notes && <p>{e.notes}</p>}</div>)}
         </section>

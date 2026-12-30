@@ -2967,7 +2967,11 @@ export type Database = {
           client_token: string | null
           created_at: string
           created_by: string | null
+          channel: string | null
+          delivery_type: string | null
           discount: number
+          internal_note: string | null
+          sale_type: string | null
           id: string
           items_total: number
           notes: string | null
@@ -2990,7 +2994,11 @@ export type Database = {
           client_token?: string | null
           created_at?: string
           created_by?: string | null
+          channel?: string | null
+          delivery_type?: string | null
           discount?: number
+          internal_note?: string | null
+          sale_type?: string | null
           id?: string
           items_total: number
           notes?: string | null
@@ -3013,7 +3021,11 @@ export type Database = {
           client_token?: string | null
           created_at?: string
           created_by?: string | null
+          channel?: string | null
+          delivery_type?: string | null
           discount?: number
+          internal_note?: string | null
+          sale_type?: string | null
           id?: string
           items_total?: number
           notes?: string | null
@@ -3744,6 +3756,22 @@ export type Database = {
           _items: Json
           _notes: string
           _payments: Json
+          _store_id: string
+          _trade_in: Json
+        }
+        Returns: string
+      }
+      complete_sale_form: {
+        Args: {
+          _client_id: string
+          _client_token: string
+          _details: Json
+          _discount: number
+          _evaluation_id: string
+          _items: Json
+          _notes: string
+          _payments: Json
+          _reservation_id?: string
           _store_id: string
           _trade_in: Json
         }
