@@ -15,11 +15,11 @@ type Remote = {
   vendedorNome?: string | null; clienteNome?: string | null;
   cliente?: { nome?: string | null; telefone?: string | null; celular?: string | null } | null;
   itens?: { produtoId?: number | null; produtoNome?: string | null; quantidade?: number | null; valorUnitario?: number | null; desconto?: number | null }[] | null;
-  pagamentos?: { formaPagamentoDescricao?: string | null; valor?: number | null }[] | null;
+  pagamentos?: { formaPagamentoDescricao?: string | null; valor?: number | null; parcela?: number | null; produtoId?: number | null }[] | null;
 };
 type Inv = { id: number; nome: string | null; descricao: string | null; aparelhoDescricao: string | null; tipoProdutoDescricao: string | null; imei: string | null; imei2: string | null; serialNumber: string | null; valorCusto: unknown };
 
-const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
 const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
 const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
 const reais = (c: number) => (c / 100).toFixed(2);
@@ -51,6 +51,27 @@ async function mpAll(key: string, unit: string | undefined, path: string, query:
   return out;
 }
 
+/**
+ * "PIX R$ 1.000,00; CARTAO DE CREDITO R$ 2.000,00 (10x); APARELHO IPHONE 13 R$ 800,00": o formato lido por `parsePayments`
+ * (src/lib/sale-form.ts). O histórico guarda até 200 caracteres: se passar, saem os nomes dos aparelhos e, por fim, os valores.
+ */
+function paymentsText(list: Remote["pagamentos"], inv: Map<number, Inv>): string | null {
+  const valid = (list ?? []).filter((p) => cents(p.valor) > 0 && (p.formaPagamentoDescricao ?? "").trim());
+  if (!valid.length) return null;
+  const brl = (c: number) => `R$ ${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, ".")},${String(c % 100).padStart(2, "0")}`;
+  const line = (p: (typeof valid)[number], device: boolean) => {
+    const d = device && p.produtoId ? inv.get(p.produtoId) : undefined;
+    const name = (d?.aparelhoDescricao || d?.nome || "").replace(/[;+()]|R\$/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+    return [p.formaPagamentoDescricao!.trim(), name, brl(cents(p.valor)), Number(p.parcela) > 1 ? `(${Math.round(Number(p.parcela))}x)` : ""].filter(Boolean).join(" ");
+  };
+  for (const device of [true, false]) {
+    const text = valid.map((p) => line(p, device)).join("; ");
+    if (text.length <= 200) return text;
+  }
+  const forms = [...new Set(valid.map((p) => p.formaPagamentoDescricao!.trim()))];
+  return forms.length === 1 ? forms[0]! : `${forms.slice(0, -1).join(", ")} e ${forms.at(-1)}`;
+}
+
 /** Venda do Mercado Phone → formato de sale_history_import (o mesmo que a rotina manual grava). */
 export function toHistorySale(s: Remote, inv: Map<number, Inv>) {
   const items = [] as Record<string, unknown>[];
@@ -74,15 +95,13 @@ export function toHistorySale(s: Remote, inv: Map<number, Inv>) {
     });
   }
   const discount = Math.max(0, itemsCents - cents(s.totalVenda));
-  const forms = [...new Set((s.pagamentos ?? []).filter((p) => cents(p.valor) > 0).map((p) => (p.formaPagamentoDescricao ?? "").trim()).filter(Boolean))];
-  const payment = forms.length <= 1 ? forms[0] ?? null : `${forms.slice(0, -1).join(", ")} e ${forms.at(-1)}`;
   return {
     source_sale_id: String(s.id),
     sold_on: (s.dataVenda ?? "").slice(0, 10),
     client_name: (s.cliente?.nome || s.clienteNome || "").trim() || "Consumidor final",
     client_phone: s.cliente?.telefone || s.cliente?.celular || null,
     seller_name: s.vendedorNome?.trim() || null,
-    channel: null, lead_source: null, payment_method: payment,
+    channel: null, lead_source: null, payment_method: paymentsText(s.pagamentos, inv),
     discount: reais(discount), review_note: null, items,
   };
 }
@@ -103,7 +122,8 @@ Deno.serve(async (req) => {
 
   const st = await admin.from("mercado_phone_import_state").select("import_from").eq("store_id", storeId).maybeSingle();
   if (!st.data) return Response.json({ ran: false, reason: "no_state" });
-  const claim = await admin.rpc("mercado_phone_import_claim", { _store_id: storeId, _min_interval: "2 minutes" });
+  // Liberação própria (0077, sync_run_at): o caminho antigo pela Netlify segue desligado.
+  const claim = await admin.rpc("mercado_phone_sync_claim", { _store_id: storeId, _min_interval: "2 minutes" });
   if (claim.error) { console.error("mercado-phone-sync claim", claim.error.message); return Response.json({ ran: false, reason: "error" }, { status: 500 }); }
   if (!claim.data) return Response.json({ ran: false, reason: "recent" });
 
