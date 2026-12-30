@@ -20,8 +20,7 @@ BEGIN
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.sales_form_details() FROM PUBLIC, anon, authenticated;
-DROP TRIGGER IF EXISTS sales_form_details ON public.sales;
-CREATE TRIGGER sales_form_details BEFORE INSERT ON public.sales FOR EACH ROW EXECUTE FUNCTION public.sales_form_details();
+CREATE OR REPLACE TRIGGER sales_form_details BEFORE INSERT ON public.sales FOR EACH ROW EXECUTE FUNCTION public.sales_form_details();
 
 CREATE OR REPLACE FUNCTION public.complete_sale_form(
   _store_id uuid, _client_id uuid, _items jsonb, _discount numeric, _payments jsonb, _trade_in jsonb, _notes text,

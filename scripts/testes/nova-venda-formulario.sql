@@ -1,4 +1,4 @@
--- Testes do formulário de nova venda (0077) contra um Postgres LOCAL com as migrações aplicadas. Tudo é desfeito no fim (ROLLBACK).
+-- Testes do formulário de nova venda (0079) contra um Postgres LOCAL com as migrações aplicadas. Tudo é desfeito no fim (ROLLBACK).
 -- Uso: psql -v ON_ERROR_STOP=1 -d <banco_local> -f scripts/testes/nova-venda-formulario.sql   (nunca em produção)
 BEGIN;
 CREATE SCHEMA tst;
