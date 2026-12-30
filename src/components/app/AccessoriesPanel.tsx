@@ -7,6 +7,7 @@ import { formatBRL, parseBRLToCents } from "@/lib/money";
 import { ProductActions } from "./ProductActions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { groupByArea, STOCK_AREAS } from "@/lib/stock-area";
 
 export function AccessoriesPanel() {
   const { store, perms } = useStore();
@@ -15,6 +16,8 @@ export function AccessoriesPanel() {
   const [qty, setQty] = useState("1");
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
+  const [area, setArea] = useState("");
+  const [areaFilter, setAreaFilter] = useState("todas");
   const [busy, setBusy] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
@@ -46,7 +49,7 @@ export function AccessoriesPanel() {
     setBusy(true);
     const { data: acc, error } = await supabase
       .from("accessories")
-      .insert({ store_id: store.id, name: name.trim(), quantity: q, sale_price: p != null ? p / 100 : null })
+      .insert({ store_id: store.id, name: name.trim(), category: area || null, quantity: q, sale_price: p != null ? p / 100 : null })
       .select("id").single();
     if (!error && perms.viewCosts && cost) {
       const c = parseBRLToCents(cost);
@@ -54,16 +57,26 @@ export function AccessoriesPanel() {
     }
     setBusy(false);
     if (error) { toast.error(error.message); return; }
-    setName(""); setQty("1"); setPrice(""); setCost("");
+    setName(""); setQty("1"); setPrice(""); setCost(""); setArea("");
     qc.invalidateQueries({ queryKey: ["accessories", store.id] });
     qc.invalidateQueries({ queryKey: ["accessories-count", store.id] });
   }
 
+  const visible = (data ?? []).filter((a) => (showArchived ? a.archived : !a.archived));
+  const groups = groupByArea(visible);
+  // Se a área escolhida ficou vazia (ex.: trocou para "Excluídos"), mostra todas.
+  const selected = groups.some((g) => g.area === areaFilter) ? areaFilter : "todas";
+  const shown = selected === "todas" ? groups : groups.filter((g) => g.area === selected);
+
   return (
     <div className="space-y-4">
       {perms.manageInventory && (
-        <form onSubmit={add} className="grid gap-2 rounded-xl border bg-card p-4 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+        <form onSubmit={add} className="grid gap-2 rounded-xl border bg-card p-4 md:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]">
           <Input required placeholder="Nome (ex.: Capa MagSafe 13)" value={name} onChange={(e) => setName(e.target.value)} />
+          <select aria-label="Área" value={area} onChange={(e) => setArea(e.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
+            <option value="">Área</option>
+            {STOCK_AREAS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <Input inputMode="numeric" placeholder="Qtd." value={qty} onChange={(e) => setQty(e.target.value)} />
           <Input inputMode="decimal" placeholder="Preço R$" value={price} onChange={(e) => setPrice(e.target.value)} />
           {perms.viewCosts ? <Input inputMode="decimal" placeholder="Custo unit. R$" value={cost} onChange={(e) => setCost(e.target.value)} /> : <div />}
@@ -71,15 +84,28 @@ export function AccessoriesPanel() {
         </form>
       )}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)} />Excluídos</label>
-      {isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : !data?.filter(a=>showArchived ? a.archived : !a.archived).length ? (
+      {groups.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por área">
+          <Button type="button" size="sm" variant={selected === "todas" ? "default" : "outline"} aria-pressed={selected === "todas"} onClick={() => setAreaFilter("todas")}>Todas</Button>
+          {groups.map((g) => (
+            <Button key={g.area} type="button" size="sm" variant={selected === g.area ? "default" : "outline"} aria-pressed={selected === g.area} onClick={() => setAreaFilter(g.area)}>
+              {g.area} ({g.units} un.)
+            </Button>
+          ))}
+        </div>
+      )}
+      {isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : !visible.length ? (
         <p className="rounded-xl border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">Nenhum acessório cadastrado.</p>
       ) : (
+        <div className="space-y-6">
+        {shown.map((g) => (
+        <section key={g.area}>
+        <h2 className="mb-2 flex items-baseline justify-between gap-3 font-semibold">{g.area}<span className="text-xs font-normal text-muted-foreground">{g.items.length} {g.items.length === 1 ? "item" : "itens"} · {g.units} un.</span></h2>
         <div className="divide-y rounded-xl border bg-card">
-          {data.filter(a=>showArchived ? a.archived : !a.archived).map((a) => (
+          {g.items.map((a) => (
             <div key={a.id} className="flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="break-words font-medium">{a.name}{a.archived ? " · Excluído" : ""}</p>
-                {a.category && <p className="text-xs text-muted-foreground">{a.category}</p>}
                 <p className="text-xs text-muted-foreground">
                   {a.sale_price != null ? formatBRL(a.sale_price) : "Preço pendente"}
                   {perms.viewCosts && ` · Custo: ${a.unitCost != null ? formatBRL(a.unitCost) : "não informado"}`}
@@ -91,6 +117,9 @@ export function AccessoriesPanel() {
               </div>
             </div>
           ))}
+        </div>
+        </section>
+        ))}
         </div>
       )}
     </div>

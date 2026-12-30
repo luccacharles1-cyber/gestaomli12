@@ -32,6 +32,7 @@ function Estoque() {
   const [status, setStatus] = useState<string>("ativos");
   const [storage, setStorage] = useState("todos");
   const [condition, setCondition] = useState("todas");
+  const [area, setArea] = useState("todas");
   const [age, setAge] = useState("todos");
   const mpStatus = useServerFn(mercadoPhoneStatus);
   const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => mpStatus({ data: { storeId: store.id } }) });
@@ -75,6 +76,7 @@ function Estoque() {
       else if (d.archived_at) return false;
       else if (status === "ativos" ? ["vendido", "devolvido_fornecedor"].includes(d.status) : status !== "todos" && d.status !== status) return false;
       if (storage !== "todos" && d.storage !== storage) return false;
+      if (area !== "todas" && d.category !== area) return false;
       if (condition !== "todas" && d.condition !== condition) return false;
       const days = daysInStock(d.acquired_at, d.created_at);
       if (age === "30" && days > 30) return false;
@@ -86,7 +88,10 @@ function Estoque() {
       }
       return true;
     });
-  }, [data, q, status, storage, condition, age]);
+  }, [data, q, status, storage, condition, age, area]);
+  // Áreas dos aparelhos em estoque (iPhone, iPad…) com a quantidade de cada uma.
+  const areas = new Map<string, number>();
+  for (const d of data ?? []) if (!d.archived_at && !["vendido", "devolvido_fornecedor", "devolvido_cliente"].includes(d.status)) areas.set(d.category, (areas.get(d.category) ?? 0) + 1);
 
   return (
     <div>
@@ -98,12 +103,13 @@ function Estoque() {
       <Tabs defaultValue="aparelhos">
         <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos{data ? ` (${inStock})` : ""}</TabsTrigger><TabsTrigger value="acessorios">Acessórios{accCount ? ` (${accCount.items} · ${accCount.units} un.)` : ""}</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
         <TabsContent value="aparelhos" className="mt-4">
-          <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto]">
+          <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto_auto]">
             <div className="relative">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input className="pl-9" placeholder="Buscar por modelo, IMEI, série ou código" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <Filter value={status} onChange={setStatus} options={[["ativos", "Em estoque"], ["todos", "Todos os status"], ...STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]] as [string, string]), ["arquivados", "Excluídos"]]} />
+            <Filter value={area} onChange={setArea} options={[["todas", "Área"], ...[...areas].sort((a, b) => b[1] - a[1]).map(([a, n]) => [a, `${a} (${n})`] as [string, string])]} />
             <Filter value={storage} onChange={setStorage} options={[["todos", "Armazenamento"], ...STORAGE_OPTIONS.map((s) => [s, s] as [string, string])]} />
             <Filter value={condition} onChange={setCondition} options={[["todas", "Condição"], ["novo", "Novo"], ["seminovo", "Seminovo"]]} />
             <Filter value={age} onChange={setAge} options={[["todos", "Tempo em estoque"], ["30", "Até 30 dias"], ["30-60", "31 a 60 dias"], ["60", "Mais de 60 dias"]]} />
