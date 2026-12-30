@@ -80,3 +80,25 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.mp_auto_import_sale(uuid, bigint, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mp_auto_import_sale(uuid, bigint, jsonb) TO service_role;
+
+-- Liberação própria da sincronização do Supabase (Edge Function mercado-phone-sync), na coluna sync_run_at.
+-- O caminho antigo pela Netlify (importação como venda do PDV, que criou vendas por engano em 28–29/12) usa
+-- mercado_phone_import_claim, que segue DESLIGADO: em produção ele já respondia sempre false, sem arquivo no
+-- repositório; aqui fica registrado. Assim só o histórico volta a receber as vendas do Mercado Phone.
+CREATE OR REPLACE FUNCTION public.mercado_phone_import_claim(_store_id uuid, _min_interval interval)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT false
+$$;
+REVOKE ALL ON FUNCTION public.mercado_phone_import_claim(uuid, interval) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mercado_phone_import_claim(uuid, interval) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.mercado_phone_sync_claim(_store_id uuid, _min_interval interval)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path TO 'public' AS $$
+  WITH u AS (
+    UPDATE mercado_phone_import_state SET sync_run_at = now()
+     WHERE store_id = _store_id AND (sync_run_at IS NULL OR sync_run_at < now() - _min_interval)
+    RETURNING 1)
+  SELECT EXISTS (SELECT 1 FROM u)
+$$;
+REVOKE ALL ON FUNCTION public.mercado_phone_sync_claim(uuid, interval) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mercado_phone_sync_claim(uuid, interval) TO service_role;

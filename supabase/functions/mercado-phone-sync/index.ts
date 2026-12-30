@@ -103,7 +103,8 @@ Deno.serve(async (req) => {
 
   const st = await admin.from("mercado_phone_import_state").select("import_from").eq("store_id", storeId).maybeSingle();
   if (!st.data) return Response.json({ ran: false, reason: "no_state" });
-  const claim = await admin.rpc("mercado_phone_import_claim", { _store_id: storeId, _min_interval: "2 minutes" });
+  // Liberação própria (0077, sync_run_at): o caminho antigo pela Netlify segue desligado.
+  const claim = await admin.rpc("mercado_phone_sync_claim", { _store_id: storeId, _min_interval: "2 minutes" });
   if (claim.error) { console.error("mercado-phone-sync claim", claim.error.message); return Response.json({ ran: false, reason: "error" }, { status: 500 }); }
   if (!claim.data) return Response.json({ ran: false, reason: "recent" });
 
