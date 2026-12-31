@@ -72,7 +72,7 @@ function EditSalePage() {
     queryKey: ["sale-edit-options", store.id],
     queryFn: async () => {
       const [c, d, a, m, h, s] = await Promise.all([
-        supabase.from("clients").select("id, name, whatsapp, document, email, address").eq("store_id", store.id).order("name"),
+        supabase.from("clients").select("id, name, whatsapp, document, email, address, birth_date").eq("store_id", store.id).order("name"),
         supabase.from("devices").select("id, model, storage, color, imei1, imei2, serial_number, sale_price").eq("store_id", store.id).eq("status", "disponivel").is("archived_at", null).order("model"),
         supabase.from("accessories").select("id, name, quantity, sale_price, category").eq("store_id", store.id).eq("archived", false).gt("quantity", 0).order("name"),
         supabase.from("store_members").select("user_id, email, mp_seller_name, deactivated_at").eq("store_id", store.id),

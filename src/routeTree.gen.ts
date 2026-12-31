@@ -44,6 +44,7 @@ import { Route as AuthenticatedAppMdmDashboardRouteImport } from './routes/_auth
 import { Route as AuthenticatedAppMdmPlanosRouteImport } from './routes/_authenticated/app/mdm_.planos'
 import { Route as AuthenticatedAppReservasIdRouteImport } from './routes/_authenticated/app/reservas_.$id'
 import { Route as AuthenticatedAppVendasIdRouteImport } from './routes/_authenticated/app/vendas_.$id'
+import { Route as AuthenticatedAppVendasAniversariosRouteImport } from './routes/_authenticated/app/vendas_.aniversarios'
 import { Route as AuthenticatedAppVendasImportarPdfRouteImport } from './routes/_authenticated/app/vendas_.importar-pdf'
 import { Route as AuthenticatedAppVendasNovaRouteImport } from './routes/_authenticated/app/vendas_.nova'
 import { Route as ApiPublicAsaasWebhookRouteImport } from './routes/api/public/asaas/webhook'
@@ -256,6 +257,12 @@ const AuthenticatedAppVendasIdRoute =
     path: '/vendas/$id',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
+const AuthenticatedAppVendasAniversariosRoute =
+  AuthenticatedAppVendasAniversariosRouteImport.update({
+    id: '/vendas_/aniversarios',
+    path: '/vendas/aniversarios',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
 const AuthenticatedAppVendasImportarPdfRoute =
   AuthenticatedAppVendasImportarPdfRouteImport.update({
     id: '/vendas_/importar-pdf',
@@ -377,6 +384,7 @@ export interface FileRoutesByFullPath {
   '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
+  '/app/vendas/aniversarios': typeof AuthenticatedAppVendasAniversariosRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
@@ -427,6 +435,7 @@ export interface FileRoutesByTo {
   '/app/mdm/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/app/reservas/$id': typeof AuthenticatedAppReservasIdRoute
   '/app/vendas/$id': typeof AuthenticatedAppVendasIdRoute
+  '/app/vendas/aniversarios': typeof AuthenticatedAppVendasAniversariosRoute
   '/app/vendas/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/app/vendas/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
@@ -480,6 +489,7 @@ export interface FileRoutesById {
   '/_authenticated/app/mdm_/planos': typeof AuthenticatedAppMdmPlanosRoute
   '/_authenticated/app/reservas_/$id': typeof AuthenticatedAppReservasIdRoute
   '/_authenticated/app/vendas_/$id': typeof AuthenticatedAppVendasIdRoute
+  '/_authenticated/app/vendas_/aniversarios': typeof AuthenticatedAppVendasAniversariosRoute
   '/_authenticated/app/vendas_/importar-pdf': typeof AuthenticatedAppVendasImportarPdfRoute
   '/_authenticated/app/vendas_/nova': typeof AuthenticatedAppVendasNovaRoute
   '/api/public/asaas/webhook': typeof ApiPublicAsaasWebhookRoute
@@ -533,6 +543,7 @@ export interface FileRouteTypes {
     | '/app/mdm/planos'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
+    | '/app/vendas/aniversarios'
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/asaas/webhook'
@@ -583,6 +594,7 @@ export interface FileRouteTypes {
     | '/app/mdm/planos'
     | '/app/reservas/$id'
     | '/app/vendas/$id'
+    | '/app/vendas/aniversarios'
     | '/app/vendas/importar-pdf'
     | '/app/vendas/nova'
     | '/api/public/asaas/webhook'
@@ -635,6 +647,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/mdm_/planos'
     | '/_authenticated/app/reservas_/$id'
     | '/_authenticated/app/vendas_/$id'
+    | '/_authenticated/app/vendas_/aniversarios'
     | '/_authenticated/app/vendas_/importar-pdf'
     | '/_authenticated/app/vendas_/nova'
     | '/api/public/asaas/webhook'
@@ -920,6 +933,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppVendasIdRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
+    '/_authenticated/app/vendas_/aniversarios': {
+      id: '/_authenticated/app/vendas_/aniversarios'
+      path: '/vendas/aniversarios'
+      fullPath: '/app/vendas/aniversarios'
+      preLoaderRoute: typeof AuthenticatedAppVendasAniversariosRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
     '/_authenticated/app/vendas_/importar-pdf': {
       id: '/_authenticated/app/vendas_/importar-pdf'
       path: '/vendas/importar-pdf'
@@ -1054,6 +1074,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppMdmPlanosRoute: typeof AuthenticatedAppMdmPlanosRoute
   AuthenticatedAppReservasIdRoute: typeof AuthenticatedAppReservasIdRoute
   AuthenticatedAppVendasIdRoute: typeof AuthenticatedAppVendasIdRoute
+  AuthenticatedAppVendasAniversariosRoute: typeof AuthenticatedAppVendasAniversariosRoute
   AuthenticatedAppVendasImportarPdfRoute: typeof AuthenticatedAppVendasImportarPdfRoute
   AuthenticatedAppVendasNovaRoute: typeof AuthenticatedAppVendasNovaRoute
   AuthenticatedAppEstoqueIndexRoute: typeof AuthenticatedAppEstoqueIndexRoute
@@ -1090,6 +1111,8 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppMdmPlanosRoute: AuthenticatedAppMdmPlanosRoute,
   AuthenticatedAppReservasIdRoute: AuthenticatedAppReservasIdRoute,
   AuthenticatedAppVendasIdRoute: AuthenticatedAppVendasIdRoute,
+  AuthenticatedAppVendasAniversariosRoute:
+    AuthenticatedAppVendasAniversariosRoute,
   AuthenticatedAppVendasImportarPdfRoute:
     AuthenticatedAppVendasImportarPdfRoute,
   AuthenticatedAppVendasNovaRoute: AuthenticatedAppVendasNovaRoute,
