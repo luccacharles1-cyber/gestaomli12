@@ -1,10 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Copy, Info } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
-import { normalizeImei, validateImeiPair } from "@/lib/imei";
+import { isValidImei, normalizeImei, validateImeiPair } from "@/lib/imei";
+import { applyAutofill, type AutofillData } from "@/lib/imei-autofill";
+import { deviceByImei } from "@/lib/imei-autofill.functions";
 import { centsToInput, formatCents, parseBRLToCents, toCents } from "@/lib/money";
 import { STATUS_LABEL, STATUS_ORDER, STORAGE_OPTIONS, TEST_CHECKLIST, type Device, type DeviceStatus } from "@/lib/devices";
 import { changedFields, parseTags } from "@/lib/device-edit";
@@ -80,6 +83,35 @@ export function DeviceForm({ device, costs, copy = false, onSaved, onClose, onDu
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const show = (s: SectionKey) => { setTab("cadastro"); setOpenSections((p) => (p.includes(s) ? p : [...p, s])); };
   const section = (key: SectionKey) => ({ open: openSections.includes(key), onToggle: () => setOpenSections((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p, key])) });
+
+  // Aparelho novo: com o IMEI completo, busca IMEI 2, modelo e demais dados. O que a pessoa digitou não é trocado.
+  const lookup = useServerFn(deviceByImei);
+  const auto = useRef<AutofillData>({});
+  const lastImei = useRef("");
+  const [imeiNote, setImeiNote] = useState("");
+  function changeImei(value: string) {
+    const imei = normalizeImei(value) ?? "";
+    const next = { ...f, imei1: value };
+    if (current || imei === lastImei.current) return setF(next);
+    lastImei.current = imei;
+    // IMEI mudou: sai o que tinha vindo do IMEI anterior.
+    const defaults: AutofillData = { category: initial.category, brand: initial.brand, model: initial.model, storage: initial.storage, color: initial.color };
+    const cleared = applyAutofill(next, auto.current, defaults, {});
+    auto.current = {};
+    setF(cleared.form);
+    if (!isValidImei(imei)) return setImeiNote(imei.length === 15 ? "IMEI inválido. Confira os números." : "");
+    setImeiNote("Buscando dados do aparelho…");
+    lookup({ data: { storeId: store.id, imei } }).then((r) => {
+      if (lastImei.current !== imei) return;
+      setF((p) => {
+        const filled = applyAutofill(p, {}, defaults, r.data);
+        auto.current = filled.auto;
+        return filled.form;
+      });
+      const found = { cadastrado: "", mercado_phone: "Dados preenchidos pelo Mercado Phone. Confira antes de salvar.", consulta: "Dados preenchidos pela consulta do IMEI. Confira antes de salvar.", modelo: "Modelo preenchido por outro aparelho igual da loja. Complete o restante.", nada: r.aviso ? "" : "Não encontramos dados deste IMEI. Preencha à mão." }[r.origem];
+      setImeiNote([r.aviso, found].filter(Boolean).join(" "));
+    }).catch(() => { if (lastImei.current === imei) setImeiNote("Não foi possível buscar os dados agora. Preencha à mão."); });
+  }
 
   const dirty = JSON.stringify([f, checklist]) !== JSON.stringify([initial, initialChecks]);
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
@@ -211,7 +243,10 @@ export function DeviceForm({ device, costs, copy = false, onSaved, onClose, onDu
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-3">
               <EditSection title="Identificação" {...section("identificacao")} summary={[f.model, f.category, (f.imei1 || f.imei2) && `IMEI ${[f.imei1, f.imei2].filter(Boolean).join(" / ")}`, f.serial_number && `Série ${f.serial_number}`]}>
-                <EditField label="IMEI" id="ed-imei1" span={2}>{text("imei1", { numeric: true, maxLength: 15 })}</EditField>
+                <EditField label="IMEI" id="ed-imei1" span={2}>
+                  <Input id="ed-imei1" value={f.imei1} onChange={(e) => changeImei(e.target.value)} inputMode="numeric" maxLength={15} />
+                  <p role="status" className="text-xs text-muted-foreground empty:hidden">{imeiNote}</p>
+                </EditField>
                 <EditField label="IMEI 2" id="ed-imei2" span={2}>{text("imei2", { numeric: true, maxLength: 15 })}</EditField>
                 <EditField label="Modelo do aparelho" id="ed-model" required span={2}>{text("model", { placeholder: "iPhone 13 Pro" })}</EditField>
                 <EditField label="Tipo de produto" id="ed-category" span={2}>{text("category")}</EditField>

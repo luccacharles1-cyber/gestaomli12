@@ -8,14 +8,14 @@ import { dbError } from "@/lib/public-error";
  * o vínculo vem do servidor: MERCADO_PHONE_STORE_ID (id da loja no Gestão MLI) e, se a chave cobrir
  * várias lojas, MERCADO_PHONE_UNIT_ID (system_unit_id no Mercado Phone). Outra loja nunca recebe esse estoque.
  */
-function linkedStore(storeId: string) {
+export function linkedStore(storeId: string) {
   const linked = process.env["MERCADO_PHONE_STORE_ID"];
   if (!linked || linked !== storeId) throw new Error("Mercado Phone não está conectado a esta loja.");
   return { unitId: process.env["MERCADO_PHONE_UNIT_ID"] || undefined };
 }
 
 /** Depois da virada do estoque, o dono pode desligar a consulta de estoque ao Mercado Phone desta loja. */
-async function stockQueryEnabled(db: any, storeId: string): Promise<boolean> {
+export async function stockQueryEnabled(db: any, storeId: string): Promise<boolean> {
   const r = await db.from("stock_migration_settings").select("stock_query_enabled").eq("store_id", storeId).maybeSingle();
   return r.data?.stock_query_enabled ?? true;
 }
