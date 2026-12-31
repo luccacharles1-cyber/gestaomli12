@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { ExternalLink, Info } from "lucide-react";
 import { IMEI_LOOKUP_URL } from "@/lib/imei-lookup";
 import { PageHeader } from "@/components/app/PageHeader";
@@ -25,6 +26,30 @@ export const Route = createFileRoute("/_authenticated/app/consulta-imei")({
 });
 
 /**
+ * No computador, abre o site numa janela menor sobre o Gestão MLI. Com noopener o navegador não diz se a janela abriu
+ * (window.open devolve null sempre), então tela pequena, toque e clique com Ctrl/Cmd/Shift seguem o link normal.
+ */
+function openWindow(e: MouseEvent<HTMLAnchorElement>) {
+  if (
+    e.metaKey ||
+    e.ctrlKey ||
+    e.shiftKey ||
+    !window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches
+  )
+    return;
+  e.preventDefault();
+  const width = 900;
+  const height = Math.min(720, window.screen.availHeight);
+  const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
+  const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
+  window.open(
+    IMEI_LOOKUP_URL,
+    "_blank",
+    `popup,noopener,noreferrer,width=${width},height=${height},left=${left},top=${top}`,
+  );
+}
+
+/**
  * Sem iframe de propósito: o site responde com X-Frame-Options e CSP frame-ancestors que só aceitam o próprio domínio
  * (conferido em 31/12/2026). A consulta e o CAPTCHA acontecem só lá; nenhum IMEI ou resultado passa por aqui.
  */
@@ -36,7 +61,12 @@ export function ConsultaImei() {
         subtitle="Confira a situação de um aparelho celular pelo IMEI."
         actions={
           <Button asChild>
-            <a href={IMEI_LOOKUP_URL} target="_blank" rel="noopener noreferrer">
+            <a
+              href={IMEI_LOOKUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={openWindow}
+            >
               <ExternalLink className="mr-1 h-4 w-4" aria-hidden="true" />
               Abrir site de consulta
             </a>
@@ -44,10 +74,10 @@ export function ConsultaImei() {
         }
       />
       <section className="max-w-2xl rounded-xl border bg-card p-5 sm:p-6">
-        <h2 className="font-semibold">A consulta abre em uma nova aba</h2>
+        <h2 className="font-semibold">A consulta abre em uma janela separada</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           O site de consulta não permite ser exibido dentro de outros sistemas. O Gestão MLI
-          continua aberto nesta aba.
+          continua aberto aqui. No celular, a consulta abre em uma nova aba.
         </p>
         <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm">
           <li>Toque em “Abrir site de consulta”.</li>

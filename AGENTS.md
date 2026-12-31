@@ -5,7 +5,7 @@
 - Store files go in private bucket `store-files` under `{store_id}/devices|logo/...` and are only shown via signed URLs.
 - Money is `numeric(12,2)` in DB and summed as integer cents in `src/lib/money.ts`.
 - Unbuilt modules render `EmDesenvolvimento` with no fake actions.
-- Consulta IMEI (`/app/consulta-imei`): only opens the external site in `src/lib/imei-lookup.ts` in a new tab. It refuses embedding (`X-Frame-Options` / `frame-ancestors`), so never add an iframe, proxy or CAPTCHA automation; no IMEI or result is read or stored.
+- Consulta IMEI (`/app/consulta-imei`): only opens the external site in `src/lib/imei-lookup.ts`: a smaller window on desktop, a new tab on phones. It refuses embedding (`X-Frame-Options` / `frame-ancestors`), so never add an iframe, proxy or CAPTCHA automation; no IMEI or result is read or stored.
 - Quantity-stock products reuse accessories and immutable sale_product_items; complete_sale locks stock and store numbering before idempotency checks, while cancel_sale restores quantities only after the authorized first cancellation, so mixed and product-only sales share existing finance and receipts.
 - Product edits/adjustments/archive use manage_accessory with store permissions and locks; movement rows are read-only and sale costs are snapshotted separately under cost RLS, preserving historical margins.
 - Sales are written only through the security-definer RPCs `complete_sale` / `cancel_sale` (transactional, idempotent via `client_token`, permission-checked); sale tables are read-only via RLS. The emitted receipt is the immutable `sales.receipt_snapshot` taken at completion.
