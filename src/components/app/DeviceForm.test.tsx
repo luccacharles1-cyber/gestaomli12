@@ -4,7 +4,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Device } from "@/lib/devices";
 import { DeviceForm } from "./DeviceForm";
 
-const state = vi.hoisted(() => ({ writes: [] as Array<{ table: string; op: string; values: Record<string, unknown> }>, viewCosts: true }));
+const state = vi.hoisted(() => ({ writes: [] as Array<{ table: string; op: string; values: Record<string, unknown> }>, viewCosts: true, lookup: vi.fn() }));
+vi.mock("@tanstack/react-start", async (o) => ({ ...(await o<object>()), useServerFn: () => state.lookup }));
+vi.mock("@/lib/imei-autofill.functions", () => ({ deviceByImei: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/store-context", () => ({ useStore: () => ({ store: { id: "loja" }, member: { role: "owner" }, perms: { viewCosts: state.viewCosts, manageInventory: true } }) }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -30,7 +32,7 @@ const show = (props: Partial<Parameters<typeof DeviceForm>[0]> = {}) => {
   render(<QueryClientProvider client={new QueryClient()}><DeviceForm device={device} costs={costs} onSaved={onSaved} {...props} /></QueryClientProvider>);
   return onSaved;
 };
-beforeEach(() => { state.writes = []; state.viewCosts = true; });
+beforeEach(() => { state.writes = []; state.viewCosts = true; state.lookup.mockReset(); });
 
 it("abre com as seções fechadas e o resumo preenchido", () => {
   show();
@@ -80,4 +82,50 @@ it("duplicar cria outro aparelho sem o que identifica a unidade", async () => {
   expect(created.op).toBe("insert");
   expect(created.values).toMatchObject({ model: "IPHONE 16 PRO", store_id: "loja", status: "em_conferencia" });
   for (const k of ["serial_number", "imei1", "origin_name", "external_ref"]) expect(created.values).not.toHaveProperty(k);
+});
+
+const IMEI = "356735111052198", IMEI2 = "490154203237518";
+const typeImei = (v: string) => fireEvent.change(screen.getByLabelText("IMEI"), { target: { value: v } });
+
+it("cadastro novo: IMEI completo preenche o IMEI 2 e o aparelho, sem trocar o que foi digitado", async () => {
+  state.lookup.mockResolvedValue({ origem: "consulta", aviso: null, data: { imei2: IMEI2, model: "iPhone 13", storage: "128 GB", color: "Rosa", serial_number: "ABCDEFGH12" } });
+  show({ device: undefined, costs: undefined });
+  fireEvent.change(screen.getByLabelText("Cor"), { target: { value: "Minha cor" } });
+  typeImei(IMEI.slice(0, 14));
+  expect(state.lookup).not.toHaveBeenCalled();
+  typeImei(IMEI);
+  await waitFor(() => expect(screen.getByLabelText("IMEI 2")).toHaveValue(IMEI2));
+  expect(state.lookup).toHaveBeenCalledExactlyOnceWith({ data: { storeId: "loja", imei: IMEI } });
+  expect(screen.getByLabelText(/Modelo do aparelho/)).toHaveValue("iPhone 13");
+  expect(screen.getByLabelText("Cor")).toHaveValue("Minha cor");
+  expect(state.writes).toEqual([]);
+  // Trocar o IMEI tira o que veio do anterior.
+  typeImei(IMEI.slice(0, 10));
+  expect(screen.getByLabelText("IMEI 2")).toHaveValue("");
+  expect(screen.getByLabelText("Cor")).toHaveValue("Minha cor");
+});
+
+it("resposta atrasada de um IMEI trocado é ignorada", async () => {
+  let answer!: (v: unknown) => void;
+  state.lookup.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+  show({ device: undefined, costs: undefined });
+  typeImei(IMEI);
+  typeImei("");
+  answer({ origem: "consulta", aviso: null, data: { imei2: IMEI2 } });
+  await Promise.resolve();
+  expect(screen.getByLabelText("IMEI 2")).toHaveValue("");
+});
+
+it("falha na busca avisa e deixa cadastrar à mão; edição não consulta", async () => {
+  state.lookup.mockRejectedValue(new Error("x"));
+  show({ device: undefined, costs: undefined });
+  typeImei(IMEI);
+  expect(await screen.findByText(/Não foi possível buscar/)).toBeInTheDocument();
+});
+
+it("ao editar um aparelho existente não consulta", () => {
+  show();
+  fireEvent.click(screen.getByRole("button", { name: /Identificação/ }));
+  typeImei(IMEI);
+  expect(state.lookup).not.toHaveBeenCalled();
 });
