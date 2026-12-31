@@ -24,6 +24,7 @@ import { ThemeToggle } from "@/components/app/ThemeToggle";
 import { endAccountSession } from "@/lib/account-auth";
 import { forgetPushBeforeSignOut, signOutThisDevice, syncPushDevice } from "@/lib/sign-out-device";
 import { clearReferral, storedReferral } from "@/lib/referral";
+import { storeHeaderLogo } from "@/lib/store-header-logo";
 import { SELLER_PATHS, redirectForRole } from "@/lib/team-access";
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -324,12 +325,15 @@ function SidebarContent({ ctx, path }: { ctx: StoreCtx; path: string }) {
 /** Loja ativa no cabeçalho; com mais de uma loja, abre a lista para trocar (mesmo selectStore de antes). */
 function StoreSwitcher({ ctx }: { ctx: StoreCtx }) {
   const multi = ctx.stores.length > 1;
+  const logo = storeHeaderLogo(ctx.email, ctx.store.document);
   const body = (
     <>
       <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold sm:grid"><Store className="h-[18px] w-[18px]" aria-hidden="true" /></span>
       <span className="min-w-0 text-left">
         <span className="flex items-center gap-1">
-          <span className="truncate font-display text-sm font-semibold uppercase tracking-wide">{ctx.store.name}</span>
+          {logo
+            ? <img src={logo} alt={ctx.store.name} width={336} height={84} className="h-7 w-auto min-w-0 object-contain object-left" />
+            : <span className="truncate font-display text-sm font-semibold uppercase tracking-wide">{ctx.store.name}</span>}
           {multi && <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
         </span>
         <span className="block truncate text-xs text-muted-foreground">{ROLE_LABEL[ctx.member.role]} · {ctx.email}</span>
