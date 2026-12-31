@@ -447,6 +447,8 @@ export type Database = {
       clients: {
         Row: {
           address: string | null
+          birth_date: string | null
+          birthday_greeted_on: string | null
           created_at: string
           created_by: string | null
           document: string | null
@@ -462,6 +464,8 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          birth_date?: string | null
+          birthday_greeted_on?: string | null
           created_at?: string
           created_by?: string | null
           document?: string | null
@@ -477,6 +481,8 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          birth_date?: string | null
+          birthday_greeted_on?: string | null
           created_at?: string
           created_by?: string | null
           document?: string | null

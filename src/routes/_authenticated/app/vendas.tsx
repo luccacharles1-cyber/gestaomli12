@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, FilePlus2, FileText, Plus, Search, ShoppingCart, SlidersHorizontal, Upload, Wrench, X } from "lucide-react";
+import { Cake, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, FilePlus2, FileText, Plus, Search, ShoppingCart, SlidersHorizontal, Upload, Wrench, X } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { formatCents, toCents } from "@/lib/money";
 import { showGestaoSale } from "@/lib/sales-list";
 import { formatDate, formatDateTime, todayISO, TZ } from "@/lib/format";
 import { usedOptions } from "@/lib/sale-form";
+import { useBirthdays } from "@/hooks/use-birthdays";
 import { NO_PERIOD, pageWindow, periodLabel, presetPeriod, samePeriod, shiftPeriod, type Period } from "@/lib/sale-period";
 import { ALL, EMPTY_FILTERS, EXPORT_HEADER, exportRows, filterSales, importedPayments, salesPdf, toCsv, toXml, type SaleFilters, type SaleListRow } from "@/lib/sale-actions";
 import { SaleActionsMenu } from "@/components/app/SaleActions";
@@ -53,6 +54,7 @@ const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZ
 
 function Vendas() {
   const { store, perms } = useStore();
+  const birthdaysToday = (useBirthdays(store.id).data ?? []).filter((r) => r.days === 0 && !r.greeted).length;
   const [f, setF] = useState<SaleFilters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<SaleFilters>(EMPTY_FILTERS);
   const [more, setMore] = useState(false);
@@ -207,7 +209,10 @@ function Vendas() {
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Vendas</h1>
-        {perms.registerSales && <Button asChild className="rounded-full"><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="rounded-full"><Link to="/app/vendas/aniversarios"><Cake className="mr-1 h-4 w-4" />Aniversários{birthdaysToday > 0 && <Badge className="ml-2" aria-label={`${birthdaysToday} hoje sem parabéns`}>{birthdaysToday}</Badge>}</Link></Button>
+          {perms.registerSales && <Button asChild className="rounded-full"><Link to="/app/vendas/nova" search={{ device: undefined }}><Plus className="mr-1 h-4 w-4" />Nova venda</Link></Button>}
+        </div>
       </div>
 
       <div className="mb-3 rounded-xl border bg-card p-3">

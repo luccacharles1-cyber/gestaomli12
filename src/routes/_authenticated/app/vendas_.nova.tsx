@@ -11,7 +11,8 @@ import { PAYMENT_LABEL, saleTotals, validateSaleTotals, type PaymentMethod } fro
 import type { Database } from "@/integrations/supabase/types";
 import { validateProductQuantity } from "@/lib/sales";
 import { DELIVERY_OPTIONS, channelOptions, distributeDiscount, internalNote, percentOf, saleTypeOptions } from "@/lib/sale-form";
-import { formatDateTime } from "@/lib/format";
+import { birthDateError } from "@/lib/birthdays";
+import { formatDateTime, todayISO } from "@/lib/format";
 import { Field, Section, Total, hasInstallments } from "@/components/app/SaleFormParts";
 import { SearchSelect } from "@/components/app/SearchSelect";
 import { STATUS_LABEL, STORAGE_OPTIONS, type Device } from "@/lib/devices";
@@ -66,8 +67,8 @@ function NovaVenda() {
   // Cliente: "" = não escolhido, AVULSO = sem cliente, NOVO = cadastrado ao finalizar, senão o id do cadastro.
   const [client, setClient] = useState("");
   const clientId = client === AVULSO || client === NOVO ? "" : client;
-  const [newClient, setNewClient] = useState({ name: "", whatsapp: "" });
-  const [clientDialog, setClientDialog] = useState<{ name: string; whatsapp: string } | null>(null);
+  const [newClient, setNewClient] = useState({ name: "", whatsapp: "", birth_date: "" });
+  const [clientDialog, setClientDialog] = useState<{ name: string; whatsapp: string; birth_date: string } | null>(null);
 
   const [sellerId, setSellerId] = useState(member.user_id);
   const [saleType, setSaleType] = useState("");
@@ -285,14 +286,14 @@ function NovaVenda() {
       if (client === NOVO) {
         const { data: c, error } = await supabase
           .from("clients")
-          .insert({ store_id: store.id, name: newClient.name.trim(), whatsapp: newClient.whatsapp.trim() || null })
+          .insert({ store_id: store.id, name: newClient.name.trim(), whatsapp: newClient.whatsapp.trim() || null, ...(newClient.birth_date ? { birth_date: newClient.birth_date } : {}) })
           .select("id")
           .single();
         if (error) throw error;
         finalClientId = c.id;
         // Se a venda falhar agora, a nova tentativa usa este cadastro em vez de criar outro.
         await qc.invalidateQueries({ queryKey: ["sale-form-data", store.id] });
-        setClient(c.id); setNewClient({ name: "", whatsapp: "" });
+        setClient(c.id); setNewClient({ name: "", whatsapp: "", birth_date: "" });
       }
 
       const battery = trade.battery_health ? Number(trade.battery_health) : null;
@@ -367,7 +368,7 @@ function NovaVenda() {
             </Field>
             <Field label="Cliente" id="cliente" required className="md:col-span-2">
               <div className="flex gap-2">
-                <div className="min-w-0 flex-1"><SearchSelect id="cliente" value={client} options={clientOptions} placeholder="Buscar" searchPlaceholder="Nome ou WhatsApp" onChange={(v) => { setClient(v); setEvaluationId(""); }} onCreate={(name) => setClientDialog({ name, whatsapp: "" })} /></div>
+                <div className="min-w-0 flex-1"><SearchSelect id="cliente" value={client} options={clientOptions} placeholder="Buscar" searchPlaceholder="Nome ou WhatsApp" onChange={(v) => { setClient(v); setEvaluationId(""); }} onCreate={(name) => setClientDialog({ name, whatsapp: "", birth_date: "" })} /></div>
                 <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={client === NOVO ? "Editar novo cliente" : "Cadastrar cliente"} onClick={() => setClientDialog(newClient)}>{client === NOVO ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}</Button>
               </div>
             </Field>
@@ -551,9 +552,10 @@ function NovaVenda() {
       <Dialog open={!!clientDialog} onOpenChange={(o) => !o && setClientDialog(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Novo cliente</DialogTitle></DialogHeader>
-          <form id="novo-cliente" className="space-y-4" onSubmit={(e) => { e.preventDefault(); const name = clientDialog?.name.trim(); if (!name) { toast.error("Informe o nome do cliente."); return; } setNewClient({ name, whatsapp: clientDialog!.whatsapp.trim() }); setClient(NOVO); setEvaluationId(""); setClientDialog(null); }}>
+          <form id="novo-cliente" className="space-y-4" onSubmit={(e) => { e.preventDefault(); const name = clientDialog?.name.trim(); if (!name) { toast.error("Informe o nome do cliente."); return; } const birthError = birthDateError(clientDialog!.birth_date, todayISO()); if (birthError) { toast.error(birthError); return; } setNewClient({ name, whatsapp: clientDialog!.whatsapp.trim(), birth_date: clientDialog!.birth_date }); setClient(NOVO); setEvaluationId(""); setClientDialog(null); }}>
             <Field label="Nome" id="novo-nome" required><Input id="novo-nome" autoFocus value={clientDialog?.name ?? ""} onChange={(e) => setClientDialog((c) => c && { ...c, name: e.target.value })} /></Field>
             <Field label="WhatsApp" id="novo-whatsapp"><Input id="novo-whatsapp" inputMode="tel" value={clientDialog?.whatsapp ?? ""} onChange={(e) => setClientDialog((c) => c && { ...c, whatsapp: e.target.value })} /></Field>
+            <Field label="Data de nascimento" id="novo-nascimento"><Input id="novo-nascimento" type="date" max={todayISO()} value={clientDialog?.birth_date ?? ""} onChange={(e) => setClientDialog((c) => c && { ...c, birth_date: e.target.value })} /></Field>
             <p className="text-xs text-muted-foreground">O cadastro é criado quando a venda for finalizada.</p>
           </form>
           <DialogFooter><Button type="submit" form="novo-cliente">Usar este cliente</Button></DialogFooter>

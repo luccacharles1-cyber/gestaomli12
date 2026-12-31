@@ -10,6 +10,7 @@ import { centsToDecimal, centsToInput, formatCents, parseBRLToCents, toCents } f
 import { PAYMENT_LABEL, type PaymentMethod } from "@/lib/sales";
 import { DELIVERY_OPTIONS, DEVICE_METHOD, TEXT_METHODS, distributeDiscount, internalNote, parsePayments, paymentsText, percentOf } from "@/lib/sale-form";
 import type { SavedItem } from "@/lib/sale-actions";
+import { birthDateError } from "@/lib/birthdays";
 import { formatDateTime, todayISO } from "@/lib/format";
 import { Field, Section, Total, hasInstallments } from "@/components/app/SaleFormParts";
 import { SearchSelect } from "@/components/app/SearchSelect";
@@ -25,7 +26,7 @@ export type LoadedSale = {
   version: string | null; code: string; date: string; clientId: string; clientName: string; seller: string; saleType: string; channel: string; delivery: string; note: string; publicNote: string; paymentText: string;
   discountCents: number; tradeInCents: number; netReceivedCents: number; items: SavedItem[]; payments: Array<{ id: string; method: PaymentMethod; amountCents: number; installments: number | null }>; cancelled: boolean;
 };
-type Client = { id: string; name: string; whatsapp: string | null; document: string | null; email: string | null; address: string | null };
+type Client = { id: string; name: string; whatsapp: string | null; document: string | null; email: string | null; address: string | null; birth_date: string | null };
 export type SaleEditOptions = {
   clients: Client[];
   devices: Array<{ id: string; model: string; storage: string | null; color: string | null; imei1: string | null; imei2: string | null; serial_number: string | null; sale_price: number | null }>;
@@ -385,12 +386,14 @@ function LogsDialog({ id, gestao, onClose }: { id: string; gestao: boolean; onCl
 /** Sem id: cadastra. Com id: corrige o cadastro. */
 function ClientDialog({ client, storeId, onClose, onSaved }: { client: Partial<Client>; storeId: string; onClose: () => void; onSaved: (id: string) => void }) {
   const qc = useQueryClient();
-  const [c, setC] = useState({ name: client.name ?? "", whatsapp: client.whatsapp ?? "", document: client.document ?? "", email: client.email ?? "", address: client.address ?? "" });
+  const [c, setC] = useState({ name: client.name ?? "", whatsapp: client.whatsapp ?? "", document: client.document ?? "", email: client.email ?? "", address: client.address ?? "", birth_date: client.birth_date ?? "" });
   const [busy, setBusy] = useState(false);
   async function save() {
     if (!c.name.trim()) { toast.error("Informe o nome do cliente."); return; }
+    const birthError = birthDateError(c.birth_date, todayISO());
+    if (birthError) { toast.error(birthError); return; }
     const v = (s: string) => s.trim() || null;
-    const row = { name: c.name.trim(), whatsapp: v(c.whatsapp), document: v(c.document), email: v(c.email), address: v(c.address) };
+    const row = { name: c.name.trim(), whatsapp: v(c.whatsapp), document: v(c.document), email: v(c.email), address: v(c.address), birth_date: v(c.birth_date) };
     setBusy(true);
     const { data, error } = client.id
       ? await supabase.from("clients").update(row).eq("id", client.id).eq("store_id", storeId).select("id")
@@ -398,10 +401,11 @@ function ClientDialog({ client, storeId, onClose, onSaved }: { client: Partial<C
     if (error || !data?.length) { setBusy(false); toast.error("Não foi possível salvar o cliente."); return; }
     await qc.invalidateQueries({ queryKey: ["sale-edit-options"] });
     void qc.invalidateQueries({ queryKey: ["clients"] });
+    void qc.invalidateQueries({ queryKey: ["birthdays", storeId] });
     toast.success(client.id ? "Cliente atualizado. Finalize a venda para o recibo sair com os dados novos." : "Cliente cadastrado.");
     onSaved(data[0]!.id);
     onClose();
   }
   const f = (k: keyof typeof c, label: string) => <Field label={label} id={`cli-${k}`}><Input id={`cli-${k}`} value={c[k]} maxLength={200} onChange={(e) => setC((x) => ({ ...x, [k]: e.target.value }))} /></Field>;
-  return <Dialog open onOpenChange={(v) => !v && !busy && onClose()}><DialogContent><DialogHeader><DialogTitle>{client.id ? "Editar cliente" : "Novo cliente"}</DialogTitle></DialogHeader><div className="grid gap-3">{f("name", "Nome")}{f("whatsapp", "WhatsApp")}{f("document", "CPF/CNPJ")}{f("email", "E-mail")}{f("address", "Endereço")}</div><DialogFooter><Button variant="outline" onClick={onClose} disabled={busy}>Voltar</Button><Button disabled={busy} onClick={() => void save()}>Salvar cliente</Button></DialogFooter></DialogContent></Dialog>;
+  return <Dialog open onOpenChange={(v) => !v && !busy && onClose()}><DialogContent><DialogHeader><DialogTitle>{client.id ? "Editar cliente" : "Novo cliente"}</DialogTitle></DialogHeader><div className="grid gap-3">{f("name", "Nome")}{f("whatsapp", "WhatsApp")}{f("document", "CPF/CNPJ")}{f("email", "E-mail")}{f("address", "Endereço")}<Field label="Data de nascimento" id="cli-birth_date"><Input id="cli-birth_date" type="date" max={todayISO()} value={c.birth_date} onChange={(e) => setC((x) => ({ ...x, birth_date: e.target.value }))} /></Field></div><DialogFooter><Button variant="outline" onClick={onClose} disabled={busy}>Voltar</Button><Button disabled={busy} onClick={() => void save()}>Salvar cliente</Button></DialogFooter></DialogContent></Dialog>;
 }

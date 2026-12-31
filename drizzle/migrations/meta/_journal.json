@@ -554,6 +554,13 @@
       "when": 1800800000000,
       "tag": "0081_vendas_acoes",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1801000000000,
+      "tag": "0083_aniversarios",
+      "breakpoints": true
     }
   ]
 }
