@@ -141,7 +141,14 @@ export async function openCheckout(a: MdmAsaas, storeId: string, userId: string)
     const s = await db.from("mdm_settings").select("card_max_installments").eq("id", 1).maybeSingle();
     if (s.error) throw dbError("mdm asaas", s.error);
     const expires = new Date(Date.now() + EXPIRE_MINUTES * 60_000).toISOString();
-    const r = await a.call<{ id?: string; link?: string }>("POST", "/checkouts", checkoutBody(o, o.id, a.base, s.data?.card_max_installments ?? 1, customer));
+    let r: { id?: string; link?: string };
+    try {
+      r = await a.call<{ id?: string; link?: string }>("POST", "/checkouts", checkoutBody(o, o.id, a.base, s.data?.card_max_installments ?? 1, customer));
+    } catch (e) {
+      // Recusa da conta da plataforma (cadastro, chave Pix, checkout desabilitado): o motivo fica para a equipe, o cliente vê o próximo passo.
+      if (e instanceof AsaasError && !e.uncertain) throw new CheckoutUnavailable(e.message);
+      throw e;
+    }
     if (!r.id) throw new AsaasError("O Asaas não devolveu a página de pagamento. Tente de novo.", true);
     const url = checkoutUrl(a.environment, r.id, r.link);
     const saved = await db.rpc("mdm_checkout_opened", { _id: o.id, _asaas_id: r.id, _url: url, _expires_at: expires });
@@ -150,8 +157,16 @@ export async function openCheckout(a: MdmAsaas, storeId: string, userId: string)
     return url;
   } catch (e) {
     // O link não chegou a ninguém: mesmo que a página exista no Asaas, não há como pagá-la. Libera para tentar de novo.
-    await db.rpc("mdm_checkout_failed", { _id: o.id, _note: (e as Error).message });
+    await db.rpc("mdm_checkout_failed", { _id: o.id, _note: e instanceof CheckoutUnavailable ? e.detail : (e as Error).message });
+    if (e instanceof CheckoutUnavailable) console.error("mdm asaas checkout recusado", e.detail);
     throw e;
+  }
+}
+
+/** O Asaas recusou abrir a página por causa da conta da plataforma: nada que o cliente possa corrigir. */
+export class CheckoutUnavailable extends Error {
+  constructor(readonly detail: string) {
+    super("Não foi possível abrir a página de pagamento agora. Nada foi cobrado. Tente de novo em alguns minutos; se continuar, fale com a equipe.");
   }
 }
 
@@ -222,6 +237,7 @@ export async function handleEvent(a: MdmAsaas, e: CheckoutEvent): Promise<string
     const result = await syncCheckout(a, e.checkoutId, e.hint);
     const f = await db.rpc("mdm_asaas_event_finish", { _event_id: e.eventId, _ok: true, _result: result });
     if (f.error) throw new Error(f.error.message);
+    if (result === "pago") await activateAfterPayment(e.checkoutId);
     return result;
   } catch (err) {
     await db.rpc("mdm_asaas_event_finish", { _event_id: e.eventId, _ok: false, _result: (err as Error).message });
@@ -253,5 +269,23 @@ export async function reconcile(a: MdmAsaas): Promise<{ events: number; checkout
   const p = await db.rpc("mdm_provision_pending");
   if (p.error) throw new Error(p.error.message);
   out.activated = p.data as number;
+  // Os que ainda não têm organização: cria ou reaproveita a da loja na NinjaOne (0087).
+  const { provisionPending } = await import("./mdm-provision.server");
+  const q = await provisionPending();
+  out.activated += q.activated;
+  out.errors += q.failed;
   return out;
+}
+
+/** Pagamento confirmado: tenta ativar na hora. Falhar aqui nunca desfaz o pagamento; a tarefa agendada tenta de novo. */
+export async function activateAfterPayment(checkoutId: string): Promise<string> {
+  try {
+    const c = await (await admin()).from("mdm_checkouts").select("subscription_id").eq("asaas_id", checkoutId).maybeSingle();
+    if (c.error || !c.data) return "nada";
+    const { provisionSubscription } = await import("./mdm-provision.server");
+    return await provisionSubscription(c.data.subscription_id);
+  } catch (e) {
+    console.error("mdm provisionamento", (e as Error).message);
+    return "falha";
+  }
 }

@@ -75,12 +75,15 @@ export const mdmSubscribe = createServerFn({ method: "POST" })
     // Voltar da página nunca confirma pagamento: só a leitura das cobranças na API do Asaas faz isso.
     const sub = r.data as { id: string; status: string; replayed: boolean };
     let checkoutUrl: string | null = null;
+    let checkoutError: string | null = null;
     if (online && sub.status === "aguardando_pagamento") {
-      try { checkoutUrl = await openCheckout(online, data.storeId, context.userId); } catch (e) { console.error("mdm asaas", (e as Error).message); }
+      // As mensagens de openCheckout já são próprias para a tela (recusa da conta vira CheckoutUnavailable; banco passa por dbError).
+      try { checkoutUrl = await openCheckout(online, data.storeId, context.userId); } catch (e) { checkoutError = (e as Error).message; }
     }
     return {
       ...sub,
       checkoutUrl,
+      checkoutError,
       mode,
     };
   });

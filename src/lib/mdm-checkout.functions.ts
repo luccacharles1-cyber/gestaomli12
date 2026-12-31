@@ -29,16 +29,56 @@ export const mdmPay = createServerFn({ method: "POST" })
     return { url: (await openCheckout(a, data.storeId, context.userId)) as string | null };
   });
 
-/** "Já paguei": pergunta ao Asaas, sem depender do aviso automático. */
+export type CheckoutStatus = "criando" | "aberto" | "pago" | "revisar" | "expirado" | "cancelado" | "estornado" | "falhou";
+export type SetupStatus = "ativa" | "configurando" | "falha" | null;
+
+/** Situação real da contratação para a tela: página de pagamento mais recente e ativação. Só leitura, sem dados pessoais. */
+async function contractStatus(storeId: string): Promise<{ checkout: { status: CheckoutStatus; expiresAt: string | null } | null; setup: SetupStatus }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = supabaseAdmin as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [k, s] = await Promise.all([
+    db.from("mdm_checkouts").select("status, expires_at").eq("store_id", storeId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("mdm_subscriptions").select("id, status").eq("store_id", storeId).not("status", "in", "(cancelada,recusada)").maybeSingle(),
+  ]);
+  if (k.error) throw dbError("mdm asaas", k.error);
+  if (s.error) throw dbError("mdm asaas", s.error);
+  let setup: SetupStatus = null;
+  if (s.data?.status === "ativa") setup = "ativa";
+  else if (s.data?.status === "aguardando_ativacao") {
+    const o = await db.from("mdm_org_setup").select("state").eq("subscription_id", s.data.id).maybeSingle();
+    setup = o.data?.state === "falha" ? "falha" : "configurando";
+  }
+  return { checkout: k.data ? { status: k.data.status as CheckoutStatus, expiresAt: k.data.expires_at as string | null } : null, setup };
+}
+
+/** "Já paguei" e a volta da página do Asaas: pergunta ao Asaas, sem depender do aviso automático, e tenta ativar se já pagou. */
 export const mdmPayCheck = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(store)
   .handler(async ({ data, context }) => {
     await canManage(context.supabase, data.storeId);
-    const { currentCheckout, mdmAsaas, syncCheckout } = await import("./mdm-asaas.server");
+    const { activateAfterPayment, currentCheckout, mdmAsaas, syncCheckout } = await import("./mdm-asaas.server");
     const a = mdmAsaas(process.env);
     const c = a && (await currentCheckout(data.storeId));
-    return { state: a && c ? await syncCheckout(a, c.asaas_id) : "sem_pagamento" };
+    const state = a && c ? await syncCheckout(a, c.asaas_id) : "sem_pagamento";
+    if (state === "pago" && c) await activateAfterPayment(c.asaas_id);
+    return { state, ...(await contractStatus(data.storeId)) };
+  });
+
+/** "Tentar de novo" a configuração do MDM depois do pagamento confirmado. Nunca cobra; no máximo uma tentativa a cada 30 s. */
+export const mdmSetupRetry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(store)
+  .handler(async ({ data, context }) => {
+    await canManage(context.supabase, data.storeId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // A assinatura sai da loja já conferida acima, nunca de um id enviado pelo navegador.
+    const s = await (supabaseAdmin as any).from("mdm_subscriptions").select("id").eq("store_id", data.storeId).eq("status", "aguardando_ativacao").maybeSingle(); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (s.error) throw dbError("mdm asaas", s.error);
+    if (!s.data) return { result: "nada" as const, ...(await contractStatus(data.storeId)) };
+    const { provisionSubscription } = await import("./mdm-provision.server");
+    const result = await provisionSubscription(s.data.id, { minGapSeconds: 30 });
+    return { result, ...(await contractStatus(data.storeId)) };
   });
 
 /** Troca de pacote ou de forma de pagamento: cancela a página no Asaas e volta a contratação para a escolha. */
@@ -78,10 +118,23 @@ export const mdmAsaasStatus = createServerFn({ method: "GET" })
     if (!problem && !a) problem = "Falta a variável MDM_ASAAS_API_KEY no servidor.";
     else if (a && !a.base.startsWith("https://")) problem = "Falta o endereço público do sistema com https (VITE_PUBLIC_APP_URL): sem ele o Asaas não consegue avisar os pagamentos.";
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const r = await (supabaseAdmin as any).from("mdm_checkout_config").select("*").eq("id", 1).maybeSingle(); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const db = supabaseAdmin as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const r = await db.from("mdm_checkout_config").select("*").eq("id", 1).maybeSingle();
     if (r.error) throw dbError("mdm asaas", r.error);
     const same = !!a && r.data?.key_tag === a.keyTag;
+    // Última página que o Asaas recusou abrir, se nenhuma abriu depois: o motivo vem da conta da plataforma (cadastro, chave Pix…).
+    const k = await db.from("mdm_checkouts").select("status, note, created_at").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (k.error) throw dbError("mdm asaas", k.error);
+    // Pacotes pagos com a configuração do MDM parada (organização na NinjaOne).
+    const st = await db.from("mdm_org_setup").select("store_id, last_error, updated_at").eq("state", "falha").order("updated_at", { ascending: false }).limit(20);
+    if (st.error) throw dbError("mdm asaas", st.error);
+    const { ninjaConfig } = await import("./ninjaone.server");
+    let ninja = false;
+    try { ninja = !!ninjaConfig(process.env); } catch { /* endereço inválido conta como não configurada */ }
     return {
+      lastFailure: k.data?.status === "falhou" ? { at: k.data.created_at as string, note: (k.data.note as string | null) ?? null } : null,
+      setupFailures: (st.data ?? []) as Array<{ store_id: string; last_error: string | null; updated_at: string }>,
+      ninjaReady: ninja,
       problem, environment: a?.environment ?? null, active: same && !!r.data.active, keyChanged: !!a && !!r.data && !same,
       holder: same ? (r.data.holder as string | null) : null, testedAt: same ? (r.data.tested_at as string) : null,
       sandboxStore: !!process.env["MDM_ASAAS_SANDBOX_STORE_ID"]?.trim(),
