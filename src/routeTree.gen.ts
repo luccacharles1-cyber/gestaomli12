@@ -24,6 +24,7 @@ import { Route as AuthenticatedAppAtendimentoRouteImport } from './routes/_authe
 import { Route as AuthenticatedAppAvaliacaoRouteImport } from './routes/_authenticated/app/avaliacao'
 import { Route as AuthenticatedAppClientesRouteImport } from './routes/_authenticated/app/clientes'
 import { Route as AuthenticatedAppConfiguracoesRouteImport } from './routes/_authenticated/app/configuracoes'
+import { Route as AuthenticatedAppConsultaImeiRouteImport } from './routes/_authenticated/app/consulta-imei'
 import { Route as AuthenticatedAppDocumentosRouteImport } from './routes/_authenticated/app/documentos'
 import { Route as AuthenticatedAppFinanceiroRouteImport } from './routes/_authenticated/app/financeiro'
 import { Route as AuthenticatedAppFornecedoresRouteImport } from './routes/_authenticated/app/fornecedores'
@@ -135,6 +136,12 @@ const AuthenticatedAppConfiguracoesRoute =
   AuthenticatedAppConfiguracoesRouteImport.update({
     id: '/configuracoes',
     path: '/configuracoes',
+    getParentRoute: () => AuthenticatedAppRouteRoute,
+  } as any)
+const AuthenticatedAppConsultaImeiRoute =
+  AuthenticatedAppConsultaImeiRouteImport.update({
+    id: '/consulta-imei',
+    path: '/consulta-imei',
     getParentRoute: () => AuthenticatedAppRouteRoute,
   } as any)
 const AuthenticatedAppDocumentosRoute =
@@ -350,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
   '/app/clientes': typeof AuthenticatedAppClientesRoute
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
+  '/app/consulta-imei': typeof AuthenticatedAppConsultaImeiRoute
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
@@ -399,6 +407,7 @@ export interface FileRoutesByTo {
   '/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
   '/app/clientes': typeof AuthenticatedAppClientesRoute
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
+  '/app/consulta-imei': typeof AuthenticatedAppConsultaImeiRoute
   '/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
@@ -451,6 +460,7 @@ export interface FileRoutesById {
   '/_authenticated/app/avaliacao': typeof AuthenticatedAppAvaliacaoRoute
   '/_authenticated/app/clientes': typeof AuthenticatedAppClientesRoute
   '/_authenticated/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
+  '/_authenticated/app/consulta-imei': typeof AuthenticatedAppConsultaImeiRoute
   '/_authenticated/app/documentos': typeof AuthenticatedAppDocumentosRoute
   '/_authenticated/app/financeiro': typeof AuthenticatedAppFinanceiroRoute
   '/_authenticated/app/fornecedores': typeof AuthenticatedAppFornecedoresRoute
@@ -503,6 +513,7 @@ export interface FileRouteTypes {
     | '/app/avaliacao'
     | '/app/clientes'
     | '/app/configuracoes'
+    | '/app/consulta-imei'
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
@@ -552,6 +563,7 @@ export interface FileRouteTypes {
     | '/app/avaliacao'
     | '/app/clientes'
     | '/app/configuracoes'
+    | '/app/consulta-imei'
     | '/app/documentos'
     | '/app/financeiro'
     | '/app/fornecedores'
@@ -603,6 +615,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/avaliacao'
     | '/_authenticated/app/clientes'
     | '/_authenticated/app/configuracoes'
+    | '/_authenticated/app/consulta-imei'
     | '/_authenticated/app/documentos'
     | '/_authenticated/app/financeiro'
     | '/_authenticated/app/fornecedores'
@@ -765,6 +778,13 @@ declare module '@tanstack/react-router' {
       path: '/configuracoes'
       fullPath: '/app/configuracoes'
       preLoaderRoute: typeof AuthenticatedAppConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedAppRouteRoute
+    }
+    '/_authenticated/app/consulta-imei': {
+      id: '/_authenticated/app/consulta-imei'
+      path: '/consulta-imei'
+      fullPath: '/app/consulta-imei'
+      preLoaderRoute: typeof AuthenticatedAppConsultaImeiRouteImport
       parentRoute: typeof AuthenticatedAppRouteRoute
     }
     '/_authenticated/app/documentos': {
@@ -1014,6 +1034,7 @@ interface AuthenticatedAppRouteRouteChildren {
   AuthenticatedAppAvaliacaoRoute: typeof AuthenticatedAppAvaliacaoRoute
   AuthenticatedAppClientesRoute: typeof AuthenticatedAppClientesRoute
   AuthenticatedAppConfiguracoesRoute: typeof AuthenticatedAppConfiguracoesRoute
+  AuthenticatedAppConsultaImeiRoute: typeof AuthenticatedAppConsultaImeiRoute
   AuthenticatedAppDocumentosRoute: typeof AuthenticatedAppDocumentosRoute
   AuthenticatedAppFinanceiroRoute: typeof AuthenticatedAppFinanceiroRoute
   AuthenticatedAppFornecedoresRoute: typeof AuthenticatedAppFornecedoresRoute
@@ -1047,6 +1068,7 @@ const AuthenticatedAppRouteRouteChildren: AuthenticatedAppRouteRouteChildren = {
   AuthenticatedAppAvaliacaoRoute: AuthenticatedAppAvaliacaoRoute,
   AuthenticatedAppClientesRoute: AuthenticatedAppClientesRoute,
   AuthenticatedAppConfiguracoesRoute: AuthenticatedAppConfiguracoesRoute,
+  AuthenticatedAppConsultaImeiRoute: AuthenticatedAppConsultaImeiRoute,
   AuthenticatedAppDocumentosRoute: AuthenticatedAppDocumentosRoute,
   AuthenticatedAppFinanceiroRoute: AuthenticatedAppFinanceiroRoute,
   AuthenticatedAppFornecedoresRoute: AuthenticatedAppFornecedoresRoute,
