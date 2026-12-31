@@ -575,6 +575,20 @@
       "when": 1801100000000,
       "tag": "0084_mercado_phone_nascimentos",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1801200000000,
+      "tag": "0085_consulta_imei_cadastro",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1801300000000,
+      "tag": "0086_admin_editar_excluir_usuario",
+      "breakpoints": true
     }
   ]
 }

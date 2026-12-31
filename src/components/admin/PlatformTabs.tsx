@@ -62,14 +62,72 @@ export function ConfirmDialog({ title, description, typed, destructive, onConfir
   );
 }
 
-type UserRow = { id: string; email: string | null; email_confirmed: boolean; created_at: string; last_sign_in_at: string | null; blocked: boolean; roles: string[]; stores: Array<{ store_id: string; name: string; role: string }> };
+type UserRow = { id: string; email: string | null; email_confirmed: boolean; created_at: string; last_sign_in_at: string | null; blocked: boolean; roles: string[]; stores: Array<{ store_id: string; name: string; role: string; sole_owner?: boolean }> };
 type Pending = { title: string; description: string; typed?: string | undefined; destructive?: boolean | undefined; run: (reason: string) => Promise<string | null> };
+
+/** Edita o e-mail de login e o perfil da pessoa em cada loja; o banco confere tudo de novo. */
+function EditUserDialog({ user, onSaved, onClose }: { user: UserRow; onSaved: () => void; onClose: () => void }) {
+  const [email, setEmail] = useState(user.email ?? "");
+  const [roles, setRoles] = useState<Record<string, string>>(() => Object.fromEntries(user.stores.map((s) => [s.store_id, s.role])));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const newEmail = email.trim().toLowerCase();
+  const emailChanged = newEmail !== (user.email ?? "").toLowerCase();
+  const changedRoles = Object.fromEntries(user.stores.filter((s) => roles[s.store_id] !== s.role).map((s) => [s.store_id, roles[s.store_id] ?? s.role]));
+  const ready = newEmail !== "" && (emailChanged || Object.keys(changedRoles).length > 0) && reason.trim().length >= 5;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true); setError(null);
+    const res = await supabase.rpc("admin_update_user", { _user_id: user.id, _email: emailChanged ? newEmail : "", _roles: changedRoles, _reason: reason.trim() });
+    setBusy(false);
+    if (res.error) setError(res.error.message); else { onSaved(); onClose(); }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="space-y-3">
+          <DialogHeader>
+            <DialogTitle>Editar usuário</DialogTitle>
+            <DialogDescription className="break-all">{user.email ?? "Conta sem e-mail"}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1">
+            <Label htmlFor="edit-user-email">E-mail de login</Label>
+            <Input id="edit-user-email" type="email" required maxLength={255} autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+            {emailChanged && <p className="text-xs text-muted-foreground">A senha continua a mesma e a troca vale na hora, sem e-mail de confirmação: confira o endereço. Se a pessoa entra com o Google, essa conta Google continua entrando.</p>}
+          </div>
+          {user.stores.map((s) => (
+            <div key={s.store_id} className="space-y-1">
+              <Label htmlFor={`edit-user-role-${s.store_id}`}>Perfil na loja {s.name}</Label>
+              <Select value={roles[s.store_id] ?? s.role} onValueChange={(v) => setRoles((r) => ({ ...r, [s.store_id]: v }))} disabled={!!s.sole_owner}>
+                <SelectTrigger id={`edit-user-role-${s.store_id}`}><SelectValue /></SelectTrigger>
+                <SelectContent>{Object.entries(STORE_ROLE).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}</SelectContent>
+              </Select>
+              {s.sole_owner && <p className="text-xs text-muted-foreground">Único proprietário: a loja precisa de outro antes de mudar este perfil.</p>}
+            </div>
+          ))}
+          <div className="space-y-1">
+            <Label htmlFor="edit-user-reason">Motivo (fica na auditoria)</Label>
+            <Textarea id="edit-user-reason" required minLength={5} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+            <Button disabled={!ready || busy}>{busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Salvar</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function UsersTab({ superAdmin, selfId }: { superAdmin: boolean; selfId: string }) {
   const qc = useQueryClient();
   const { data = [], error, isLoading } = useQuery({ queryKey: ["admin-users"], queryFn: async () => { const r = await supabase.rpc("admin_users"); if (r.error) throw r.error; return r.data as unknown as UserRow[]; } });
   const [q, setQ] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
+  const [editing, setEditing] = useState<UserRow | null>(null);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return data.filter((u) => !t || [u.email, ...u.stores.map((s) => s.name)].some((v) => (v ?? "").toLowerCase().includes(t)));
@@ -101,13 +159,28 @@ export function UsersTab({ superAdmin, selfId }: { superAdmin: boolean; selfId: 
       done(blocked ? "Usuário bloqueado." : "Usuário desbloqueado."); return null;
     },
   });
+  const remove = (u: UserRow): Pending => {
+    const orphan = u.stores.filter((s) => s.sole_owner).map((s) => s.name);
+    return {
+      title: "Excluir usuário",
+      description: `A conta ${u.email ?? ""} é apagada e a pessoa perde o acesso. Não dá para desfazer. Vendas, clientes e estoque das lojas continuam, mas o nome da pessoa pode deixar de aparecer no histórico.${
+        orphan.length ? ` ${orphan.length > 1 ? "As lojas" : "A loja"} ${orphan.join(", ")} ${orphan.length > 1 ? "ficam suspensas e sem proprietário" : "fica suspensa e sem proprietário"}, com os dados guardados.` : ""}`,
+      typed: u.email ?? undefined,
+      destructive: true,
+      run: async (reason) => {
+        const res = await supabase.rpc("admin_delete_user", { _user_id: u.id, _suspend_stores: orphan.length > 0, _reason: reason });
+        if (res.error) return res.error.message;
+        done("Usuário excluído."); void qc.invalidateQueries({ queryKey: ["admin-stores"] }); return null;
+      },
+    };
+  };
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
   if (error) return <p className="text-destructive">{(error as Error).message}</p>;
   return (
     <div className="space-y-3">
       <Input className="max-w-xs" placeholder="Buscar e-mail ou loja" value={q} onChange={(e) => setQ(e.target.value)} />
-      {!superAdmin && <p className="text-xs text-muted-foreground">Somente o administrador principal concede papéis ou bloqueia contas.</p>}
+      {!superAdmin && <p className="text-xs text-muted-foreground">Somente o administrador principal concede papéis, bloqueia, edita ou exclui contas.</p>}
       <ul className="divide-y rounded-xl border bg-card text-sm">
         {list.length === 0 && <li className="p-4 text-muted-foreground">Nenhum usuário.</li>}
         {list.map((u) => {
@@ -137,14 +210,17 @@ export function UsersTab({ superAdmin, selfId }: { superAdmin: boolean; selfId: 
                   {!isAdmin && (u.blocked
                     ? <Button size="sm" variant="outline" onClick={() => setPending(block(u, false))}>Desbloquear</Button>
                     : <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setPending(block(u, true))}>Bloquear</Button>)}
+                  {!isAdmin && <Button size="sm" variant="outline" onClick={() => setEditing(u)}>Editar</Button>}
+                  {!isAdmin && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setPending(remove(u))}>Excluir</Button>}
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="text-xs text-muted-foreground">Papéis só vão para contas com e-mail confirmado. Bloquear impede o login sem apagar dados; para bloquear um administrador, retire o papel antes.</p>
+      <p className="text-xs text-muted-foreground">Papéis só vão para contas com e-mail confirmado. Bloquear impede o login sem apagar dados; para bloquear, editar ou excluir um administrador, retire o papel antes.</p>
       {pending && <ConfirmDialog {...pending} onConfirm={pending.run} onClose={() => setPending(null)} />}
+      {editing && <EditUserDialog user={editing} onSaved={() => done("Usuário atualizado.")} onClose={() => setEditing(null)} />}
     </div>
   );
 }
