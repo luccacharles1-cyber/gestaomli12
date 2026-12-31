@@ -589,6 +589,13 @@
       "when": 1801300000000,
       "tag": "0086_admin_editar_excluir_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1801400000000,
+      "tag": "0087_mdm_organizacao_ninjaone",
+      "breakpoints": true
     }
   ]
 }

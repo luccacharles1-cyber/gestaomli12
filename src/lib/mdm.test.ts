@@ -77,7 +77,7 @@ describe("cancelamento e contratação", () => {
   });
   it("texto de próximo passo nunca diz que está ativo antes da ativação", () => {
     expect(nextStepText({ status: "aguardando_pagamento", payment_mode: "provedor", cancel_effective_date: null })).toMatch(/não confirma o pagamento/);
-    expect(nextStepText({ status: "aguardando_ativacao", payment_mode: "manual", cancel_effective_date: null })).toMatch(/fica ativa quando/);
+    expect(nextStepText({ status: "aguardando_ativacao", payment_mode: "manual", cancel_effective_date: null })).toMatch(/configuração do MDM em andamento\. O MDM fica ativo quando/);
   });
 });
 

@@ -35,7 +35,21 @@ export function MdmAsaas() {
       </div>
       {error ? <p className="text-destructive">{(error as Error).message}</p> : !s ? <p className="text-muted-foreground">Carregando…</p> : (
         <>
-          <p className="text-muted-foreground">Cada pacote abre uma página do Asaas com o valor exato, no Pix ou no cartão. Pagamento confirmado vai para "Aguardando ativação"; nada é ativado sozinho.</p>
+          <p className="text-muted-foreground">Cada pacote abre uma página do Asaas com o valor exato, no Pix ou no cartão. Com o pagamento confirmado pelo Asaas, o sistema cria (ou reaproveita) a organização exclusiva da loja na NinjaOne e ativa o MDM; a organização da cortesia nunca é usada.</p>
+          {s.lastFailure && (
+            <p className="rounded-lg border border-destructive/40 p-3">
+              A última página de pagamento não abriu ({formatDateTime(s.lastFailure.at)}). Motivo informado pelo Asaas: <b>{s.lastFailure.note ?? "não informado"}</b>. Os clientes veem só que devem tentar de novo; corrija na conta do Asaas.
+            </p>
+          )}
+          {!s.ninjaReady && <p className="rounded-lg border border-gold/40 p-3">NinjaOne não configurada no servidor (NINJAONE_BASE_URL, NINJAONE_CLIENT_ID, NINJAONE_CLIENT_SECRET): pacotes pagos ficam em "configuração em andamento".</p>}
+          {s.setupFailures.length > 0 && (
+            <div className="rounded-lg border border-destructive/40 p-3">
+              <p className="font-medium">{s.setupFailures.length} pacote(s) pago(s) com a configuração do MDM parada. O sistema tenta de novo a cada 10 minutos.</p>
+              <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
+                {s.setupFailures.map((f) => <li key={f.store_id}>Loja {f.store_id.slice(0, 8)} · {formatDateTime(f.updated_at)} · {f.last_error ?? "sem detalhe"}</li>)}
+              </ul>
+            </div>
+          )}
           {s.problem && <p className="rounded-lg border border-destructive/40 p-3">{s.problem}</p>}
           {s.keyChanged && !s.problem && <p className="rounded-lg border border-gold/40 p-3">A chave mudou desde a última conexão. Teste e ligue de novo.</p>}
           {s.environment === "sandbox" && <p className="rounded-lg border border-gold/40 p-3">Chave de testes: nenhum dinheiro real é cobrado. {s.sandboxStore ? "Só a loja de teste definida no servidor vê o pagamento online." : "Defina MDM_ASAAS_SANDBOX_STORE_ID no servidor para liberar uma loja de teste."}</p>}

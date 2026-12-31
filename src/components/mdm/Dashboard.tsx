@@ -17,7 +17,7 @@ import { day, useMdmRegistry } from "./shared";
 import { RegistrationDialog } from "./RegistrationDialog";
 import { ClientProfileDialog, ClientsTab } from "./ClientsTab";
 import { PhoneDetailDialog, PhonesTab } from "./PhonesTab";
-import { PayBox } from "./PayBox";
+import { PayBox, SetupBox } from "./PayBox";
 import { ConcludeDialog, Panel as PlanPanel, SupportButton, type Data } from "./plans";
 import { priceLabel } from "@/lib/mdm-packages";
 import { PaybackCalculator } from "./PaybackCalculator";
@@ -118,7 +118,7 @@ export function MdmDashboard({ data, sub, section: wanted, onSection, server, re
         {sub && <Link to="/app/mdm/planos" className="text-sm font-medium text-gold hover:underline">Gerenciar plano</Link>}
       </div>
 
-      {sub && <StatusBanner sub={sub} canConclude={canConclude} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />}
+      {sub && <StatusBanner sub={sub} canConclude={canConclude} canManage={perms.manageTeam} termsOk={termsReady(data.settings)} onConclude={() => setConclude(true)} onBills={() => go("mensalidade")} />}
 
       {/* Menu interno do MDM (o menu principal do app continua na lateral para voltar aos outros módulos) */}
       {!locked && <nav className="-mx-1 flex gap-1 overflow-x-auto border-b px-1" aria-label="Seções do MDM">
@@ -224,7 +224,7 @@ export function MdmDashboard({ data, sub, section: wanted, onSection, server, re
 function StateBadge({ sub }: { sub: MdmSubscription }) {
   return (
     <Badge variant="outline" className={cn("ml-1 font-normal", sub.status === "ativa" ? "border-emerald-500/50 text-emerald-600 dark:text-emerald-400" : "border-gold/60 text-gold")}>
-      {STATUS_LABEL[sub.status]}
+      {sub.status === "ativa" ? "MDM ativo" : STATUS_LABEL[sub.status]}
     </Badge>
   );
 }
@@ -237,8 +237,10 @@ export function ConcludeButton({ termsOk, onClick }: { termsOk: boolean; onClick
   return <Button size="sm" className="bg-gold text-gold-foreground hover:bg-gold/90" disabled={!termsOk} onClick={onClick} title={termsOk ? undefined : "Os termos do serviço ainda não foram publicados"}>Concluir contratação</Button>;
 }
 
-function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub: MdmSubscription; canConclude: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void }) {
+function StatusBanner({ sub, canConclude, canManage, termsOk, onConclude, onBills }: { sub: MdmSubscription; canConclude: boolean; canManage: boolean; termsOk: boolean; onConclude: () => void; onBills: () => void }) {
   const expiry = expiryNotice(sub, todayISO());
+  // Pacote pago online: a configuração roda sozinha no servidor; o quadro acompanha e deixa repetir.
+  if (sub.status === "aguardando_ativacao" && sub.payment_mode === "provedor" && sub.payment_status === "pago") return <SetupBox sub={sub} canManage={canManage} />;
   if (sub.payment_status === "estornado" || (sub.status === "ativa" && expiry))
     return (
       <div className="flex gap-3 rounded-lg border border-gold/40 bg-gold-soft/20 p-4 text-sm">
@@ -256,7 +258,7 @@ function StatusBanner({ sub, canConclude, termsOk, onConclude, onBills }: { sub:
     },
     solicitada: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>Ver fatura</Button> },
     aguardando_pagamento: { title: "Pagamento pendente", action: <Button size="sm" variant="outline" onClick={onBills}>{payOnline(sub) ? "Pagar" : "Ver fatura"}</Button> },
-    aguardando_ativacao: { title: "Pagamento confirmado. Ativação em andamento" },
+    aguardando_ativacao: { title: "Pagamento confirmado — configuração do MDM em andamento" },
     cancelamento_solicitado: { title: "Cancelamento solicitado" },
   };
   const m = map[sub.status] ?? { title: STATUS_LABEL[sub.status] };

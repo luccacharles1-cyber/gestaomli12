@@ -1,5 +1,6 @@
 /**
- * NinjaOne (MDM/RMM) — executado apenas no servidor. Só lê, com uma única exceção: trocar a política de um iPhone.
+ * NinjaOne (MDM/RMM) — executado apenas no servidor. Só lê, com duas exceções: trocar a política de um iPhone e criar a
+ * organização exclusiva de uma loja depois do pagamento confirmado (POST /v2/organizations).
  *
  * Conferido na especificação oficial "NinjaOne Public API 2.0" (2.0.9):
  *   - Token OAuth 2 (client credentials): POST {base}/ws/oauth/token, form-urlencoded, escopo "monitoring"
@@ -227,6 +228,38 @@ export async function ninjaFindPhone(cfg: NinjaConfig, organizationId: number, s
   if (hits.length > 1) throw new NinjaError("Há mais de um aparelho com este número de série na NinjaOne. Corrija lá antes de continuar.");
   const d = hits[0]!;
   return { id: d["id"] as number, organizationId, policyId: typeof d["policyId"] === "number" ? d["policyId"] : null };
+}
+
+/**
+ * Cria uma organização (POST /v2/organizations, escopo de gerenciamento; a resposta é OrganizationDetailed, com `id`).
+ * Só para a organização exclusiva de uma loja que pagou: quem chama já procurou antes pela marca na descrição.
+ * `templateOrganizationId` (opcional) copia as configurações de uma organização modelo, nunca os dispositivos dela.
+ * Sem resposta conclusiva (rede, 5xx) lança erro: a próxima tentativa procura pela marca antes de criar de novo.
+ */
+export async function ninjaCreateOrganization(
+  cfg: NinjaConfig,
+  org: { name: string; description: string },
+  templateOrganizationId: number | null,
+  f: typeof fetch = fetch,
+): Promise<number | null> {
+  const url = new URL("/v2/organizations", cfg.baseUrl);
+  if (templateOrganizationId) url.searchParams.set("templateOrganizationId", String(templateOrganizationId));
+  const token = await ninjaToken(cfg, f, MANAGE);
+  const res = await f(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ name: org.name, description: org.description }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => null);
+  if (!res) throw new NinjaError("A NinjaOne não respondeu ao criar a organização.");
+  if (res.status === 401 || res.status === 403) {
+    tokens.delete(tokenKey(cfg, MANAGE));
+    throw new NinjaError("A aplicação NinjaOne não tem permissão para criar organizações (libere o escopo Gerenciamento).", res.status);
+  }
+  if (!res.ok) throw new NinjaError(`A NinjaOne recusou a criação da organização (HTTP ${res.status}).`, res.status);
+  const j = (await res.json().catch(() => null)) as { id?: unknown } | null;
+  // Sem id na resposta: quem chama procura a organização pela marca.
+  return typeof j?.id === "number" && Number.isInteger(j.id) && j.id > 0 ? j.id : null;
 }
 
 /**

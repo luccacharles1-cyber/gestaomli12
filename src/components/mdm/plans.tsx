@@ -137,6 +137,8 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
   const [proposal, setProposal] = useState(false);
   const [change, setChange] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // Pacote com pagamento online: a conclusão abre aqui mesmo e segue direto para a página do Asaas.
+  const [concluding, setConcluding] = useState(false);
   // Um token por plano nesta visita: cliques repetidos repetem o mesmo pedido (o banco também nunca duplica).
   const tokens = useRef(new Map<string, string>());
   const priced = data.plans.filter(isContractable);
@@ -160,6 +162,7 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
       if (r.error) throw new Error(r.error.message);
       await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
       if (more) toast.success("Pedido enviado. A equipe vai entrar em contato.");
+      else if (checkout && ready && s) setConcluding(true);
       else navigate({ to: "/app/mdm/dashboard" });
     } catch (e) {
       toast.error((e as Error).message);
@@ -203,6 +206,17 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      {concluding && draft && s && (
+        <ConcludeDialog
+          sub={open}
+          settings={s}
+          online={checkout && !!open.term_months}
+          onClose={() => {
+            setConcluding(false);
+            navigate({ to: "/app/mdm/dashboard" });
+          }}
+        />
+      )}
       {open && (
         <div className="flex flex-col gap-3 rounded-xl border border-gold/40 bg-card p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p>
@@ -444,6 +458,8 @@ export function ConcludeDialog({
   }));
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
   const [token] = useState(() => crypto.randomUUID());
 
   async function submit(e: FormEvent) {
@@ -466,6 +482,7 @@ export function ConcludeDialog({
       return;
     }
     setBusy(true);
+    setPayError(null);
     try {
       const contact = {
         responsavel: form["responsavel"]?.trim() || undefined,
@@ -484,11 +501,17 @@ export function ConcludeDialog({
         },
       });
       if (r.checkoutUrl) {
+        setRedirecting(true);
         window.location.href = r.checkoutUrl;
         return;
       }
-      if (r.mode === "provedor" && r.status === "aguardando_pagamento") toast.error("Contratação registrada, mas a página de pagamento não abriu. Use Pagar agora em Meu plano MDM.");
-      else toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
+      if (r.mode === "provedor" && r.status === "aguardando_pagamento") {
+        // Contratação gravada, página não abriu: o mesmo botão tenta de novo (mesmo token, nada é duplicado).
+        setPayError(r.checkoutError ?? "Não foi possível abrir a página de pagamento agora. Nada foi cobrado. Tente de novo.");
+        await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
+        return;
+      }
+      toast.success("Contratação concluída. A equipe vai entrar em contato para combinar o pagamento.");
       await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
       onClose();
     } catch (err) {
@@ -518,8 +541,9 @@ export function ConcludeDialog({
                 : ""}
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
-              O serviço só fica ativo depois do pagamento confirmado e da ativação feita pela
-              equipe.{plan.term ? " A validade conta da ativação." : ` Mudanças de plano: ${settings.change_rule}`}
+              {online
+                ? "Você paga na página segura do Asaas. O MDM fica ativo depois que o Asaas confirmar o pagamento e a configuração terminar."
+                : "O serviço só fica ativo depois do pagamento confirmado e da ativação feita pela equipe."}{plan.term ? " A validade conta da ativação." : ` Mudanças de plano: ${settings.change_rule}`}
             </p>
           </div>
           <div className="space-y-3">
@@ -562,12 +586,18 @@ export function ConcludeDialog({
           <p className="text-xs text-muted-foreground">
             Nunca pediremos a senha da Conta Apple nem dados de acesso dos seus clientes.
           </p>
+          {payError && (
+            <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-destructive">
+              {payError}
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="ghost" disabled={redirecting} onClick={onClose}>
               Voltar
             </Button>
-            <Button disabled={busy || !accepted}>
-              {busy ? "Enviando…" : online ? "Aceitar e ir para o pagamento" : "Concluir contratação"}
+            <Button disabled={busy || redirecting || !accepted}>
+              {(busy || redirecting) && online && <Loader2 className="h-4 w-4 animate-spin" />}
+              {redirecting ? "Abrindo o pagamento…" : busy ? (online ? "Gerando o pagamento…" : "Enviando…") : online ? (payError ? "Tentar de novo" : "Ir para pagamento") : "Concluir contratação"}
             </Button>
           </DialogFooter>
         </form>

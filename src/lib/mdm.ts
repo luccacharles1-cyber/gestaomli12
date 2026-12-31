@@ -324,7 +324,7 @@ export function nextStepText(
     case "aguardando_pagamento":
       return "Falta o pagamento. Voltar da página de pagamento não confirma o pagamento: a confirmação aparece aqui assim que o provedor avisa.";
     case "aguardando_ativacao":
-      return "Pagamento confirmado. Ativação em andamento: a assinatura fica ativa quando a ativação for concluída, sem nova cobrança.";
+      return "Pagamento confirmado — configuração do MDM em andamento. O MDM fica ativo quando a configuração terminar, sem nova cobrança.";
     case "ativa":
       return "Serviço ativo. Cadastre os iPhones e peça a inscrição de cada um nos detalhes do telefone.";
     case "cancelamento_solicitado":
