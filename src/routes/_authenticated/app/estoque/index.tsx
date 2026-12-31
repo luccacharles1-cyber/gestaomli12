@@ -1,22 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { Plus, Search, Smartphone, ImageOff, FileText } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { Plus, Search, SlidersHorizontal, Smartphone, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
-import { STATUS_LABEL, STATUS_ORDER, STATUS_VARIANT, STORAGE_OPTIONS, daysInStock } from "@/lib/devices";
-import { formatBRL } from "@/lib/money";
+import { STATUS_LABEL, STATUS_ORDER, STORAGE_OPTIONS, daysInStock } from "@/lib/devices";
+import { stockCode } from "@/lib/stock-view";
 import { signedUrls } from "@/lib/storage";
 import { PageHeader } from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { AccessoriesPanel } from "@/components/app/AccessoriesPanel";
 import { MercadoPhoneStock } from "@/components/app/MercadoPhoneStock";
-import { DeviceStockActions } from "@/components/app/StockItemActions";
+import { DeviceStockTable } from "@/components/app/DeviceStockTable";
 import { mercadoPhoneStatus } from "@/lib/mercado-phone.functions";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -34,11 +34,19 @@ function Estoque() {
   const [condition, setCondition] = useState("todas");
   const [area, setArea] = useState("todas");
   const [age, setAge] = useState("todos");
+  const [more, setMore] = useState(false);
+  const [page, setPage] = useState(1);
+  /** Todo filtro volta para a primeira página. */
+  const pick = (set: (v: string) => void) => (v: string) => { set(v); setPage(1); };
+  const filtersOn = [status !== "ativos", area !== "todas", storage !== "todos", condition !== "todas", age !== "todos"].filter(Boolean).length;
+  function clearFilters() { setQ(""); setStatus("ativos"); setArea("todas"); setStorage("todos"); setCondition("todas"); setAge("todos"); setPage(1); }
   const mpStatus = useServerFn(mercadoPhoneStatus);
   const { data: mp } = useQuery({ queryKey: ["mercado-phone-status", store.id], staleTime: 300_000, retry: false, queryFn: () => mpStatus({ data: { storeId: store.id } }) });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["devices", store.id, perms.viewCosts],
+    // Os links das fotos valem 30 minutos.
+    refetchInterval: 25 * 60_000,
     queryFn: async () => {
       const [{ data: devices, error }, { data: photos }, { data: costs }] = await Promise.all([
         supabase.from("devices").select("*").eq("store_id", store.id).order("created_at", { ascending: false }),
@@ -50,10 +58,10 @@ function Estoque() {
       ]);
       const costOf = new Map((costs ?? []).map((c) => [c.device_id, c.total_cost]));
       if (error) throw error;
-      const main = new Map<string, string>();
-      for (const p of photos ?? []) if (!main.has(p.device_id)) main.set(p.device_id, p.path);
+      const main = new Map<string, string>(), count = new Map<string, number>();
+      for (const p of photos ?? []) { if (!main.has(p.device_id)) main.set(p.device_id, p.path); count.set(p.device_id, (count.get(p.device_id) ?? 0) + 1); }
       const urls = await signedUrls([...main.values()]);
-      return (devices ?? []).map((d) => ({ ...d, photoUrl: main.has(d.id) ? urls[main.get(d.id)!] : null, cost: costOf.get(d.id) ?? null }));
+      return (devices ?? []).map((d) => ({ ...d, photoUrl: urls[main.get(d.id) ?? ""] ?? null, photoCount: count.get(d.id) ?? 0, cost: costOf.get(d.id) ?? null }));
     },
   });
 
@@ -83,7 +91,7 @@ function Estoque() {
       if (age === "30-60" && (days <= 30 || days > 60)) return false;
       if (age === "60" && days <= 60) return false;
       if (term) {
-        const hay = [d.model, d.color, d.imei1, d.imei2, d.serial_number, d.internal_code].filter(Boolean).join(" ").toLowerCase();
+        const hay = [d.model, d.color, d.imei1, d.imei2, d.serial_number, stockCode(d), d.brand, d.category].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(term)) return false;
       }
       return true;
@@ -103,20 +111,26 @@ function Estoque() {
       <Tabs defaultValue="aparelhos">
         <TabsList className="flex-wrap"><TabsTrigger value="aparelhos">Aparelhos{data ? ` (${inStock})` : ""}</TabsTrigger><TabsTrigger value="acessorios">Acessórios{accCount ? ` (${accCount.items} · ${accCount.units} un.)` : ""}</TabsTrigger>{(mp?.connected || mp?.migrated) && <TabsTrigger value="mercado-phone">Mercado Phone</TabsTrigger>}</TabsList>
         <TabsContent value="aparelhos" className="mt-4">
-          <div className="mb-4 grid gap-2 md:grid-cols-[1fr_auto_auto_auto_auto_auto]">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Buscar por modelo, IMEI, série ou código" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="mb-3 rounded-xl border bg-card p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-1 basis-60">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input aria-label="Buscar aparelho" className="h-9 rounded-full pl-9" placeholder="Produto, IMEI, série, código, marca ou categoria" value={q} onChange={(e) => pick(setQ)(e.target.value)} />
+              </div>
+              <Button variant="outline" size="sm" className="h-9 rounded-full" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal className="mr-1 h-4 w-4" />Mais filtros{filtersOn > 0 && ` (${filtersOn})`}</Button>
+              {(filtersOn > 0 || q) && <Button variant="ghost" size="sm" className="h-9 rounded-full" onClick={clearFilters}>Limpar</Button>}
             </div>
-            <Filter value={status} onChange={setStatus} options={[["ativos", "Em estoque"], ["todos", "Todos os status"], ...STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]] as [string, string]), ["arquivados", "Excluídos"]]} />
-            <Filter value={area} onChange={setArea} options={[["todas", "Área"], ...[...areas].sort((a, b) => b[1] - a[1]).map(([a, n]) => [a, `${a} (${n})`] as [string, string])]} />
-            <Filter value={storage} onChange={setStorage} options={[["todos", "Armazenamento"], ...STORAGE_OPTIONS.map((s) => [s, s] as [string, string])]} />
-            <Filter value={condition} onChange={setCondition} options={[["todas", "Condição"], ["novo", "Novo"], ["seminovo", "Seminovo"]]} />
-            <Filter value={age} onChange={setAge} options={[["todos", "Tempo em estoque"], ["30", "Até 30 dias"], ["30-60", "31 a 60 dias"], ["60", "Mais de 60 dias"]]} />
+            {more && <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2 xl:grid-cols-5">
+              <Filter label="Disponibilidade" value={status} onChange={pick(setStatus)} options={[["ativos", "Em estoque"], ["todos", "Todos os status"], ...STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]] as [string, string]), ["arquivados", "Excluídos"]]} />
+              <Filter label="Área" value={area} onChange={pick(setArea)} options={[["todas", "Todas"], ...[...areas].sort((a, b) => b[1] - a[1]).map(([a, n]) => [a, `${a} (${n})`] as [string, string])]} />
+              <Filter label="Armazenamento" value={storage} onChange={pick(setStorage)} options={[["todos", "Todos"], ...STORAGE_OPTIONS.map((s) => [s, s] as [string, string])]} />
+              <Filter label="Condição" value={condition} onChange={pick(setCondition)} options={[["todas", "Todas"], ["novo", "Novo"], ["seminovo", "Seminovo"]]} />
+              <Filter label="Tempo em estoque" value={age} onChange={pick(setAge)} options={[["todos", "Todos"], ["30", "Até 30 dias"], ["30-60", "31 a 60 dias"], ["60", "Mais de 60 dias"]]} />
+            </div>}
           </div>
 
           {isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 rounded-xl" />)}</div>
+            <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
           ) : error ? (
             <p className="text-destructive">Erro ao carregar o estoque.</p>
           ) : filtered.length === 0 ? (
@@ -126,37 +140,7 @@ function Estoque() {
               {!data?.length && perms.manageInventory && <Button asChild className="mt-4"><Link to="/app/estoque/novo">Cadastrar o primeiro</Link></Button>}
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {filtered.map((d) => (
-                <div key={d.id} className="relative">
-                <Link to="/app/estoque/$id" params={{ id: d.id }} className="group block h-full overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-md">
-                  <div className="aspect-[4/3] bg-muted">
-                    {d.photoUrl ? <img src={d.photoUrl} alt={d.model} className="h-full w-full object-cover" loading="lazy" /> : (
-                      <div className="grid h-full place-items-center text-muted-foreground"><ImageOff className="h-6 w-6" /></div>
-                    )}
-                  </div>
-                  <div className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold leading-tight">{d.model} {d.storage}</p>
-                      <Badge className={STATUS_VARIANT[d.status]} variant="secondary">{STATUS_LABEL[d.status]}</Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {[d.color, d.condition === "novo" ? "Novo" : "Seminovo", d.battery_health != null ? `Bateria ${d.battery_health}%` : null].filter(Boolean).join(" · ")}
-                    </p>
-                    <div className="flex items-center justify-between">
-                      <p className="font-display font-semibold">{d.sale_price != null ? formatBRL(d.sale_price) : "Preço pendente"}</p>
-                      <p className="text-xs text-muted-foreground">{daysInStock(d.acquired_at, d.created_at)} dias</p>
-                    </div>
-                    {perms.viewCosts && (
-                      <p className="text-xs text-muted-foreground">Custo: {d.cost != null ? formatBRL(d.cost) : "não informado"}</p>
-                    )}
-                  </div>
-                </Link>
-                {/* Ações (Excluir cadastro / Arquivar / Desarquivar) fora do link, para não abrir a ficha ao clicar. */}
-                {perms.manageInventory && <div className="absolute right-2 top-2"><DeviceStockActions deviceId={d.id} triggerClassName="bg-background/90 shadow-sm" /></div>}
-                </div>
-              ))}
-            </div>
+            <DeviceStockTable rows={filtered} page={page} onPage={setPage} />
           )}
         </TabsContent>
         <TabsContent value="acessorios" className="mt-4"><AccessoriesPanel /></TabsContent>
@@ -166,11 +150,15 @@ function Estoque() {
   );
 }
 
-function Filter({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: Array<[string, string]> }) {
+function Filter({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: Array<[string, string]> }) {
+  const id = useId();
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="md:w-44"><SelectValue /></SelectTrigger>
-      <SelectContent>{options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
-    </Select>
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id}><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
   );
 }

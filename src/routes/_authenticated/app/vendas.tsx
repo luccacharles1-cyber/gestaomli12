@@ -17,6 +17,7 @@ import { ALL, EMPTY_FILTERS, EXPORT_HEADER, exportRows, filterSales, importedPay
 import { SaleActionsMenu } from "@/components/app/SaleActions";
 import { CreateReceipt } from "@/components/app/CustomReceipt";
 import { SaleHistoryImport } from "@/components/app/SaleHistoryImport";
+import { saveBlob, xlsxBlob } from "@/lib/download";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -176,15 +177,8 @@ function Vendas() {
       if (kind === "csv") blob = new Blob([toCsv(filtered)], { type: "text/csv;charset=utf-8" });
       else if (kind === "xml") blob = new Blob([toXml(filtered)], { type: "application/xml;charset=utf-8" });
       else if (kind === "pdf") blob = (await salesPdf(filtered, `Vendas · ${store.name} · ${periodLabel(period)}`)).output("blob");
-      else {
-        const XLSX = await import("xlsx");
-        const book = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([EXPORT_HEADER, ...exportRows(filtered)]), "Vendas");
-        blob = new Blob([XLSX.write(book, { bookType: "xlsx", type: "array" }) as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      }
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `${name}.${kind}`; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      else blob = await xlsxBlob([EXPORT_HEADER, ...exportRows(filtered)], "Vendas");
+      saveBlob(blob, `${name}.${kind}`);
     } catch { toast.error("Não foi possível exportar."); }
   }
 

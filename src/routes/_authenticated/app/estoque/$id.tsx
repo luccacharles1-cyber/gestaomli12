@@ -19,6 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_authenticated/app/estoque/$id")({
+  // ?editar=true: o lápis da lista abre a ficha já em edição.
+  validateSearch: (s: Record<string, unknown>): { editar?: true } => (s["editar"] === true || s["editar"] === "true" ? { editar: true } : {}),
   head: () => ({ meta: [{ title: "Aparelho — MLI Gestão" }, { name: "description", content: "Ficha do aparelho." }, { property: "og:title", content: "Aparelho — MLI Gestão" }, { property: "og:description", content: "Ficha do aparelho." }] }),
   component: DevicePage,
 });
@@ -27,7 +29,8 @@ function DevicePage() {
   const { id } = Route.useParams();
   const { store, perms } = useStore();
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  const { editar } = Route.useSearch();
+  const [editing, setEditing] = useState(!!editar && perms.manageInventory);
   const [reserving, setReserving] = useState(false);
   const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);

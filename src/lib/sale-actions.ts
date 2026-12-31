@@ -2,6 +2,7 @@
 import { toCents, formatCents, parseBRLToCents } from "./money";
 import { DEVICE_METHOD, parsePayments } from "./sale-form";
 import { formatDate } from "./format";
+import { safeCell as safe } from "./download";
 import type { ReceiptDoc } from "./receipt-document";
 
 export type SaleKind = "gestao" | "mercado_phone" | "mercado_phone_cancelada";
@@ -77,8 +78,6 @@ export function importedPayments(text: string | null): { payments: string[]; mod
   };
 }
 
-/** Texto que o Excel não interpreta como fórmula. */
-const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 export const EXPORT_HEADER = ["Cód.", "Cliente", "Vendedor", "Data da venda", "Tipo de venda", "Valor (R$)", "Status", "Origem"];
 export const exportRows = (rows: SaleListRow[]): Array<Array<string | number>> =>
   rows.map((r) => [safe(r.code), safe(r.client), safe(r.seller), formatDate(r.day), safe(r.type), r.totalCents / 100, r.status === "concluida" ? "Concluída" : "Cancelada", r.kind === "gestao" ? "Gestão MLI" : "Mercado Phone"]);
