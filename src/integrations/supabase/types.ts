@@ -3825,6 +3825,8 @@ export type Database = {
       admin_open_store_context: { Args: { _reason: string; _store_id: string }; Returns: Json }
       admin_set_platform_role: { Args: { _grant: boolean; _reason: string; _role: string; _user_id: string }; Returns: undefined }
       admin_set_setting: { Args: { _key: string; _reason: string; _value: Json }; Returns: undefined }
+      admin_update_user: { Args: { _email: string; _reason: string; _roles: Json; _user_id: string }; Returns: undefined }
+      admin_delete_user: { Args: { _reason: string; _suspend_stores: boolean; _user_id: string }; Returns: undefined }
       admin_set_user_blocked: { Args: { _blocked: boolean; _reason: string; _user_id: string }; Returns: undefined }
       admin_settings: { Args: never; Returns: Json }
       admin_store_context_ok: { Args: { _store_id: string }; Returns: boolean }
