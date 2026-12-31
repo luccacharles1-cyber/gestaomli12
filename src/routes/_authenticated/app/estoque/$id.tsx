@@ -8,8 +8,9 @@ import { useStore } from "@/lib/store-context";
 import { STATUS_LABEL, STATUS_VARIANT, daysInStock } from "@/lib/devices";
 import { formatBRL, formatCents, toCents } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { BUCKET, signedUrls } from "@/lib/storage";
-import { DeviceForm } from "@/components/app/DeviceForm";
+import { signedUrls } from "@/lib/storage";
+import { DeviceEditor } from "@/components/app/DeviceEditor";
+import { removeDevicePhoto, uploadDevicePhotos } from "@/lib/device-photos";
 import { ShareDialog } from "@/components/app/ShareDialog";
 import { DeviceStockActions } from "@/components/app/StockItemActions";
 import { NewReservationDialog } from "@/components/app/ReservationDialogs";
@@ -19,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_authenticated/app/estoque/$id")({
-  // ?editar=true: o lápis da lista abre a ficha já em edição.
+  // ?editar=true: abre a ficha já com a janela de edição.
   validateSearch: (s: Record<string, unknown>): { editar?: true } => (s["editar"] === true || s["editar"] === "true" ? { editar: true } : {}),
   head: () => ({ meta: [{ title: "Aparelho — MLI Gestão" }, { name: "description", content: "Ficha do aparelho." }, { property: "og:title", content: "Aparelho — MLI Gestão" }, { property: "og:description", content: "Ficha do aparelho." }] }),
   component: DevicePage,
@@ -69,18 +70,9 @@ function DevicePage() {
     if (!files?.length) return;
     setUploading(true);
     try {
-      let pos = (data?.photos.at(-1)?.position ?? -1) + 1;
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith("image/")) { toast.error(`${file.name} não é uma imagem.`); continue; }
-        if (file.size > 10 * 1024 * 1024) { toast.error(`${file.name} passa de 10 MB.`); continue; }
-        const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-        const path = `${store.id}/devices/${id}/${crypto.randomUUID()}.${ext}`;
-        const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type });
-        if (up.error) throw up.error;
-        const ins = await supabase.from("device_photos").insert({ store_id: store.id, device_id: id, path, position: pos++ });
-        if (ins.error) { await supabase.storage.from(BUCKET).remove([path]); throw ins.error; }
-      }
-      toast.success("Fotos enviadas.");
+      const { sent, refused } = await uploadDevicePhotos(store.id, id, Array.from(files), (data?.photos.at(-1)?.position ?? -1) + 1);
+      refused.forEach((m) => toast.error(m));
+      if (sent) toast.success("Fotos enviadas.");
       refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Falha no envio.");
@@ -91,9 +83,7 @@ function DevicePage() {
   }
 
   async function removePhoto(photo: { id: string; path: string }) {
-    const { error } = await supabase.from("device_photos").delete().eq("id", photo.id);
-    if (error) { toast.error(error.message); return; }
-    await supabase.storage.from(BUCKET).remove([photo.path]);
+    try { await removeDevicePhoto(photo); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível excluir a foto."); return; }
     setCurrent(0);
     refresh();
   }
@@ -118,14 +108,6 @@ function DevicePage() {
   if (!data?.device) return <p>Aparelho não encontrado. <Link to="/app/estoque" className="underline">Voltar ao estoque</Link></p>;
   const d = data.device;
 
-  if (editing)
-    return (
-      <div className="mx-auto max-w-4xl">
-        <Button variant="ghost" className="mb-4" onClick={() => setEditing(false)}><ArrowLeft className="mr-1 h-4 w-4" />Cancelar edição</Button>
-        <DeviceForm device={d} costs={data.costs} onSaved={() => { setEditing(false); refresh(); }} />
-      </div>
-    );
-
   const photo = data.photos[current];
   const info: Array<[string, string | number | null | undefined]> = [
     ["IMEI 1", d.imei1], ["IMEI 2", d.imei2], ["Número de série", d.serial_number], ["Código interno", d.internal_code],
@@ -139,6 +121,7 @@ function DevicePage() {
 
   return (
     <div className="mx-auto max-w-6xl">
+      {editing && <DeviceEditor deviceId={d.id} onClose={() => { setEditing(false); if (editar) void navigate({ to: "/app/estoque/$id", params: { id }, search: {}, replace: true }); }} />}
       <Link to="/app/estoque" className="mb-4 inline-flex items-center text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="mr-1 h-4 w-4" />Estoque</Link>
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <div>

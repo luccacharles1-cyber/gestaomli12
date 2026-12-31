@@ -16,14 +16,14 @@ function NewDevice() {
   if (!perms.manageInventory)
     return <p className="text-muted-foreground">Você não tem permissão para cadastrar aparelhos. <Link to="/app/estoque" className="underline">Voltar</Link></p>;
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader title="Cadastrar aparelho" subtitle="Após salvar, você poderá adicionar as fotos reais da unidade." />
-      <DeviceForm
+      <div className="flex flex-col overflow-hidden rounded-xl border"><DeviceForm
         onSaved={(id) => {
           qc.invalidateQueries({ queryKey: ["devices"] });
           navigate({ to: "/app/estoque/$id", params: { id } });
         }}
-      />
+      /></div>
     </div>
   );
 }

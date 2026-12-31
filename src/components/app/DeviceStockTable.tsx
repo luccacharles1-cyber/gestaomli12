@@ -10,6 +10,7 @@ import { formatBRL, formatCents, toCents } from "@/lib/money";
 import { pageWindow } from "@/lib/sale-period";
 import { clampPhoto, DEFAULT_VIEW, entryDay, nextSort, parseStockView, photoColumn, PHOTO_MAX, PHOTO_MIN, PHOTO_PADDING, PHOTO_SIZES, sortStock, STOCK_COLUMNS, stockCode, stockDetail, stockTable, stockViewKey, type StockColumn, type StockRow, type StockSort, type StockView } from "@/lib/stock-view";
 import { cn } from "@/lib/utils";
+import { DeviceEditor } from "@/components/app/DeviceEditor";
 import { DevicePhotoViewer } from "@/components/app/DevicePhotoViewer";
 import { DeviceStockActions } from "@/components/app/StockItemActions";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +59,7 @@ export function DeviceStockTable({ rows, page, onPage }: { rows: Row[]; page: nu
   const [view, setView] = useStockView();
   const [sort, setSort] = useState<StockSort>(null);
   const [open, setOpen] = useState<Row | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const drag = useRef<{ x: number; photo: number } | null>(null);
 
   const allowed = STOCK_COLUMNS.filter((c) => c.key !== "cost" || perms.viewCosts);
@@ -125,7 +127,7 @@ export function DeviceStockTable({ rows, page, onPage }: { rows: Row[]; page: nu
       <div className="flex gap-1">
         <Button asChild variant="outline" size="icon" className={round}><Link to="/app/estoque/$id" params={{ id: d.id }} title="Ver ficha" aria-label={`Ver ficha de ${nameOf(d)}`}><ZoomIn className="h-4 w-4" /></Link></Button>
         {perms.manageInventory && <>
-          <Button asChild variant="outline" size="icon" className={round}><Link to="/app/estoque/$id" params={{ id: d.id }} search={{ editar: true }} title="Editar" aria-label={`Editar ${nameOf(d)}`}><SquarePen className="h-4 w-4" /></Link></Button>
+          <Button variant="outline" size="icon" className={round} title="Editar" aria-label={`Editar ${nameOf(d)}`} onClick={() => setEditing(d.id)}><SquarePen className="h-4 w-4" /></Button>
           <DeviceStockActions deviceId={d.id} triggerClassName={round} />
         </>}
       </div>
@@ -206,6 +208,7 @@ export function DeviceStockTable({ rows, page, onPage }: { rows: Row[]; page: nu
           <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Próxima página" disabled={current === pages} onClick={() => onPage(current + 1)}><ChevronRight className="h-4 w-4" /></Button>
         </nav>}
       </div>
+      {editing && <DeviceEditor deviceId={editing} onClose={() => setEditing(null)} />}
       {open && <DevicePhotoViewer device={{ id: open.id, name: nameOf(open) }} onClose={() => setOpen(null)} />}
     </div>
   );

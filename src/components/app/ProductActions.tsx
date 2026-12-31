@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store-context";
 import { centsToInput, parseBRLToCents, toCents } from "@/lib/money";
 import { stockAdjustment } from "@/lib/product-stock";
 import { StockItemDialog, StockMenuItems, useStockEligibility, type StockAction } from "@/components/app/StockItemActions";
+import { ProductEditDialog } from "@/components/app/ProductEditDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -72,20 +73,15 @@ export function ProductActions({ product, unitCost }: { product: Product; unitCo
       </DropdownMenuContent>
     </DropdownMenu>
     <StockItemDialog kind="accessory" id={product.id} action={stockAction} onClose={()=>setStockAction(null)} />
-    <Dialog open={!!action} onOpenChange={v=>{if(!v && !busy)setAction("");}}><DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{({edit:"Editar produto",adjust:"Ajustar quantidade",delete:"Excluir produto",archive:"Arquivar produto",reactivate:"Reativar produto",history:"Histórico de movimentações"} as Record<string,string>)[action]}</DialogTitle></DialogHeader>
+    {action==="edit" && <ProductEditDialog product={product} form={form} setForm={setForm} busy={busy} onSubmit={save} onClose={()=>setAction("")} />}
+    <Dialog open={!!action && action!=="edit"} onOpenChange={v=>{if(!v && !busy)setAction("");}}><DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{({adjust:"Ajustar quantidade",delete:"Excluir produto",archive:"Arquivar produto",reactivate:"Reativar produto",history:"Histórico de movimentações"} as Record<string,string>)[action]}</DialogTitle></DialogHeader>
       {action==="history" ? <div className="space-y-3"><p className="font-medium">{product.name} · Saldo: {product.quantity}</p>{history.isPending ? <p>Carregando…</p> : history.error ? <p className="text-destructive">Não foi possível carregar o histórico.</p> : !history.data?.length ? <p className="text-muted-foreground">Nenhuma movimentação registrada.</p> : history.data.map(m=><div key={m.id} className="border-b pb-3 text-sm"><p className="font-medium">{m.delta>0 ? "Entrada" : "Saída"} de {Math.abs(m.delta)} · {m.previous_quantity} → {m.new_quantity}</p><p>{m.reason}</p><p className="break-all text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString("pt-BR")} · {m.actorLabel}</p></div>)}</div> : <form onSubmit={save} className="space-y-4">
-        {action==="edit" ? <>
-          <div className="space-y-1"><Label htmlFor="product-name">Nome</Label><Input id="product-name" required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
-          <div className="space-y-1"><Label htmlFor="product-category">Categoria</Label><Input id="product-category" value={form.category} onChange={e=>setForm({...form,category:e.target.value})} /></div>
-          <div className="space-y-1"><Label htmlFor="product-description">Descrição</Label><Textarea id="product-description" value={form.description} onChange={e=>setForm({...form,description:e.target.value})} /></div>
-          {perms.viewCosts && <div className="space-y-1"><Label htmlFor="product-cost">Custo unitário (R$)</Label><Input id="product-cost" inputMode="decimal" value={form.cost} onChange={e=>setForm({...form,cost:e.target.value})} /></div>}
-          <div className="space-y-1"><Label htmlFor="product-price">Preço de venda (R$)</Label><Input id="product-price" inputMode="decimal" value={form.price} onChange={e=>setForm({...form,price:e.target.value})} /></div>
-        </> : action==="adjust" ? <>
+        {action==="adjust" ? <>
           <p>{product.name} · Saldo atual: <strong>{product.quantity}</strong></p>
           <div className="space-y-1"><Label htmlFor="product-quantity">Quantidade correta</Label><Input id="product-quantity" type="number" min="0" step="1" required value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})} /></div>
           <div className="space-y-1"><Label htmlFor="product-reason">Motivo</Label><Textarea id="product-reason" required value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})} /></div>
         </> : <><p>{product.name}</p><p className="text-sm">{blocked ? `Saldo: ${product.quantity} unidades. Resolva esse saldo antes de arquivar ou excluir.` : action==="delete" ? "Confirma a exclusão definitiva deste produto sem saldo e sem histórico?" : action==="archive" ? "Confirma o arquivamento? O histórico será preservado." : "Confirma a reativação deste produto?"}</p></>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setAction("")}>Cancelar</Button><Button disabled={busy || blocked} variant={action==="delete" ? "destructive" : "default"}>{busy ? "Salvando…" : action==="edit" || action==="adjust" ? "Salvar" : "Confirmar"}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setAction("")}>Cancelar</Button><Button disabled={busy || blocked} variant={action==="delete" ? "destructive" : "default"}>{busy ? "Salvando…" : action==="adjust" ? "Salvar" : "Confirmar"}</Button></div>
       </form>}
     </DialogContent></Dialog>
   </>;

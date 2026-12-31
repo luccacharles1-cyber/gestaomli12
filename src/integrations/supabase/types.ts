@@ -1183,6 +1183,7 @@ export type Database = {
           archived_at: string | null
           archived_by: string | null
           battery_health: number | null
+          battery_cycles: number | null
           brand: string
           category: string
           color: string | null
@@ -1200,14 +1201,18 @@ export type Database = {
           model: string
           notes: string | null
           origin_name: string | null
+          ram: string | null
           replaced_parts: string | null
           sale_price: number | null
           serial_number: string | null
           status: Database["public"]["Enums"]["device_status"]
           storage: string | null
           store_id: string
+          subcategory: string | null
+          tags: string[]
           test_checklist: Json
           updated_at: string
+          warranty_days: number | null
         }
         Insert: {
           external_ref?: string | null
@@ -1215,6 +1220,7 @@ export type Database = {
           archived_at?: string | null
           archived_by?: string | null
           battery_health?: number | null
+          battery_cycles?: number | null
           brand?: string
           category?: string
           color?: string | null
@@ -1232,14 +1238,18 @@ export type Database = {
           model: string
           notes?: string | null
           origin_name?: string | null
+          ram?: string | null
           replaced_parts?: string | null
           sale_price?: number | null
           serial_number?: string | null
           status?: Database["public"]["Enums"]["device_status"]
           storage?: string | null
           store_id: string
+          subcategory?: string | null
+          tags?: string[]
           test_checklist?: Json
           updated_at?: string
+          warranty_days?: number | null
         }
         Update: {
           external_ref?: string | null
@@ -1247,6 +1257,7 @@ export type Database = {
           archived_at?: string | null
           archived_by?: string | null
           battery_health?: number | null
+          battery_cycles?: number | null
           brand?: string
           category?: string
           color?: string | null
@@ -1264,14 +1275,18 @@ export type Database = {
           model?: string
           notes?: string | null
           origin_name?: string | null
+          ram?: string | null
           replaced_parts?: string | null
           sale_price?: number | null
           serial_number?: string | null
           status?: Database["public"]["Enums"]["device_status"]
           storage?: string | null
           store_id?: string
+          subcategory?: string | null
+          tags?: string[]
           test_checklist?: Json
           updated_at?: string
+          warranty_days?: number | null
         }
         Relationships: [
           {
