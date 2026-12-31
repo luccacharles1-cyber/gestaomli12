@@ -137,6 +137,8 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
   const [proposal, setProposal] = useState(false);
   const [change, setChange] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // Pacote com pagamento online: a conclusão abre aqui mesmo e segue direto para a página do Asaas.
+  const [concluding, setConcluding] = useState(false);
   // Um token por plano nesta visita: cliques repetidos repetem o mesmo pedido (o banco também nunca duplica).
   const tokens = useRef(new Map<string, string>());
   const priced = data.plans.filter(isContractable);
@@ -160,6 +162,7 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
       if (r.error) throw new Error(r.error.message);
       await qc.invalidateQueries({ queryKey: ["mdm", store.id] });
       if (more) toast.success("Pedido enviado. A equipe vai entrar em contato.");
+      else if (checkout && ready && s) setConcluding(true);
       else navigate({ to: "/app/mdm/dashboard" });
     } catch (e) {
       toast.error((e as Error).message);
@@ -203,6 +206,17 @@ export function Offer({ data, canManage, checkout, preview }: { data: Data; canM
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      {concluding && draft && s && (
+        <ConcludeDialog
+          sub={open}
+          settings={s}
+          online={checkout && !!open.term_months}
+          onClose={() => {
+            setConcluding(false);
+            navigate({ to: "/app/mdm/dashboard" });
+          }}
+        />
+      )}
       {open && (
         <div className="flex flex-col gap-3 rounded-xl border border-gold/40 bg-card p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p>
