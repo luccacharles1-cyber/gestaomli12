@@ -172,17 +172,21 @@ function TextWarnings({ text, fields }: { text: string; fields: string[] }) {
   );
 }
 
-/** Botão "Criar recibo": editor de texto dos recibos próprios da loja. */
-export function CreateReceipt() {
+/** Botão "Criar recibo": editor de texto dos recibos próprios da loja. Com `control`, quem chama abre o recibo (menu Ferramentas de Vendas) e o botão não aparece. */
+export function CreateReceipt({ control }: { control?: { open: boolean; onOpenChange: (open: boolean) => void } }) {
   const { store, perms } = useStore();
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = control?.open ?? own;
+  const setOpen = control?.onOpenChange ?? setOwn;
   if (!perms.viewContracts) return null;
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        <FilePlus2 className="mr-1 h-4 w-4" />
-        Criar recibo
-      </Button>
+      {!control && (
+        <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+          <FilePlus2 className="mr-1 h-4 w-4" />
+          Criar recibo
+        </Button>
+      )}
       {/* A DeLucca cria o recibo no mesmo modelo do "Recibo do cliente"; as outras lojas, em texto livre. */}
       {storeHasReceiptTerms(store.document) ? (
         <BlankCustomerReceipt open={open} onOpenChange={setOpen} />

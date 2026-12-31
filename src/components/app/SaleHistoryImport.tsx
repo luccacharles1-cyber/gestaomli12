@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -36,11 +36,10 @@ async function sha256Hex(buf: ArrayBuffer) {
 
 const reviewNote = (s: ClassifiedSale) => `Importada após revisão: ${s.reasons.join(" ")}`.slice(0, 1000);
 
-/** Botão "Importar vendas" da aba Vendas: histórico a partir do XLS exportado pelo Mercado Phone. */
-export function SaleHistoryImport() {
+/** "Importar vendas" do menu Ferramentas de Vendas: histórico a partir do XLS exportado pelo Mercado Phone. */
+export function SaleHistoryImport({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { store, perms } = useStore();
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -139,9 +138,6 @@ export function SaleHistoryImport() {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
-      <DialogTrigger asChild>
-        <Button variant="outline"><Upload className="mr-1 h-4 w-4" />Importar vendas</Button>
-      </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Importar vendas do Mercado Phone</DialogTitle>

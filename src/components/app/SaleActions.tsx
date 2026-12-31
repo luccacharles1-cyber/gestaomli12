@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeftRight, Ban, Camera, ChevronDown, FileText, FolderOpen, Grid3x3, List, Loader2, Mail, MessageCircle, Pencil, PenLine, Printer, Receipt, Settings, Trash2, Truck, Upload } from "lucide-react";
+import { ArrowLeftRight, Ban, Camera, ChevronDown, Ellipsis, FileText, FolderOpen, Grid3x3, List, Loader2, Mail, MessageCircle, Pencil, PenLine, Printer, Receipt, Settings, SquarePen, Trash2, Truck, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useStore } from "@/lib/store-context";
 import { saleDocuments } from "@/lib/sale-documents.functions";
@@ -46,8 +46,8 @@ async function signatureOf(storeId: string, saleId: string): Promise<string | nu
   });
 }
 
-/** Menu "Ações" da venda (lista e página da venda). */
-export function SaleActionsMenu({ row, onCancelled }: { row: Row; onCancelled?: () => void }) {
+/** Ações da venda: menu "Ações" na página da venda; na lista (`icons`), os quatro botões redondos do Mercado Phone. */
+export function SaleActionsMenu({ row, onCancelled, icons = false }: { row: Row; onCancelled?: () => void; icons?: boolean }) {
   const { store, perms } = useStore();
   const navigate = useNavigate();
   const docsFn = useServerFn(saleDocuments);
@@ -95,32 +95,60 @@ export function SaleActionsMenu({ row, onCancelled }: { row: Row; onCancelled?: 
   const edit = (modo?: "troca") => navigate({ to: "/app/vendas/editar/$tipo/$id", params: { tipo: gestao ? "gestao" : "mercado-phone", id: row.id }, search: { modo } });
   if (row.kind === "mercado_phone_cancelada") return null;
 
+  const send = perms.viewContracts && <>
+    <DropdownMenuItem onSelect={() => void receipt("Enviar por WhatsApp")}><MessageCircle />WhatsApp</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => void receipt("Enviar por e-mail")}><Mail />Enviar por e-mail</DropdownMenuItem>
+  </>;
+  const receipts = <>
+    <DropdownMenuItem onSelect={() => void receipt("Recibo do cliente")}><FileText />Recibo</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => void print("recibo")}><Receipt />Recibo 80mm</DropdownMenuItem>
+  </>;
+  const delivery = perms.viewContracts && <DropdownMenuItem onSelect={() => void print("delivery")}><Truck />Imprimir delivery</DropdownMenuItem>;
+  const files = <>
+    <DropdownMenuItem onSelect={() => setOpen({ kind: "arquivos" })}><FolderOpen />Arquivos</DropdownMenuItem>
+    <DropdownMenuItem disabled={!canFiles || !active} onSelect={() => setOpen({ kind: "assinar" })}><PenLine />Assinar</DropdownMenuItem>
+  </>;
+  const danger = <>
+    <DropdownMenuItem disabled={!canChange} onSelect={() => void edit("troca")}><ArrowLeftRight />Devolução/Troca</DropdownMenuItem>
+    <DropdownMenuItem disabled={!active || !(gestao ? perms.cancelSales : perms.manageTeam)} className="text-destructive" onSelect={() => setOpen({ kind: "cancelar" })}><Ban />Cancelar a venda</DropdownMenuItem>
+  </>;
+  const heading = (text: string) => <DropdownMenuLabel className="text-xs text-muted-foreground">{text}</DropdownMenuLabel>;
+  const round = "h-8 w-8 shrink-0 rounded-full";
+
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" disabled={busy} aria-label={`Ações da venda ${row.code}`}>{busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Grid3x3 className="mr-1 h-4 w-4" />}Ações<ChevronDown className="ml-1 h-3 w-3" /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem disabled={!canEdit} onSelect={() => void edit()}><Pencil />Editar</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void details()}><List />Detalhes</DropdownMenuItem>
-          {perms.viewContracts && <>
-            <DropdownMenuItem onSelect={() => void receipt("Enviar por WhatsApp")}><MessageCircle />WhatsApp</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void receipt("Enviar por e-mail")}><Mail />Enviar por e-mail</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Documentos</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void receipt("Recibo do cliente")}><FileText />Recibo</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void print("recibo")}><Receipt />Recibo 80mm</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void print("delivery")}><Truck />Imprimir delivery</DropdownMenuItem>
-          </>}
-          <DropdownMenuItem onSelect={() => setOpen({ kind: "arquivos" })}><FolderOpen />Arquivos</DropdownMenuItem>
-          <DropdownMenuItem disabled={!canFiles || !active} onSelect={() => setOpen({ kind: "assinar" })}><PenLine />Assinar</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs text-muted-foreground">Atenção</DropdownMenuLabel>
-          <DropdownMenuItem disabled={!canChange} onSelect={() => void edit("troca")}><ArrowLeftRight />Devolução/Troca</DropdownMenuItem>
-          <DropdownMenuItem disabled={!active || !(gestao ? perms.cancelSales : perms.manageTeam)} className="text-destructive" onSelect={() => setOpen({ kind: "cancelar" })}><Ban />Cancelar a venda</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {icons ? (
+        <div className="flex gap-1">
+          <Button variant="outline" size="icon" className={round} disabled={!canEdit} title="Editar" aria-label={`Editar a venda ${row.code}`} onClick={() => void edit()}><SquarePen className="h-4 w-4" /></Button>
+          {perms.viewContracts && <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className={round} disabled={busy} title="Recibo" aria-label={`Recibo da venda ${row.code}`}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="start">{receipts}</DropdownMenuContent>
+          </DropdownMenu>}
+          <Button variant="outline" size="icon" className={round} title="Detalhes" aria-label={`Detalhes da venda ${row.code}`} onClick={() => void details()}><List className="h-4 w-4" /></Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className={round} disabled={busy} title="Mais ações" aria-label={`Mais ações da venda ${row.code}`}><Ellipsis className="h-4 w-4" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-[70dvh] w-64 overflow-y-auto">
+              {heading("Venda")}{send}{danger}
+              <DropdownMenuSeparator />{heading("Documentos")}{delivery}{files}
+              {(perms.registerSales || perms.viewContracts) && <><DropdownMenuSeparator />{heading("Nota fiscal")}<InvoiceItems row={row} onFiles={() => setOpen({ kind: "arquivos" })} /></>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={busy} aria-label={`Ações da venda ${row.code}`}>{busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Grid3x3 className="mr-1 h-4 w-4" />}Ações<ChevronDown className="ml-1 h-3 w-3" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem disabled={!canEdit} onSelect={() => void edit()}><Pencil />Editar</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void details()}><List />Detalhes</DropdownMenuItem>
+            {send}
+            {perms.viewContracts && <><DropdownMenuSeparator />{heading("Documentos")}{receipts}{delivery}</>}
+            {files}
+            <DropdownMenuSeparator />{heading("Atenção")}{danger}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {open?.kind === "recibo" && (storeHasReceiptTerms(store.document) || !("receipt" in open.source)
         ? <CustomerOrDetails source={open.source} title={open.title} onClose={() => setOpen(null)} onDetails={() => void details()} />
         : <Dialog open onOpenChange={(v) => !v && setOpen(null)}><DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{open.title}</DialogTitle><DialogDescription>Recibo de venda, sem valor fiscal.</DialogDescription></DialogHeader><ReceiptView receipt={open.source.receipt} /></DialogContent></Dialog>)}
@@ -262,17 +290,14 @@ function SignDialog({ row, onClose }: { row: Row; onClose: () => void }) {
   );
 }
 
-/** Menu "NFs": usa o módulo de NFC-e que já existe; nunca emite nada sem a revisão da página da venda. */
-export function SaleInvoiceMenu({ row }: { row: Row }) {
+/** Itens "Nota fiscal" do menu da lista: usa o módulo de NFC-e que já existe; nunca emite nada sem a revisão da página da venda. */
+function InvoiceItems({ row, onFiles }: { row: Row; onFiles: () => void }) {
   const { store, perms } = useStore();
   const navigate = useNavigate();
   const docsFn = useServerFn(fiscalSaleDocuments);
   const fileFn = useServerFn(fiscalFileUrl);
-  const [open, setOpen] = useState(false);
-  const [files, setFiles] = useState(false);
   const gestao = row.kind === "gestao";
-  const docs = useQuery({ queryKey: ["fiscal-sale", store.id, row.id], enabled: open && gestao, queryFn: () => docsFn({ data: { storeId: store.id, saleId: row.id } }) });
-  if (row.kind === "mercado_phone_cancelada" || !(perms.registerSales || perms.viewContracts)) return null;
+  const docs = useQuery({ queryKey: ["fiscal-sale", store.id, row.id], enabled: gestao, queryFn: () => docsFn({ data: { storeId: store.id, saleId: row.id } }) });
   const all: FiscalDocRow[] = docs.data?.documents ?? [];
   const doc = all.find((d) => d.status === "autorizada") ?? all[0];
   const ok = doc?.status === "autorizada";
@@ -285,26 +310,36 @@ export function SaleInvoiceMenu({ row }: { row: Row }) {
   }
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      {gestao ? <>
+        <DropdownMenuItem disabled={ok || row.status !== "concluida" || !perms.registerSales} onSelect={section}><Upload />Emitir NFC-e</DropdownMenuItem>
+        <DropdownMenuItem onSelect={section}><FileText />Conferir NFC-e</DropdownMenuItem>
+        <DropdownMenuItem disabled={!ok || !doc?.danfe_path} onSelect={() => void file("danfe")}><Printer />Exibir PDF</DropdownMenuItem>
+        <DropdownMenuItem disabled={!ok} onSelect={section}><MessageCircle />Enviar NF por WhatsApp</DropdownMenuItem>
+        <DropdownMenuItem disabled={!ok} onSelect={section}><Mail />Enviar NF por e-mail</DropdownMenuItem>
+        <DropdownMenuItem disabled={!ok || !doc?.xml_path} onSelect={() => void file("xml")}><FileText />XML</DropdownMenuItem>
+        <DropdownMenuItem disabled={!ok || !perms.cancelSales} className="text-destructive" onSelect={section}><Ban />Cancelar NFC-e</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled><Upload />Emitir NF-e (ainda não disponível)</DropdownMenuItem>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{docs.isLoading ? "Consultando…" : docs.error ? "Não foi possível consultar" : doc ? FISCAL_STATUS_LABEL[doc.status] : "Não emitida"}</DropdownMenuLabel>
+      </> : <>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Venda feita no Mercado Phone: emita a nota por lá, para não sair em dobro.</DropdownMenuLabel>
+        <DropdownMenuItem asChild><a href="https://app.mercadophone.tech/index.php?class=TabVendaHeaderLists&method=onShow" target="_blank" rel="noopener noreferrer"><Upload />Emitir no Mercado Phone</a></DropdownMenuItem>
+        <DropdownMenuItem onSelect={onFiles}><FolderOpen />Guardar ou ver a nota (PDF/XML)</DropdownMenuItem>
+      </>}
+    </>
+  );
+}
+
+/** Menu "NFs" da página da venda. */
+export function SaleInvoiceMenu({ row }: { row: Row }) {
+  const { perms } = useStore();
+  const [files, setFiles] = useState(false);
+  if (row.kind === "mercado_phone_cancelada" || !(perms.registerSales || perms.viewContracts)) return null;
+  return (
+    <>
+      <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label={`Notas fiscais da venda ${row.code}`}><Settings className="mr-1 h-4 w-4" />NFs<ChevronDown className="ml-1 h-3 w-3" /></Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          {gestao ? <>
-            <DropdownMenuItem disabled={ok || row.status !== "concluida" || !perms.registerSales} onSelect={section}><Upload />Emitir NFC-e</DropdownMenuItem>
-            <DropdownMenuItem onSelect={section}><FileText />Conferir NFC-e</DropdownMenuItem>
-            <DropdownMenuItem disabled={!ok || !doc?.danfe_path} onSelect={() => void file("danfe")}><Printer />Exibir PDF</DropdownMenuItem>
-            <DropdownMenuItem disabled={!ok} onSelect={section}><MessageCircle />Enviar NF por WhatsApp</DropdownMenuItem>
-            <DropdownMenuItem disabled={!ok} onSelect={section}><Mail />Enviar NF por e-mail</DropdownMenuItem>
-            <DropdownMenuItem disabled={!ok || !doc?.xml_path} onSelect={() => void file("xml")}><FileText />XML</DropdownMenuItem>
-            <DropdownMenuItem disabled={!ok || !perms.cancelSales} className="text-destructive" onSelect={section}><Ban />Cancelar NFC-e</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled><Upload />Emitir NF-e (ainda não disponível)</DropdownMenuItem>
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{docs.isLoading ? "Consultando…" : docs.error ? "Não foi possível consultar" : doc ? FISCAL_STATUS_LABEL[doc.status] : "Não emitida"}</DropdownMenuLabel>
-          </> : <>
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Venda feita no Mercado Phone: emita a nota por lá, para não sair em dobro.</DropdownMenuLabel>
-            <DropdownMenuItem asChild><a href="https://app.mercadophone.tech/index.php?class=TabVendaHeaderLists&method=onShow" target="_blank" rel="noopener noreferrer"><Upload />Emitir no Mercado Phone</a></DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setFiles(true)}><FolderOpen />Guardar ou ver a nota (PDF/XML)</DropdownMenuItem>
-          </>}
-        </DropdownMenuContent>
+        <DropdownMenuContent align="end" className="w-64"><InvoiceItems row={row} onFiles={() => setFiles(true)} /></DropdownMenuContent>
       </DropdownMenu>
       {files && <FilesDialog row={row} canWrite={(perms.registerSales || perms.manageTeam) && row.status === "concluida"} onClose={() => setFiles(false)} />}
     </>
